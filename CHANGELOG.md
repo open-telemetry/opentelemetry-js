@@ -15,6 +15,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :rocket: Features
 
+* feat(core, sdk-trace, sdk-logs): add support for the spec's attribute value depth limit. `AttributeLimits` and the `sdk-trace` `SpanLimits` and `sdk-logs` `LogRecordLimits` options accept a new `attributeValueDepthLimit`, defaulting to 64. Arrays and maps beyond the limit are replaced with `null` [#7324](https://github.com/open-telemetry/opentelemetry-js/issues/7324) @Goldloli
 * feat(sdk-metrics): add experimental `viewMatchingMode` option (`'independent' | 'composable'`) to `MeterProvider` [#7413](https://github.com/open-telemetry/opentelemetry-js/pull/7413) @dashpole
 
 ### :bug: Bug Fixes
