@@ -45,7 +45,8 @@ export class AsyncMetricStorage<T extends Maybe<Accumulation>>
     );
     this._temporalMetricStorage = new TemporalMetricProcessor(
       aggregator,
-      collectorHandles
+      collectorHandles,
+      /* reportObservedOnly */ true
     );
     this._attributesProcessor = attributesProcessor;
   }
