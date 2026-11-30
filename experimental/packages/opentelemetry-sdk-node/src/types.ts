@@ -20,6 +20,7 @@ import type {
   SpanProcessor,
   IdGenerator,
 } from '@opentelemetry/sdk-trace';
+import type { ComponentProviderRegistry } from './component-provider';
 
 export interface NodeSDKConfiguration {
   autoDetectResources: boolean;
@@ -89,6 +90,20 @@ export interface NodeSDKConfiguration {
 
 export interface StartSdkFromConfigOptions {
   configFile: string;
+
+  /**
+   * One or more component provider registries.
+   *
+   * These are a mapping of `componentType -> name -> provider function`
+   * where the `name` is a name used in a declarative config file. For example:
+   *    { LogRecordProcessor: { my_custom_processor: () => new MyProcessor() } }
+   *
+   * It is an error if multiple registries provide for the same componentType
+   * and name. Built-in providers cannot be overridden -- attempting to do so
+   * will throw.
+   */
+  componentProviderRegistries?: ComponentProviderRegistry[];
+
   /**
    * A function invoked after declarative config is parsed, to allow
    * customization of the config.
@@ -104,6 +119,7 @@ export interface StartSdkFromConfigOptions {
    * It is the responsibility of the caller that the `config` remain valid.
    */
   customizeConfig?: (config: ConfigurationModel) => void;
+
   instrumentations?: (Instrumentation | Instrumentation[])[];
 }
 
