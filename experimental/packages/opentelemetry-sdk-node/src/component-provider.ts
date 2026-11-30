@@ -101,11 +101,7 @@ export type ComponentProviderRegistry = {
  * Merge multiple `ComponentProviderRegistry`'s into one.
  *
  * Generally a collision (two registries providing for the same component type
- * and name) is an *error*. However, the built-in registry is special: its
- * providers cannot be overridden, but attempting to do so will only
- * `diag.warn()`. This is to support forward compatibility, so new component
- * types and names can be added to the built-in set without possibly crashing
- * existing usage.
+ * and name) is an *error*. The same is true for collisions with the built-in registry.
  *
  * @throws {Error} if multiple registries provided in `regs` attempt to provide
  *   for the same component type and name.
