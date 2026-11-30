@@ -18,7 +18,7 @@
 <h4>Type Parameters</h4>
 <ul class="tsd-type-parameter-list">
 <li><span id="configtype"><span class="tsd-kind-type-parameter">ConfigType</span> <span class="tsd-signature-keyword">extends</span> <a href="../interfaces/_opentelemetry_instrumentation.InstrumentationConfig.html" class="tsd-signature-type tsd-kind-interface">InstrumentationConfig</a> = <a href="../interfaces/_opentelemetry_instrumentation.InstrumentationConfig.html" class="tsd-signature-type tsd-kind-interface">InstrumentationConfig</a></span></li></ul></section>
-<section class="tsd-panel tsd-hierarchy" data-refl="10217">
+<section class="tsd-panel tsd-hierarchy" data-refl="10582">
 <h4>Hierarchy</h4>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><span class="tsd-signature-type">InstrumentationAbstract</span><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#configtype">ConfigType</a><span class="tsd-signature-symbol">&gt;</span>
@@ -29,7 +29,7 @@
 <ul class="tsd-hierarchy">
 <li><a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html" class="tsd-signature-type tsd-kind-interface">Instrumentation</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#configtype">ConfigType</a><span class="tsd-signature-symbol">&gt;</span></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L30">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:30</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L30">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:30</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -94,7 +94,7 @@
 <h4 class="tsd-returns-title">Returns <a href="" class="tsd-signature-type tsd-kind-class">InstrumentationBase</a><span class="tsd-signature-symbol">&lt;</span><a class="tsd-signature-type tsd-kind-type-parameter" href="#configtype">ConfigType</a><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <p>Overrides InstrumentationAbstract&lt;ConfigType&gt;.constructor</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L43">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:43</a></li></ul></aside></div></li></ul></section></section></details>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L48">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:48</a></li></ul></aside></div></li></ul></section></section></details>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Properties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="properties-1">Properties<a href="#properties-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
 <section>
@@ -103,44 +103,47 @@
 <div class="tsd-signature"><span class="tsd-kind-property">_config</span><span class="tsd-signature-symbol">:</span> <a class="tsd-signature-type tsd-kind-type-parameter" href="#configtype">ConfigType</a><span class="tsd-signature-symbol"> = ...</span></div><aside class="tsd-sources">
 <p>Inherited from InstrumentationAbstract._config</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L31">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:31</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L31">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:31</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-protected tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="_diag"><code class="tsd-tag">Protected</code><span>_<wbr/>diag</span><a href="#_diag" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">_diag</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">DiagLogger</span></div><aside class="tsd-sources">
 <p>Inherited from InstrumentationAbstract._diag</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L36">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:36</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L36">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:36</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-protected">
 <h3 class="tsd-anchor-link" id="_enabled"><code class="tsd-tag">Protected</code><span>_<wbr/>enabled</span><a href="#_enabled" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">_enabled</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol"> = false</span></div>
-<div class="tsd-comment tsd-typography"><p>Set by the base enable() and disable(); subclasses only read it.</p>
+<div class="tsd-comment tsd-typography"><p>Returned by isEnabled(). Here the base enable() and disable() set it, so
+subclasses only read it. The published typings come from this file on
+every platform, but the browser InstrumentationBase leaves enable() and
+disable() to subclasses, which must set it themselves.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L41">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:41</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L46">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:46</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-protected">
 <h3 class="tsd-anchor-link" id="_massunwrap"><code class="tsd-tag">Protected</code><span>_<wbr/>mass<wbr/>Unwrap</span><a href="#_massunwrap" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">_massUnwrap</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type tsd-kind-type-parameter">Nodule</span> <span class="tsd-signature-keyword">extends</span> <span class="tsd-signature-type">object</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">nodules</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type tsd-kind-type-parameter">Nodule</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">names</span><span class="tsd-signature-symbol">:</span> (<span class="tsd-signature-keyword">keyof</span> <span class="tsd-signature-type tsd-kind-type-parameter">Nodule</span>)<span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">void</span><span class="tsd-signature-symbol"> = ...</span></div><aside class="tsd-sources">
 <p>Overrides InstrumentationAbstract._massUnwrap</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L112">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:112</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L117">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:117</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-protected">
 <h3 class="tsd-anchor-link" id="_masswrap"><code class="tsd-tag">Protected</code><span>_<wbr/>mass<wbr/>Wrap</span><a href="#_masswrap" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">_massWrap</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type tsd-kind-type-parameter">Nodule</span> <span class="tsd-signature-keyword">extends</span> <span class="tsd-signature-type">object</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type tsd-kind-type-parameter">FieldName</span> <span class="tsd-signature-keyword">extends</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">number</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">symbol</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">nodules</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type tsd-kind-type-parameter">Nodule</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">names</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type tsd-kind-type-parameter">FieldName</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">wrapper</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">original</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type tsd-kind-type-parameter">Nodule</span><span class="tsd-signature-symbol">[</span><span class="tsd-signature-type tsd-kind-type-parameter">FieldName</span><span class="tsd-signature-symbol">]</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type tsd-kind-type-parameter">Nodule</span><span class="tsd-signature-symbol">[</span><span class="tsd-signature-type tsd-kind-type-parameter">FieldName</span><span class="tsd-signature-symbol">]</span><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">void</span><span class="tsd-signature-symbol"> = ...</span></div><aside class="tsd-sources">
 <p>Overrides InstrumentationAbstract._massWrap</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L88">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:88</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L93">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:93</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-protected">
 <h3 class="tsd-anchor-link" id="_unwrap"><code class="tsd-tag">Protected</code><span>_<wbr/>unwrap</span><a href="#_unwrap" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">_unwrap</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type tsd-kind-type-parameter">Nodule</span> <span class="tsd-signature-keyword">extends</span> <span class="tsd-signature-type">object</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">nodule</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type tsd-kind-type-parameter">Nodule</span><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">name</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-keyword">keyof</span> <span class="tsd-signature-type tsd-kind-type-parameter">Nodule</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">void</span><span class="tsd-signature-symbol"> = ...</span></div><aside class="tsd-sources">
 <p>Overrides InstrumentationAbstract._unwrap</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L78">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:78</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L83">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:83</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-protected">
 <h3 class="tsd-anchor-link" id="_wrap"><code class="tsd-tag">Protected</code><span>_<wbr/>wrap</span><a href="#_wrap" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">_wrap</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type tsd-kind-type-parameter">Nodule</span> <span class="tsd-signature-keyword">extends</span> <span class="tsd-signature-type">object</span><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type tsd-kind-type-parameter">FieldName</span> <span class="tsd-signature-keyword">extends</span> <span class="tsd-signature-type">string</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">number</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">symbol</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">nodule</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type tsd-kind-type-parameter">Nodule</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">name</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type tsd-kind-type-parameter">FieldName</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-kind-parameter">wrapper</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><br/>        <span class="tsd-kind-parameter">original</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type tsd-kind-type-parameter">Nodule</span><span class="tsd-signature-symbol">[</span><span class="tsd-signature-type tsd-kind-type-parameter">FieldName</span><span class="tsd-signature-symbol">]</span><span class="tsd-signature-symbol">,</span><br/>        <span class="tsd-kind-parameter">name</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type tsd-kind-type-parameter">FieldName</span><span class="tsd-signature-symbol">,</span><br/>    <span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type tsd-kind-type-parameter">Nodule</span><span class="tsd-signature-symbol">[</span><span class="tsd-signature-type tsd-kind-type-parameter">FieldName</span><span class="tsd-signature-symbol">]</span><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <a href="../interfaces/_opentelemetry_instrumentation.ShimWrapped.html" class="tsd-signature-type tsd-kind-interface">ShimWrapped</a> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">undefined</span><span class="tsd-signature-symbol"> = ...</span></div><aside class="tsd-sources">
 <p>Overrides InstrumentationAbstract._wrap</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L63">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:63</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L68">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:68</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="instrumentationname"><code class="tsd-tag">Readonly</code><span>instrumentation<wbr/>Name</span><a href="#instrumentationname" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">instrumentationName</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span></div>
@@ -149,7 +152,7 @@
 <p>Implementation of <a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html">Instrumentation</a>.<a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html#instrumentationname">instrumentationName</a></p>
 <p>Inherited from InstrumentationAbstract.instrumentationName</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L37">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:37</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L37">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:37</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="instrumentationversion"><code class="tsd-tag">Readonly</code><span>instrumentation<wbr/>Version</span><a href="#instrumentationversion" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">instrumentationVersion</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span></div>
@@ -158,7 +161,7 @@
 <p>Implementation of <a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html">Instrumentation</a>.<a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html#instrumentationversion">instrumentationVersion</a></p>
 <p>Inherited from InstrumentationAbstract.instrumentationVersion</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L38">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:38</a></li></ul></aside></section></section></details>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L38">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:38</a></li></ul></aside></section></section></details>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Accessors"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="accessors-1">Accessors<a href="#accessors-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
 <section>
@@ -171,7 +174,7 @@
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Logger</span></h4><aside class="tsd-sources">
 <p>Inherited from InstrumentationAbstract.logger</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L88">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:88</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L88">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:88</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-protected tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="meter"><code class="tsd-tag">Protected</code><span>meter</span><a href="#meter" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-protected tsd-is-inherited">
@@ -181,7 +184,7 @@
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Meter</span></h4><aside class="tsd-sources">
 <p>Inherited from InstrumentationAbstract.meter</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L70">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:70</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L70">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:70</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-protected tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="tracer"><code class="tsd-tag">Protected</code><span>tracer</span><a href="#tracer" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-protected tsd-is-inherited">
@@ -191,7 +194,7 @@
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Tracer</span></h4><aside class="tsd-sources">
 <p>Inherited from InstrumentationAbstract.tracer</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L157">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:157</a></li></ul></aside></div></li></ul></section></section></details>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L157">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:157</a></li></ul></aside></div></li></ul></section></section></details>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Methods"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="methods-1">Methods<a href="#methods-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
 <section>
@@ -226,7 +229,7 @@ Any semantics of the trigger and info are defined by the specific instrumentatio
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4><aside class="tsd-sources">
 <p>Inherited from InstrumentationAbstract._runSpanCustomizationHook</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L182">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:182</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L182">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:182</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-protected tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="_updatemetricinstruments"><code class="tsd-tag">Protected</code><span>_<wbr/>update<wbr/>Metric<wbr/>Instruments</span><a href="#_updatemetricinstruments" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-protected tsd-is-inherited">
@@ -238,7 +241,7 @@ Any semantics of the trigger and info are defined by the specific instrumentatio
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4><aside class="tsd-sources">
 <p>Inherited from InstrumentationAbstract._updateMetricInstruments</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L123">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:123</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L123">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:123</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="disable"><span>disable</span><a href="#disable" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -251,7 +254,7 @@ Any semantics of the trigger and info are defined by the specific instrumentatio
 <p>Implementation of <a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html">Instrumentation</a>.<a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html#disable">disable</a></p>
 <p>Overrides InstrumentationAbstract.disable</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L314">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:314</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L319">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:319</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="enable"><span>enable</span><a href="#enable" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -264,7 +267,7 @@ Any semantics of the trigger and info are defined by the specific instrumentatio
 <p>Implementation of <a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html">Instrumentation</a>.<a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html#enable">enable</a></p>
 <p>Overrides InstrumentationAbstract.enable</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L244">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:244</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L249">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:249</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="getconfig"><span>get<wbr/>Config</span><a href="#getconfig" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -277,7 +280,7 @@ Any semantics of the trigger and info are defined by the specific instrumentatio
 <p>Implementation of <a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html">Instrumentation</a>.<a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html#getconfig">getConfig</a></p>
 <p>Inherited from InstrumentationAbstract.getConfig</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L128">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:128</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L128">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:128</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="getmoduledefinitions"><span>get<wbr/>Module<wbr/>Definitions</span><a href="#getmoduledefinitions" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -291,7 +294,7 @@ This can be used for experimental compile-time instrumentation.</p>
 <aside class="tsd-sources">
 <p>Inherited from InstrumentationAbstract.getModuleDefinitions</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L111">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:111</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L111">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:111</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-protected tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="init"><code class="tsd-tag">Protected</code> <code class="tsd-tag">Abstract</code><span>init</span><a href="#init" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-protected tsd-is-inherited">
@@ -304,7 +307,7 @@ methods.</p>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span> <span class="tsd-signature-symbol">|</span> <a href="../interfaces/_opentelemetry_instrumentation.InstrumentationModuleDefinition.html" class="tsd-signature-type tsd-kind-interface">InstrumentationModuleDefinition</a> <span class="tsd-signature-symbol">|</span> <a href="../interfaces/_opentelemetry_instrumentation.InstrumentationModuleDefinition.html" class="tsd-signature-type tsd-kind-interface">InstrumentationModuleDefinition</a><span class="tsd-signature-symbol">[]</span></h4><aside class="tsd-sources">
 <p>Inherited from InstrumentationAbstract.init</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L171">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:171</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L171">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:171</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="isenabled"><span>is<wbr/>Enabled</span><a href="#isenabled" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -313,7 +316,7 @@ methods.</p>
 <div class="tsd-description">
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">boolean</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L347">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:347</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts#L352">experimental/packages/opentelemetry-instrumentation/src/platform/node/instrumentation.ts:352</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="setconfig"><span>set<wbr/>Config</span><a href="#setconfig" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -330,7 +333,7 @@ methods.</p>
 <p>Implementation of <a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html">Instrumentation</a>.<a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html#setconfig">setConfig</a></p>
 <p>Inherited from InstrumentationAbstract.setConfig</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L136">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:136</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L136">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:136</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="setloggerprovider"><span>set<wbr/>Logger<wbr/>Provider</span><a href="#setloggerprovider" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -347,7 +350,7 @@ methods.</p>
 <p>Implementation of <a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html">Instrumentation</a>.<a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html#setloggerprovider">setLoggerProvider</a></p>
 <p>Inherited from InstrumentationAbstract.setLoggerProvider</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L96">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:96</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L96">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:96</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="setmeterprovider"><span>set<wbr/>Meter<wbr/>Provider</span><a href="#setmeterprovider" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -364,7 +367,7 @@ methods.</p>
 <p>Implementation of <a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html">Instrumentation</a>.<a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html#setmeterprovider">setMeterProvider</a></p>
 <p>Inherited from InstrumentationAbstract.setMeterProvider</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L78">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:78</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L78">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:78</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="settracerprovider"><span>set<wbr/>Tracer<wbr/>Provider</span><a href="#settracerprovider" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
@@ -381,7 +384,7 @@ methods.</p>
 <p>Implementation of <a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html">Instrumentation</a>.<a href="../interfaces/_opentelemetry_instrumentation.Instrumentation.html#settracerprovider">setTracerProvider</a></p>
 <p>Inherited from InstrumentationAbstract.setTracerProvider</p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/eaa9b9a8608d2ee310c1824f2289b0674be63408/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L149">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:149</a></li></ul></aside></div></li></ul></section></section></details></div>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts#L149">experimental/packages/opentelemetry-instrumentation/src/instrumentation.ts:149</a></li></ul></aside></div></li></ul></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
