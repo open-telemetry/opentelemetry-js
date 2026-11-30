@@ -15,6 +15,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :rocket: Features
 
+* feat(sdk-metrics): add experimental `viewMatchingMode` option (`'independent' | 'composable'`) to `MeterProvider` [#7413](https://github.com/open-telemetry/opentelemetry-js/pull/7413) @dashpole
+
 ### :bug: Bug Fixes
 
 * fix(resources): don't warn on undefined resource attributes [#7308](https://github.com/open-telemetry/opentelemetry-js/pull/7308) @raphael-theriault-swi

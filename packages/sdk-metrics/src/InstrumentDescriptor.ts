@@ -5,7 +5,7 @@
 
 import type { MetricAdvice, MetricOptions } from '@opentelemetry/api';
 import { ValueType, diag } from '@opentelemetry/api';
-import type { View } from './view/View';
+import type { ResolvedView } from './view/View';
 import { equalsCaseInsensitive } from './utils';
 import type { InstrumentType, MetricDescriptor } from './export/MetricData';
 
@@ -51,7 +51,7 @@ export function createInstrumentDescriptor(
 }
 
 export function createInstrumentDescriptorWithView(
-  view: View,
+  view: ResolvedView,
   instrument: InstrumentDescriptor
 ): InstrumentDescriptor {
   return {
