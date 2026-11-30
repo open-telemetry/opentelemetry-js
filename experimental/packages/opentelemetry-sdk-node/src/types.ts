@@ -98,7 +98,7 @@ export interface StartSdkFromConfigOptions {
    *
    * It is an error if multiple registries provide for the same componentType
    * and name. Built-in providers cannot be overridden -- attempting to do so
-   * will `diag.warn(...)` and ignore the registry entry.
+   * will throw.
    */
   componentProviderRegistries?: ComponentProviderRegistry[];
   instrumentations?: (Instrumentation | Instrumentation[])[];
