@@ -392,7 +392,7 @@ using `*` or select all instruments starting with 'http.' by using `http.*`.
 
 _Note_: The Views can only be defined when the `MeterProvider` instance gets
 instantiated. A proposal is submitted to ease the ability to define Metrics Views:
-<https://github.com/open-telemetry/oteps/issues/209>
+<https://github.com/open-telemetry/opentelemetry-specification/issues/4303>
 
 ### Configuring explicit bucket sizes for the Histogram instrument
 
