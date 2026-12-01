@@ -15,10 +15,12 @@ It does *not* include instrumentations. Many users should consider the [`@opente
 This package is currently in a transition period from the long-time `new NodeSDK()` class for starting an SDK, to the newer `startNodeSdk()` function.
 
 The [`NodeSDK()`](#nodesdk) class:
+
 - supports configuration via `OTEL_*` environment variables, [per the OpenTelemetry specification](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#general-sdk-configuration), plus some Node.js-specific environment variables; and
 - supports programmatic configuration via options to the constructor
 
 The [`startNodeSdk()`](#startnodesdk) function:
+
 - supports the same environment variable configuration;
 - supports programmatic configuration, but with **some changes** to the supported options; and
 - adds support for [Declarative Configuration](https://opentelemetry.io/docs/specs/otel/configuration/#declarative-configuration)
@@ -89,12 +91,11 @@ loads the modules to be instrumented. A good way (but not the only way) to
 ensure that, is to use `--import`.
 
 ```bash
-$ node --import ./telemetry.mjs app.js
+node --import ./telemetry.mjs app.js
 ```
 
 **Note: Much of OpenTelemetry JS documentation is written assuming the compiled application is run as CommonJS.**
 For more details on ECMAScript Modules vs CommonJS, refer to [esm-support](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/esm-support.md).
-
 
 ### startNodeSdk Configuration
 
@@ -145,42 +146,44 @@ If migrating from `new NodeSDK(...)` to `startNodeSdk(...)`, there are number of
     Naive usage would result in the spec-mandated `service.name` fallback value and `telemetry.sdk.*` attributes *not* being set.
     Most users will never need to use `baseResource`.
   - Dropped `serviceName`: Use `resourceAttributes`, for example:
+
     ```js
     resourceAttributes: {
       'service.name': 'my-svc',
       'service.version': '1.2.3',
     }
     ```
+
   - The **mapping of resource detector names to functionality in the `OTEL_NODE_RESOURCE_DETECTORS` envvar has changed.**
     Note that the *default* behavior, if the envvar is not specified, *has not changed*.
 
     With `NodeSDK`:
-      - `host`: `host.*` resource attributes
-      - `os`: `os.*` resource attributes
-      - `serviceinstance`: `service.instance.id` resource attribute
-      - `process`: `process.*` resource attributes
-      - `env`: reads `service.name` from the `OTEL_SERVICE_NAME` envvar and
-        attributes from the `OTEL_RESOURCE_ATTRIBUTES` envvar
-      - `all`: special value indicating that all of the above detectors should be used
-      - `none`: special value indicating that no resource detectors should be used
+    - `host`: `host.*` resource attributes
+    - `os`: `os.*` resource attributes
+    - `serviceinstance`: `service.instance.id` resource attribute
+    - `process`: `process.*` resource attributes
+    - `env`: reads `service.name` from the `OTEL_SERVICE_NAME` envvar and
+      attributes from the `OTEL_RESOURCE_ATTRIBUTES` envvar
+    - `all`: special value indicating that all of the above detectors should be used
+    - `none`: special value indicating that no resource detectors should be used
 
     With `startNodeSdk` the names and semantics have changed to conform with
     the spec requirement that [`OTEL_RESOURCE_ATTRIBUTES` is always read](https://opentelemetry.io/docs/specs/otel/resource/sdk/#specifying-resource-information-via-an-environment-variable)
     and some [recommended names from the declarative config schema](https://github.com/open-telemetry/opentelemetry-configuration/blob/v1.2.0/schema/resource.yaml#L110-L139). Changes are in bold.
-      - **`host`**: `host.*` and `os.*` resource attributes
-      - **`service`**: reads `service.name` from the `OTEL_SERVICE_NAME` envvar and sets `service.instance.id`
-      - `process`: `process.*` resource attributes
-      - `all`: special value indicating that all of the above detectors should be used
-      - `none`: special value indicating that no resource detectors should be used
-      - **Removed** `os`, `serviceinstance`, and `env`.
-      - **`OTEL_RESOURCE_ATTRIBUTES` is always read.** It no longer requires specifying the `env` detector name.
+    - **`host`**: `host.*` and `os.*` resource attributes
+    - **`service`**: reads `service.name` from the `OTEL_SERVICE_NAME` envvar and sets `service.instance.id`
+    - `process`: `process.*` resource attributes
+    - `all`: special value indicating that all of the above detectors should be used
+    - `none`: special value indicating that no resource detectors should be used
+    - **Removed** `os`, `serviceinstance`, and `env`.
+    - **`OTEL_RESOURCE_ATTRIBUTES` is always read.** It no longer requires specifying the `env` detector name.
 
 - Dropped `traceExporter`.
   This overlaps with `spanProcessors`, which can lead to some confusion. Use one of:
-    - `OTEL_TRACES_EXPORTER` environment variable
-    - `spanProcessors` option, e.g.:
-      `spanProcessors: [new BatchSpanProcessor({ exporter: myTraceExporter })],`
-      Note: Using this example means that `OTEL_BSP_` environment variables to configure the `BatchSpanProcessor` are not read.
+  - `OTEL_TRACES_EXPORTER` environment variable
+  - `spanProcessors` option, e.g.:
+    `spanProcessors: [new BatchSpanProcessor({ exporter: myTraceExporter })],`
+    Note: Using this example means that `OTEL_BSP_` environment variables to configure the `BatchSpanProcessor` are not read.
 
 - Dropped `contextManager`.
   Node.js users should always want `AsyncLocalStorageContextManager`, which is used by default.
@@ -260,7 +263,7 @@ loads the modules to be instrumented. A good way (but not the only way) to
 ensure that, is to use `--import`.
 
 ```bash
-$ node --import ./telemetry.mjs app.js
+node --import ./telemetry.mjs app.js
 ```
 
 **Note: Much of OpenTelemetry JS documentation is written assuming the compiled application is run as CommonJS.**
@@ -389,4 +392,3 @@ Apache 2.0 - See [LICENSE][license-url] for more information.
 [license-image]: https://img.shields.io/badge/license-Apache_2.0-green.svg?style=flat
 [npm-url]: https://www.npmjs.com/package/@opentelemetry/sdk-node
 [npm-img]: https://badge.fury.io/js/%40opentelemetry%2Fsdk-node.svg
-[other-tracing-backends]: https://github.com/open-telemetry/opentelemetry-js#trace-exporters
