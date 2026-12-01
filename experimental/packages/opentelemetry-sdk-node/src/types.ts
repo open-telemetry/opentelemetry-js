@@ -7,6 +7,7 @@ import type { Attributes, ContextManager } from '@opentelemetry/api';
 import type { TextMapPropagator } from '@opentelemetry/api';
 import type { Instrumentation } from '@opentelemetry/instrumentation';
 import type { Resource, ResourceDetector } from '@opentelemetry/resources';
+import type { ConfigurationModel } from '@opentelemetry/sdk-config';
 import type {
   LogRecordLimits,
   LogRecordProcessor,
@@ -19,6 +20,7 @@ import type {
   SpanProcessor,
   IdGenerator,
 } from '@opentelemetry/sdk-trace';
+import type { ComponentProviderRegistry } from './component-provider';
 
 export interface NodeSDKConfiguration {
   /**
@@ -119,6 +121,35 @@ export interface StartSdkFromConfigOptions {
    * environment variable.
    */
   configFile: string;
+
+  /**
+   * One or more component provider registries.
+   *
+   * These are a mapping of `componentType -> name -> provider function`
+   * where the `name` is a name used in a declarative config file. For example:
+   *    { LogRecordProcessor: { my_custom_processor: () => new MyProcessor() } }
+   *
+   * It is an error if multiple registries provide for the same componentType
+   * and name. Built-in providers cannot be overridden -- attempting to do so
+   * will throw.
+   */
+  componentProviderRegistries?: ComponentProviderRegistry[];
+
+  /**
+   * A function invoked after declarative config is parsed, to allow
+   * customization of the config.
+   *
+   * The Declarative Config philosophy is WYSIWYG. This customization function
+   * should not be used to defeat that. Explicit config is preferred.
+   * https://github.com/open-telemetry/opentelemetry-configuration/blob/main/CONTRIBUTING.md#what-you-see-is-what-you-get
+   *
+   * An example use case is for an OpenTelemetry Distribution to automatically
+   * add [telemetry.distro](https://opentelemetry.io/docs/specs/semconv/registry/entities/telemetry/#telemetry-distro)
+   * attributes via a resource detector.
+   *
+   * It is the responsibility of the caller that the `config` remain valid.
+   */
+  customizeConfig?: (config: ConfigurationModel) => void;
 
   /**
    * If not provided, *no* instrumentations are enabled.
