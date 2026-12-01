@@ -29,6 +29,11 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :books: Documentation
 
+* docs(sdk-node): document usage of `startNodeSdk()` @trentm
+  * This is an alternative to, and eventual replacement of, `new NodeSDK()`
+    that supports declarative config and cleans up some of the programmatic
+    config options.
+
 ### :house: Internal
 
 * chore(opentelemetry-browser-detector): Soft-deprecate `@opentelemetry/opentelemetry-browser-detector` @hectorhdzg

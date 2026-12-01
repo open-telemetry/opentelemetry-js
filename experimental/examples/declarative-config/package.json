@@ -2,7 +2,7 @@
   "name": "declarative-config-example",
   "version": "0.222.0",
   "private": true,
-  "description": "Example of configuring the Node SDK from a YAML file via OTEL_CONFIG_FILE + startNodeSDK()",
+  "description": "Example of configuring the Node SDK from a YAML file via OTEL_CONFIG_FILE + startNodeSdk()",
   "main": "index.ts",
   "scripts": {
     "start": "OTEL_CONFIG_FILE=./otel-config.yaml ts-node index.ts",
