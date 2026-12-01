@@ -29,10 +29,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :books: Documentation
 
-* docs(sdk-node): document usage of `startNodeSdk()` @trentm
-  * This is an alternative to, and eventual replacement of, `new NodeSDK()`
-    that supports declarative config and cleans up some of the programmatic
-    config options.
+* docs(sdk-node): document usage of `startNodeSdk()` [#7412](https://github.com/open-telemetry/opentelemetry-js/pull/7412) @trentm
+  * This is an alternative to, and eventual replacement of, `new NodeSDK()` that supports declarative config and cleans up some of the programmatic config options.
 
 ### :house: Internal
 
