@@ -303,7 +303,7 @@ In addition, a few Node.js-specific `OTEL_NODE_*` environment variables are also
 
 ### `OTEL_LOG_LEVEL`
 
-Though `OTEL_LOG_LEVEL` is specify in [the spec](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#general-sdk-configuration),
+Though `OTEL_LOG_LEVEL` is specified in [the spec](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#general-sdk-configuration),
 the particular values supported vary between languages.
 For Node.js the values supported are (case-insensitive):
 
