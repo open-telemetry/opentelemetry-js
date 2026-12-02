@@ -16,14 +16,14 @@
 <p>This interface is experimental and is subject to breaking changes in minor releases.</p>
 </div></section>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">BatchSpanProcessorOptions</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#disableautoflushondocumenthide">disableAutoFlushOnDocumentHide</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#exporter">exporter</a><span class="tsd-signature-symbol">:</span> <a href="_opentelemetry_sdk-trace.SpanExporter.html" class="tsd-signature-type tsd-kind-interface">SpanExporter</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#exporttimeoutmillis">exportTimeoutMillis</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#maxexportbatchsize">maxExportBatchSize</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#maxqueuesize">maxQueueSize</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#scheduleddelaymillis">scheduledDelayMillis</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#selfobsmeterprovider">selfObsMeterProvider</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">MeterProvider</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div>
-<section class="tsd-panel tsd-hierarchy" data-refl="13116">
+<section class="tsd-panel tsd-hierarchy" data-refl="13168">
 <h4>Hierarchy (<a href="../hierarchy.html#@opentelemetry/sdk-trace.BatchSpanProcessorOptions">View Summary</a>)</h4>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><a href="_opentelemetry_sdk-trace.SpanProcessorOptions.html" class="tsd-signature-type tsd-kind-interface">SpanProcessorOptions</a>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><span class="tsd-hierarchy-target">BatchSpanProcessorOptions</span></li></ul></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/packages/sdk-trace/src/types.ts#L99">types.ts:99</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/packages/sdk-trace/src/types.ts#L99">types.ts:99</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -49,12 +49,12 @@
 on mobile, switches to a different app. Auto flush is enabled by default.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/packages/sdk-trace/src/types.ts#L120">types.ts:120</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/packages/sdk-trace/src/types.ts#L120">types.ts:120</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="exporter"><span>exporter</span><a href="#exporter" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">exporter</span><span class="tsd-signature-symbol">:</span> <a href="_opentelemetry_sdk-trace.SpanExporter.html" class="tsd-signature-type tsd-kind-interface">SpanExporter</a></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/packages/sdk-trace/src/types.ts#L100">types.ts:100</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/packages/sdk-trace/src/types.ts#L100">types.ts:100</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="exporttimeoutmillis"><code class="tsd-tag">Optional</code><span>export<wbr/>Timeout<wbr/>Millis</span><a href="#exporttimeoutmillis" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">exportTimeoutMillis</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
@@ -62,7 +62,7 @@ on mobile, switches to a different app. Auto flush is enabled by default.</p>
 The default value is 30000ms</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/packages/sdk-trace/src/types.ts#L112">types.ts:112</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/packages/sdk-trace/src/types.ts#L112">types.ts:112</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="maxexportbatchsize"><code class="tsd-tag">Optional</code><span>max<wbr/>Export<wbr/>Batch<wbr/>Size</span><a href="#maxexportbatchsize" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">maxExportBatchSize</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
@@ -70,7 +70,7 @@ The default value is 30000ms</p>
 maxQueueSize. The default value is 512.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/packages/sdk-trace/src/types.ts#L104">types.ts:104</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/packages/sdk-trace/src/types.ts#L104">types.ts:104</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="maxqueuesize"><code class="tsd-tag">Optional</code><span>max<wbr/>Queue<wbr/>Size</span><a href="#maxqueuesize" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">maxQueueSize</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
@@ -78,7 +78,7 @@ maxQueueSize. The default value is 512.</p>
 The default value is 2048.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/packages/sdk-trace/src/types.ts#L116">types.ts:116</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/packages/sdk-trace/src/types.ts#L116">types.ts:116</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="scheduleddelaymillis"><code class="tsd-tag">Optional</code><span>scheduled<wbr/>Delay<wbr/>Millis</span><a href="#scheduleddelaymillis" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">scheduledDelayMillis</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
@@ -86,7 +86,7 @@ The default value is 2048.</p>
 The default value is 5000ms.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/packages/sdk-trace/src/types.ts#L108">types.ts:108</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/packages/sdk-trace/src/types.ts#L108">types.ts:108</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="selfobsmeterprovider"><code class="tsd-tag">Optional</code> <code class="tsd-tag">Experimental</code><span>self<wbr/>Obs<wbr/>Meter<wbr/>Provider</span><a href="#selfobsmeterprovider" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">selfObsMeterProvider</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">MeterProvider</span></div>
@@ -95,7 +95,7 @@ This option is experimental and is subject to breaking changes in minor releases
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="_opentelemetry_sdk-trace.SpanProcessorOptions.html">SpanProcessorOptions</a>.<a href="_opentelemetry_sdk-trace.SpanProcessorOptions.html#selfobsmeterprovider">selfObsMeterProvider</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/0a9367dbebaff59d7bab517d61173778e03e3d98/packages/sdk-trace/src/types.ts#L92">types.ts:92</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/packages/sdk-trace/src/types.ts#L92">types.ts:92</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
