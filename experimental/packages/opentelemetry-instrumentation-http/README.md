@@ -61,7 +61,6 @@ Options                                 | Type                                  
 `ignoreOutgoingRequestHook`             | `IgnoreOutgoingRequestFunction`            | Function for filtering outgoing requests. HTTP instrumentation will not trace outgoing requests for which the function returns `true`.
 `disableOutgoingRequestInstrumentation` | `boolean`                                  | Set to true to avoid instrumenting outgoing requests at all. This can be helpful when another instrumentation handles outgoing requests.
 `disableIncomingRequestInstrumentation` | `boolean`                                  | Set to true to avoid instrumenting incoming requests at all. This can be helpful when another instrumentation handles incoming requests.
-`serverName`                            | `string`                                   | **Deprecated.** No longer used. Stable HTTP semantic conventions do not include the `http.server_name` attribute; this option has no effect.
 `requireParentforOutgoingSpans`         | Boolean                                    | Require that is a parent span to create new span for outgoing requests.
 `requireParentforIncomingSpans`         | Boolean                                    | Require that is a parent span to create new span for incoming requests.
 `redactedQueryParams`                   | `string[]`                                 | **Experimental.** Query parameter names whose values are redacted on outgoing (client) spans. Replaces the built-in list. See [Query parameter redaction](#query-parameter-redaction).
@@ -120,6 +119,58 @@ Hook type                                  | Parameters                         
 `StartOutgoingSpanCustomAttributeFunction` | `request: RequestOptions`                                                                                    | `Attributes` to add before the outgoing request span starts
 `HttpCustomAttributeFunction`              | `span: Span`, `request: ClientRequest` or `IncomingMessage`, `response: IncomingMessage` or `ServerResponse` | `void`
 
+## Declarative Configuration
+
+**Note: declarative configuration is under development and may change.**
+
+This instrumentation reads the `instrumentation/development` section of a
+[declarative configuration](https://opentelemetry.io/docs/specs/otel/configuration/) file.
+Properties set in the file take precedence over the same option passed in code.
+Options not listed here, including every function-valued option, are in-code only.
+
+Its own properties live under `instrumentation/development.js.@opentelemetry/instrumentation-http`:
+
+Config property | Type | Instrumentation option
+--------------- | ---- | ----------------------
+`disable_incoming_request_instrumentation` | boolean | `disableIncomingRequestInstrumentation`
+`disable_outgoing_request_instrumentation` | boolean | `disableOutgoingRequestInstrumentation`
+`require_parent_for_incoming_spans` | boolean | `requireParentforIncomingSpans`
+`require_parent_for_outgoing_spans` | boolean | `requireParentforOutgoingSpans`
+`redacted_query_params` | string[] | `redactedQueryParams`
+`enable_synthetic_source_detection` | boolean | `enableSyntheticSourceDetection`
+
+Header capture comes from the shared `instrumentation/development.general.http` section:
+
+Config property | Type | Instrumentation option
+--------------- | ---- | ----------------------
+`http.client.request_captured_headers` | string[] | `headersToSpanAttributes.client.requestHeaders`
+`http.client.response_captured_headers` | string[] | `headersToSpanAttributes.client.responseHeaders`
+`http.server.request_captured_headers` | string[] | `headersToSpanAttributes.server.requestHeaders`
+`http.server.response_captured_headers` | string[] | `headersToSpanAttributes.server.responseHeaders`
+
+For example:
+
+```yaml
+file_format: "1.1"
+
+instrumentation/development:
+  general:
+    http:
+      client:
+        request_captured_headers:
+          - content-type
+  js:
+    "@opentelemetry/instrumentation-http":
+      require_parent_for_outgoing_spans: true
+      redacted_query_params:
+        - sig
+        - token
+```
+
+A property with a value of the wrong type is ignored with a warning, leaving the
+in-code value in place. A property this instrumentation does not support is also
+reported with a warning.
+
 ## Semantic Conventions
 
 **Span attributes:**
@@ -136,7 +187,6 @@ v1.23.0 semconv                     | Short Description
 (not included)                      | The size of the uncompressed response payload body after transport decoding. (In semconv v1.23.0 this is defined by `http.response.body.size`, which is experimental and opt-in.)
 no change                           | The matched route (path template).
 `url.scheme`                        | The URI scheme identifying the used protocol
-`server.address`                    | The primary server name of the matched virtual host
 `http.response.status_code`         | HTTP response status code
 `url.path` and `url.query`          | The URI path and query component
 `url.full`                          | Full HTTP request URL in the form `scheme://host[:port]/path?query[#fragment]`
