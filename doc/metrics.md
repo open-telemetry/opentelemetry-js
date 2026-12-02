@@ -392,7 +392,7 @@ using `*` or select all instruments starting with 'http.' by using `http.*`.
 
 _Note_: The Views can only be defined when the `MeterProvider` instance gets
 instantiated. A proposal is submitted to ease the ability to define Metrics Views:
-<https://github.com/open-telemetry/oteps/issues/209>
+<https://github.com/open-telemetry/opentelemetry-specification/issues/4303>
 
 ### Configuring explicit bucket sizes for the Histogram instrument
 
@@ -528,7 +528,7 @@ counter.add(10, { pid: process.pid });
 
 In the above example the instantiated `PrometheusExporter` is configured to expose
 a new http server on port 9464. You can now access the metrics at the endpoint
-<http://localhost:9464/metrics>. This is the URL that can be scraped by Prometheus so it can consumed the metrics collected by OpenTelemetry in your application.
+<http://localhost:9464/metrics>. This is the URL that can be scraped by Prometheus so it can consume the metrics collected by OpenTelemetry in your application.
 
 More information about Prometheus and how to configure can be found at:
 [Prometheus Scraping Config](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#scrape_config)
