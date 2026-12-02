@@ -98,6 +98,25 @@ const timeOriginHistory = new TimeOriginHistory(
   Date.now()
 );
 
+let pageChecksAdded = false;
+
+// Without these, the first check after waking waits for the next hrTime() or
+// span, and an offset taken before it, such as a performance entry, keeps the
+// origin from before the sleep. A page usually blurs or is hidden before a
+// sleep, and gains focus or becomes visible after waking. Added on first use,
+// not when core is imported.
+function addPageChecks(): void {
+  pageChecksAdded = true;
+  // Workers have no focus or visibility events.
+  if (typeof document === 'undefined') {
+    return;
+  }
+  const check = () => timeOriginHistory.check(performance.now(), Date.now());
+  window.addEventListener('blur', check);
+  window.addEventListener('focus', check);
+  document.addEventListener('visibilitychange', check);
+}
+
 /**
  * Checks whether the host slept since the last check. In browsers,
  * performance.now() can stop while the host sleeps; values read after this
@@ -105,6 +124,9 @@ const timeOriginHistory = new TimeOriginHistory(
  * reading the performance.now() value to convert. Does nothing in Node.js.
  */
 export function checkClockDrift(): void {
+  if (!pageChecksAdded) {
+    addPageChecks();
+  }
   timeOriginHistory.check(performance.now(), Date.now());
 }
 

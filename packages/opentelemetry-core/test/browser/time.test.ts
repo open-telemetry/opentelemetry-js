@@ -12,6 +12,10 @@ import {
   millisToHrTime,
   timeInputToHrTime,
 } from '../../src/common/time';
+import {
+  getSleepBetween,
+  getTimeOrigin,
+} from '../../src/platform/browser/time-origin';
 
 const SLEEP_MS = 60_000;
 
@@ -87,6 +91,72 @@ describe('time (browser)', () => {
         hrTime(start + 200),
         addHrTimes(millisToHrTime(timeOrigin), millisToHrTime(start + 200))
       );
+    });
+  });
+
+  describe('page events', () => {
+    // Above the offsets of the test before, for the same reason; each test
+    // starts higher than the last.
+    let start = 2e10;
+    let origin: number;
+    let performanceNow: sinon.SinonStub;
+    let wallNow: sinon.SinonStub;
+
+    // The clocks agree at `start`, against the origin earlier tests left.
+    beforeEach(() => {
+      start += 1e9;
+      origin = getTimeOrigin(start);
+      performanceNow = sinon.stub(performance, 'now').returns(start);
+      wallNow = sinon.stub(Date, 'now').returns(origin + start);
+      hrTime();
+    });
+
+    const sleep = () => {
+      performanceNow.returns(start + 500);
+      wallNow.returns(origin + start + 500 + SLEEP_MS);
+    };
+
+    // An entry taken after waking but converted later, after the check that
+    // hrTime() itself runs.
+    const convertEntryFromAfterWaking = () => {
+      performanceNow.returns(start + 800);
+      wallNow.returns(origin + start + 800 + SLEEP_MS);
+      return hrTimeToMilliseconds(hrTime(start + 600));
+    };
+
+    it('keeps the origin from before the sleep for an entry taken before the first check', () => {
+      sleep();
+
+      const converted = convertEntryFromAfterWaking();
+      assert.ok(Math.abs(converted - (origin + start + 600)) < 1000);
+    });
+
+    it('checks the clocks on focus', () => {
+      sleep();
+      window.dispatchEvent(new Event('focus'));
+
+      const converted = convertEntryFromAfterWaking();
+      assert.ok(Math.abs(converted - (origin + start + 600 + SLEEP_MS)) < 1000);
+    });
+
+    it('checks the clocks on visibilitychange', () => {
+      sleep();
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      const converted = convertEntryFromAfterWaking();
+      assert.ok(Math.abs(converted - (origin + start + 600 + SLEEP_MS)) < 1000);
+    });
+
+    it('checks the clocks on blur, so a later sleep counts from offsets before it', () => {
+      performanceNow.returns(start + 200);
+      wallNow.returns(origin + start + 200);
+      window.dispatchEvent(new Event('blur'));
+      sleep();
+      hrTime();
+
+      // start + 100 is after the check in beforeEach, but before the blur.
+      const slept = getSleepBetween(start + 100, start + 600);
+      assert.ok(Math.abs(slept - SLEEP_MS) < 1000);
     });
   });
 
