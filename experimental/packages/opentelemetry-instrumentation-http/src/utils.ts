@@ -32,6 +32,7 @@ import {
   USER_AGENT_SYNTHETIC_TYPE_VALUE_BOT,
   USER_AGENT_SYNTHETIC_TYPE_VALUE_TEST,
 } from './semconv';
+import { validateHeaderName, validateHeaderValue } from 'http';
 import type {
   IncomingHttpHeaders,
   IncomingMessage,
@@ -431,6 +432,35 @@ export const extractHostnameAndPort = (
   return { hostname, port };
 };
 
+export const getRawHeaderPairs = (
+  headers: readonly unknown[]
+): [string, string][] | undefined => {
+  const nested = Array.isArray(headers[0]);
+  const stride = nested ? 1 : 2;
+  const pairs: [string, string][] = [];
+
+  for (let i = 0; i < headers.length; i += stride) {
+    const entry = nested ? headers[i] : [headers[i], headers[i + 1]];
+    if (!Array.isArray(entry) || entry.length !== 2) {
+      return undefined;
+    }
+    const [name, value]: unknown[] = entry;
+    if (typeof name !== 'string' || typeof value !== 'string') {
+      return undefined;
+    }
+    try {
+      validateHeaderName(name);
+      validateHeaderValue(name, value);
+    } catch {
+      // Leave invalid headers intact so the client reports its original error.
+      return undefined;
+    }
+    pairs.push([name, value]);
+  }
+
+  return pairs;
+};
+
 /**
  * Returns outgoing request attributes scoped to the options passed to the request
  * @param {ParsedRequestOptions} requestOptions the same options used to make the request
@@ -443,6 +473,7 @@ export const getOutgoingRequestAttributes = (
     hostname: string;
     port: string | number;
     hookAttributes?: Attributes;
+    rawHeaderPairs?: [string, string][];
     redactedQueryParams?: string[];
   },
   enableSyntheticSourceDetection: boolean
@@ -451,8 +482,25 @@ export const getOutgoingRequestAttributes = (
   const port = options.port;
   const method = requestOptions.method ?? 'GET';
   const normalizedMethod = normalizeMethod(method);
-  const headers = (requestOptions.headers || {}) as OutgoingHttpHeaders;
-  const userAgent = headers['user-agent'];
+  const requestHeaders = requestOptions.headers;
+  const hasRawHeaders = Array.isArray(requestHeaders);
+  const headers = hasRawHeaders
+    ? {}
+    : ((requestHeaders ?? {}) as OutgoingHttpHeaders);
+  let userAgent: OutgoingHttpHeader | undefined;
+  if (hasRawHeaders) {
+    // Node sends repeated raw headers in order. Its server uses the first user-agent.
+    userAgent = options.rawHeaderPairs?.find(
+      ([name]) => name.toLowerCase() === 'user-agent'
+    )?.[1];
+  } else {
+    for (const name of Object.keys(headers)) {
+      if (name.toLowerCase() === 'user-agent') {
+        // Node uses the last value when object keys differ only by case.
+        userAgent = headers[name];
+      }
+    }
+  }
   const urlFull = getAbsoluteUrl(
     requestOptions,
     headers,
