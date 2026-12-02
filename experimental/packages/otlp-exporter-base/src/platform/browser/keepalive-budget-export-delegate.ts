@@ -19,9 +19,10 @@ type Item<Internal> = Internal extends readonly (infer T)[] ? T : never;
 /**
  * Sends only the items that fit the keepalive budget while the page is hidden.
  */
-class KeepaliveBudgetExportDelegate<Internal, Response>
-  implements IOtlpExportDelegate<Internal>
-{
+class KeepaliveBudgetExportDelegate<
+  Internal,
+  Response,
+> implements IOtlpExportDelegate<Internal> {
   private readonly _delegate: IOtlpExportDelegate<Internal>;
   private readonly _serializer: ISerializer<Internal, Response>;
   private _metrics: ExporterMetrics<Internal>;
