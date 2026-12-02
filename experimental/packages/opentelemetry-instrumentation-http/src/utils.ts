@@ -451,8 +451,28 @@ export const getOutgoingRequestAttributes = (
   const port = options.port;
   const method = requestOptions.method ?? 'GET';
   const normalizedMethod = normalizeMethod(method);
-  const headers = (requestOptions.headers || {}) as OutgoingHttpHeaders;
-  const userAgent = headers['user-agent'];
+  const requestHeaders = requestOptions.headers;
+  const hasRawHeaders = Array.isArray(requestHeaders);
+  const headers = hasRawHeaders
+    ? {}
+    : ((requestHeaders ?? {}) as OutgoingHttpHeaders);
+  let userAgent: OutgoingHttpHeader | undefined;
+  if (hasRawHeaders) {
+    // Node sends repeated raw headers in order. Its server uses the first user-agent.
+    const index = requestHeaders.findIndex(
+      (entry, i) => i % 2 === 0 && entry.toLowerCase() === 'user-agent'
+    );
+    if (index !== -1) {
+      userAgent = requestHeaders[index + 1];
+    }
+  } else {
+    for (const name of Object.keys(headers)) {
+      if (name.toLowerCase() === 'user-agent') {
+        // Node uses the last value when object keys differ only by case.
+        userAgent = headers[name];
+      }
+    }
+  }
   const urlFull = getAbsoluteUrl(
     requestOptions,
     headers,
