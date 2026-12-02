@@ -51,11 +51,23 @@ export class TemporalMetricProcessor<T extends Maybe<Accumulation>> {
     LastReportedHistory<T>
   >();
 
+  private readonly _reportObservedOnly: boolean;
+
+  /**
+   * @param aggregator The aggregator used to merge accumulations.
+   * @param collectorHandles The registered collectors.
+   * @param reportObservedOnly When true, cumulative reports only contain the
+   * attribute sets present in the current accumulations. Used for asynchronous
+   * instruments, which should not report attribute sets that were not
+   * observed during the current collection cycle.
+   */
   constructor(
     aggregator: Aggregator<T>,
-    collectorHandles: MetricCollectorHandle[]
+    collectorHandles: MetricCollectorHandle[],
+    reportObservedOnly = false
   ) {
     this._aggregator = aggregator;
+    this._reportObservedOnly = reportObservedOnly;
     collectorHandles.forEach(handle => {
       this._unreportedAccumulations.set(handle, []);
     });
@@ -129,6 +141,19 @@ export class TemporalMetricProcessor<T extends Maybe<Accumulation>> {
       aggregationTemporality,
     });
 
+    // The cumulative history above keeps every attribute set so that values
+    // stay correct if a set is observed again later, but the report only
+    // includes the sets observed during this collection cycle.
+    if (
+      this._reportObservedOnly &&
+      aggregationTemporality === AggregationTemporality.CUMULATIVE
+    ) {
+      result = TemporalMetricProcessor.filterObserved(
+        result,
+        currentAccumulations
+      );
+    }
+
     const accumulationRecords = AttributesMapToAccumulationRecords(result);
 
     // do not convert to metric data if there is nothing to convert.
@@ -189,6 +214,23 @@ export class TemporalMetricProcessor<T extends Maybe<Accumulation>> {
       }
 
       next = iterator.next();
+    }
+    return result;
+  }
+
+  /**
+   * Returns the entries of `accumulations` whose attribute set is present in
+   * `observed`.
+   */
+  static filterObserved<T extends Maybe<Accumulation>>(
+    accumulations: AttributeHashMap<T>,
+    observed: AttributeHashMap<T>
+  ) {
+    const result = new AttributeHashMap<T>();
+    for (const [key, hash] of observed.keys()) {
+      if (accumulations.has(key, hash)) {
+        result.set(key, accumulations.get(key, hash)!, hash);
+      }
     }
     return result;
   }
