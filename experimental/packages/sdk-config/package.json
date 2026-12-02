@@ -1,6 +1,6 @@
 {
   "name": "@opentelemetry/sdk-config",
-  "version": "0.301.2",
+  "version": "0.302.0",
   "description": "OpenTelemetry Configuration",
   "main": "./dist/index.cjs",
   "types": "./dist/index.d.cts",
@@ -48,8 +48,8 @@
     "access": "public"
   },
   "dependencies": {
-    "@opentelemetry/api-config": "0.301.2",
-    "@opentelemetry/core": "3.1.1",
+    "@opentelemetry/api-config": "0.302.0",
+    "@opentelemetry/core": "3.1.2",
     "yaml": "^2.8.3"
   },
   "peerDependencies": {
