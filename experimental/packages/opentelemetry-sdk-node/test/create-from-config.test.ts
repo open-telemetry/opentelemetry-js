@@ -75,9 +75,9 @@ import {
 import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
 import { mergeComponentProviderRegistries } from '../src/component-provider';
 
-const reg = mergeComponentProviderRegistries([
-  getBuiltinComponentProviderRegistry(),
-]);
+const reg = mergeComponentProviderRegistries(
+  getBuiltinComponentProviderRegistry()
+);
 
 describe('create-from-config', () => {
   describe('headers_list exporter wiring', function () {
@@ -1514,6 +1514,10 @@ describe('create-from-config', () => {
       {
         sampler: { always_on: null },
         repr: 'AlwaysOnSampler',
+      },
+      {
+        sampler: { always_record: { root: { trace_id_ratio_based: null } } },
+        repr: 'AlwaysRecordSampler{TraceIdRatioBased{1}}',
       },
       {
         sampler: { trace_id_ratio_based: { ratio: 0.5 } },
