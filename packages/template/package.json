@@ -84,8 +84,7 @@
   ],
   "sideEffects": false,
   "devDependencies": {
-    "@types/node": "18.19.130",
-    "typescript": "5.2.2"
+    "@types/node": "18.19.130"
   },
   "Add these to devDependencies for testing": {
     "@types/mocha": "10.0.10",
