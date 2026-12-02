@@ -1,0 +1,65 @@
+{
+  // Type-checks browser-capable packages as a browser bundler sees them:
+  // `#platform` resolves to each package's browser barrel and Node.js types
+  // are absent. Run with `npm run typecheck:browser`.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    // node16 always applies the node condition; bundler never does, so the
+    // inherited otel condition sends #platform to its default (browser) barrel.
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    // No @types/node: Node.js globals and modules in browser-reachable code are errors.
+    "types": [],
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "incremental": false,
+    // Resolve workspace packages to their src, so every package's #platform
+    // resolves to its browser barrel. Their built types come from the Node.js
+    // barrel and can pull in @types/node.
+    "paths": {
+      "@opentelemetry/otlp-exporter-base/browser-http": [
+        "./experimental/packages/otlp-exporter-base/src/platform/browser/index.ts"
+      ],
+      "@opentelemetry/*": [
+        "./*/src",
+        "./packages/*/src",
+        "./packages/opentelemetry-*/src",
+        "./experimental/packages/*/src",
+        "./experimental/packages/opentelemetry-*/src"
+      ]
+    }
+  },
+  "include": [
+    "api/src/**/*.ts",
+    "experimental/packages/api-config/src/**/*.ts",
+    "experimental/packages/exporter-logs-otlp-http/src/**/*.ts",
+    "experimental/packages/exporter-logs-otlp-proto/src/**/*.ts",
+    "experimental/packages/exporter-trace-otlp-http/src/**/*.ts",
+    "experimental/packages/exporter-trace-otlp-proto/src/**/*.ts",
+    "experimental/packages/opentelemetry-browser-detector/src/**/*.ts",
+    "experimental/packages/opentelemetry-exporter-metrics-otlp-http/src/**/*.ts",
+    "experimental/packages/opentelemetry-exporter-metrics-otlp-proto/src/**/*.ts",
+    "experimental/packages/opentelemetry-instrumentation/src/**/*.ts",
+    "experimental/packages/opentelemetry-instrumentation-fetch/src/**/*.ts",
+    "experimental/packages/opentelemetry-instrumentation-xml-http-request/src/**/*.ts",
+    "experimental/packages/otlp-exporter-base/src/**/*.ts",
+    "experimental/packages/otlp-transformer/src/**/*.ts",
+    "experimental/packages/sampler-composite/src/**/*.ts",
+    "experimental/packages/web-common/src/**/*.ts",
+    "packages/opentelemetry-context-zone/src/**/*.ts",
+    "packages/opentelemetry-context-zone-peer-dep/src/**/*.ts",
+    "packages/opentelemetry-core/src/**/*.ts",
+    "packages/opentelemetry-exporter-zipkin/src/**/*.ts",
+    "packages/opentelemetry-propagator-b3/src/**/*.ts",
+    "packages/opentelemetry-resources/src/**/*.ts",
+    "packages/sdk-logs/src/**/*.ts",
+    "packages/sdk-metrics/src/**/*.ts",
+    "packages/sdk-trace/src/**/*.ts",
+    "packages/template/src/**/*.ts",
+    "semantic-conventions/src/**/*.ts"
+  ],
+  "exclude": ["**/platform/node/**"]
+}
