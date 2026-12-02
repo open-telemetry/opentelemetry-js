@@ -320,7 +320,9 @@ describe('Exemplar Integration', () => {
         views: [
           {
             instrumentName: 'test_counter',
-            attributesProcessors: [createAllowListAttributesProcessor(['kept'])],
+            attributesProcessors: [
+              createAllowListAttributesProcessor(['kept']),
+            ],
           },
         ],
       });
