@@ -21,7 +21,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :house: Internal
 
-* chore: add `npm run typecheck:browser`, which type-checks every browser-capable package with `#platform` resolved to the browser barrel and no Node.js types, and run it in CI [#7142](https://github.com/open-telemetry/opentelemetry-js/pull/7142) @overbalance
+* chore: add `npm run typecheck:browser`, which type-checks every browser-capable package with `#platform` resolved to the browser barrel, fails if browser code reaches Node.js types or Node.js-only modules, and run it in CI [#7142](https://github.com/open-telemetry/opentelemetry-js/pull/7142) @overbalance
 
 ## 3.1.2
 

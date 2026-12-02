@@ -1,7 +1,8 @@
 {
   // Type-checks browser-capable packages as a browser bundler sees them:
   // `#platform` resolves to each package's browser barrel and Node.js types
-  // are absent. Run with `npm run typecheck:browser`.
+  // are absent. Run with `npm run typecheck:browser`, not plain tsc, which
+  // skips the checks in scripts/lib/browser-typecheck.mjs.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     // node16 always applies the node condition; bundler never does, so the
@@ -18,7 +19,8 @@
     "incremental": false,
     // Resolve workspace packages to their src, so every package's #platform
     // resolves to its browser barrel. Their built types come from the Node.js
-    // barrel and can pull in @types/node.
+    // barrel and can pull in @types/node. `npm run typecheck:browser` fails if
+    // any import misses these patterns and lands in a dist directory.
     "paths": {
       "@opentelemetry/otlp-exporter-base/browser-http": [
         "./experimental/packages/otlp-exporter-base/src/platform/browser/index.ts"
