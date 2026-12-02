@@ -325,9 +325,12 @@ not set, then no diagnostic logger is created.
 If not specified, the *default behavior* is that all of the following resource
 detectors are used.
 
+> [!NOTE]
+> If you are using `register` or `getResourceDetectors()` from [`@opentelemetry/auto-instrumentations-node`](https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/auto-instrumentations-node), it supports additional resource detectors. Refer to its documentation.
+
 The default behavior is the same with `startNodeSdk()` and `NodeSDK()`.
 However, if `OTEL_NODE_RESOURCE_DETECTORS` is specified then the supported
-detector names and semantics **differs between `startNodeSdk()` and `NodeSDK`.
+detector names and semantics **differs between `startNodeSdk()` and `NodeSDK`**.
 
 With `NodeSDK`:
 
