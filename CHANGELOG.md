@@ -38,6 +38,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 * perf(core): iterate with `Object.keys` instead of `Object.entries` in `cleanAttributes` [#7353](https://github.com/open-telemetry/opentelemetry-js/pull/7353) @daniellockyer
 * perf(core): add a fast path for primitive values in `cleanAttributes` [#7361](https://github.com/open-telemetry/opentelemetry-js/pull/7361) @daniellockyer
 * perf(sdk-logs): use named imports from `@opentelemetry/api` in `LogRecordImpl`, avoiding the CommonJS interop getters on the log emit path [#7402](https://github.com/open-telemetry/opentelemetry-js/pull/7402) @daniellockyer
+* perf(sdk-logs): iterate with `Object.keys` instead of `Object.entries` in `LogRecordImpl#setAttributes` [#7403](https://github.com/open-telemetry/opentelemetry-js/pull/7403) @daniellockyer
 
 ## 3.1.1
 
