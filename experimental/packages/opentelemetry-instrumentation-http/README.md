@@ -173,6 +173,11 @@ reported with a warning.
 
 ## Semantic Conventions
 
+Server responses that close before completion without another recorded error
+are recorded with span status `Error` and `error.type` set to
+`ERR_STREAM_PREMATURE_CLOSE` on both spans and duration metrics. The response status
+code is recorded only when response headers have been sent.
+
 **Span attributes:**
 
 v1.23.0 semconv                     | Short Description

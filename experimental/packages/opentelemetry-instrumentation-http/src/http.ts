@@ -664,6 +664,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
           context.bind(context.active(), request);
           context.bind(context.active(), response);
 
+          const socket = request.socket;
           if (instrumentation.getConfig().requestHook) {
             instrumentation._callRequestHook(span, request);
           }
@@ -673,6 +674,12 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
 
           // After 'error', no further events other than 'close' should be emitted.
           let hasError = false;
+          let responseFinished = false;
+          // Node.js 22 can emit 'finish' after a failed write. Observe completion
+          // before other finish listeners can change the socket.
+          response.prependOnceListener('finish', () => {
+            responseFinished = !response.destroyed && !socket?.errored;
+          });
           response.on('close', () => {
             if (hasError) {
               return;
@@ -682,7 +689,8 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
               response,
               span,
               metricAttributes,
-              startTime
+              startTime,
+              responseFinished
             );
           });
           response.on(errorMonitor, (err: Err) => {
@@ -699,6 +707,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
             () => original.apply(this, [event, ...args]),
             error => {
               if (error) {
+                hasError = true;
                 instrumentation._onServerResponseError(
                   span,
                   metricAttributes,
@@ -866,7 +875,8 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
     response: http.ServerResponse,
     span: Span,
     metricAttributes: Attributes,
-    startTime: HrTime
+    startTime: HrTime,
+    responseFinished: boolean
   ) {
     const attributes = getIncomingRequestAttributesOnResponse(response);
     metricAttributes = Object.assign(
@@ -881,12 +891,17 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
     );
 
     span.setAttributes(attributes).setStatus({
-      code: parseResponseStatus(SpanKind.SERVER, response.statusCode),
+      code: responseFinished
+        ? parseResponseStatus(SpanKind.SERVER, response.statusCode)
+        : SpanStatusCode.ERROR,
     });
 
-    const errorType = parseErrorType(SpanKind.SERVER, response.statusCode);
+    const errorType = responseFinished
+      ? parseErrorType(SpanKind.SERVER, response.statusCode)
+      : 'ERR_STREAM_PREMATURE_CLOSE';
     if (errorType !== undefined) {
       span.setAttribute(ATTR_ERROR_TYPE, errorType);
+      metricAttributes[ATTR_ERROR_TYPE] = errorType;
     }
 
     const route = attributes[ATTR_HTTP_ROUTE];
