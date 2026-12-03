@@ -30,7 +30,9 @@ function fallbackIfNullishOrBlank(
   return undefined;
 }
 
-function getMetadataFromEnv(signalIdentifier: string): Metadata | undefined {
+function getMetadataProviderFromEnv(
+  signalIdentifier: string
+): (() => Metadata) | undefined {
   const signalSpecificRawHeaders =
     process.env[`OTEL_EXPORTER_OTLP_${signalIdentifier}_HEADERS`]?.trim();
   const nonSignalSpecificRawHeaders =
@@ -56,25 +58,16 @@ function getMetadataFromEnv(signalIdentifier: string): Metadata | undefined {
     signalSpecificHeaders
   );
 
-  const metadata = createEmptyMetadata();
+  return () => {
+    const metadata = createEmptyMetadata();
 
-  // for this to work, metadata MUST be empty - otherwise `Metadata#set()` will merge items.
-  for (const [key, value] of Object.entries(mergeHeaders)) {
-    metadata.set(key, value);
-  }
+    // for this to work, metadata MUST be empty - otherwise `Metadata#set()` will merge items.
+    for (const [key, value] of Object.entries(mergeHeaders)) {
+      metadata.set(key, value);
+    }
 
-  return metadata;
-}
-
-function getMetadataProviderFromEnv(
-  signalIdentifier: string
-): (() => Metadata) | undefined {
-  const metadata = getMetadataFromEnv(signalIdentifier);
-  if (metadata == null) {
-    return undefined;
-  }
-
-  return () => metadata;
+    return metadata;
+  };
 }
 
 function getUrlFromEnv(signalIdentifier: string) {
