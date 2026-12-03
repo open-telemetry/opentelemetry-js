@@ -17,7 +17,16 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
-* fix(core): format traceFlags as 2-digit hex in W3CTraceContextPropagator.inject @xgbtxy
+* fix(core): format traceFlags as 2-digit hex in W3CTraceContextPropagator.inject [#7380](https://github.com/open-telemetry/opentelemetry-js/pull/7380) @xgbtxy
+
+### :books: Documentation
+
+### :house: Internal
+
+## 3.1.2
+
+### :bug: Bug Fixes
+
 * fix(resources): don't warn on undefined resource attributes [#7308](https://github.com/open-telemetry/opentelemetry-js/pull/7308) @raphael-theriault-swi
 
 ### :books: Documentation
@@ -30,6 +39,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 * perf(core): add a fast path for primitive values in `isAnyValue` and `maybeAddAttribute` [#7356](https://github.com/open-telemetry/opentelemetry-js/pull/7356) @daniellockyer
 * perf(core): iterate with `Object.keys` instead of `Object.entries` in `cleanAttributes` [#7353](https://github.com/open-telemetry/opentelemetry-js/pull/7353) @daniellockyer
 * perf(core): add a fast path for primitive values in `cleanAttributes` [#7361](https://github.com/open-telemetry/opentelemetry-js/pull/7361) @daniellockyer
+* perf(sdk-logs): use named imports from `@opentelemetry/api` in `LogRecordImpl`, avoiding the CommonJS interop getters on the log emit path [#7402](https://github.com/open-telemetry/opentelemetry-js/pull/7402) @daniellockyer
 
 ## 3.1.1
 

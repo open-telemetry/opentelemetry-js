@@ -103,11 +103,11 @@
     },
     {
       // We compile with the oldest TypeScript we support, see "TypeScript Support"
-      // in README.md: DefinitelyTyped's 2 year support window. Only propose
-      // versions that are at least 2 years old; strict hides newer ones.
+      // in README.md: DefinitelyTyped's 2 year support window. Only propose the
+      // latest version that is at least 2 years old.
       "matchPackageNames": ["typescript"],
-      "minimumReleaseAge": "2 years",
-      "internalChecksFilter": "strict"
+      "separateMajorMinor": false,
+      "minimumReleaseAge": "2 years"
     }
   ],
   "lockFileMaintenance": {
