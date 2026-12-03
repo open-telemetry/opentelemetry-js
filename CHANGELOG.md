@@ -17,6 +17,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
+* fix(core): avoid prototype mutation and preserve `__proto__` keys when parsing baggage headers [#7381](https://github.com/open-telemetry/opentelemetry-js/pull/7381) @xgbtxy
+
 ### :books: Documentation
 
 ### :house: Internal
