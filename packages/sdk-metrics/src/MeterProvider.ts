@@ -15,6 +15,7 @@ import { MetricReader, type IMetricReader } from './export/MetricReader';
 import { MeterProviderSharedState } from './state/MeterProviderSharedState';
 import { MetricCollector } from './state/MetricCollector';
 import type { ForceFlushOptions, ShutdownOptions } from './types';
+import { settleAll } from './settleAll';
 import type { ViewOptions } from './view/View';
 import { View } from './view/View';
 
@@ -101,10 +102,10 @@ export class MeterProvider implements IMeterProvider {
 
     this._shutdown = true;
 
-    await Promise.all(
-      this._sharedState.metricCollectors.map(collector => {
-        return collector.shutdown(options);
-      })
+    await settleAll(
+      this._sharedState.metricCollectors.map(
+        collector => () => collector.shutdown(options)
+      )
     );
   }
 
@@ -120,10 +121,10 @@ export class MeterProvider implements IMeterProvider {
       return;
     }
 
-    await Promise.all(
-      this._sharedState.metricCollectors.map(collector => {
-        return collector.forceFlush(options);
-      })
+    await settleAll(
+      this._sharedState.metricCollectors.map(
+        collector => () => collector.forceFlush(options)
+      )
     );
   }
 }
