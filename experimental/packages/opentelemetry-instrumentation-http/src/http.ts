@@ -804,14 +804,31 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       const parentContext = context.active();
       const requestContext = trace.setSpan(parentContext, span);
 
-      if (!optionsParsed.headers) {
-        optionsParsed.headers = {};
+      const headers = optionsParsed.headers;
+      if (Array.isArray(headers)) {
+        const injectedHeaders: Record<string, string> = {};
+        propagation.inject(requestContext, injectedHeaders);
+        const injectedNames = new Set(
+          Object.keys(injectedHeaders).map(name => name.toLowerCase())
+        );
+
+        // Preserve the raw header pairs, replacing any propagation headers.
+        const rawHeaders: string[] = [];
+        for (let i = 0; i < headers.length; i += 2) {
+          if (!injectedNames.has(headers[i].toLowerCase())) {
+            rawHeaders.push(headers[i], headers[i + 1]);
+          }
+        }
+        for (const [name, value] of Object.entries(injectedHeaders)) {
+          rawHeaders.push(name, value);
+        }
+        optionsParsed.headers = rawHeaders;
       } else {
         // Make a copy of the headers object to avoid mutating an object the
         // caller might have a reference to.
-        optionsParsed.headers = Object.assign({}, optionsParsed.headers);
+        optionsParsed.headers = Object.assign({}, headers);
+        propagation.inject(requestContext, optionsParsed.headers);
       }
-      propagation.inject(requestContext, optionsParsed.headers);
 
       return context.with(requestContext, () => {
         /*
