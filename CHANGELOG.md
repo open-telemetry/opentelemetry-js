@@ -20,6 +20,15 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 * fix(core, sdk-trace): keep timestamps on the wall clock after the host sleeps in browsers [#7256](https://github.com/open-telemetry/opentelemetry-js/pull/7256) @joaquin-diaz @overbalance
   * Adds `checkClockDrift()` and `getSleepBetween()` to `@opentelemetry/core`.
   * In browser windows, also checks the clocks on `focus`, `blur` and `visibilitychange`, so performance entries from just after waking get the corrected time.
+
+### :books: Documentation
+
+### :house: Internal
+
+## 3.1.2
+
+### :bug: Bug Fixes
+
 * fix(resources): don't warn on undefined resource attributes [#7308](https://github.com/open-telemetry/opentelemetry-js/pull/7308) @raphael-theriault-swi
 
 ### :books: Documentation

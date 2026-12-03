@@ -5,12 +5,12 @@
 
 import { trace, metrics } from '@opentelemetry/api';
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { startNodeSDK } from '@opentelemetry/sdk-node';
+import { startNodeSdk } from '@opentelemetry/sdk-node';
 
-// `startNodeSDK()` reads OTEL_CONFIG_FILE (set in package.json's start script)
+// `startNodeSdk()` reads OTEL_CONFIG_FILE (set in package.json's start script)
 // and wires up trace, metric, and log pipelines from the YAML. No programmatic
 // provider construction needed.
-const sdk = startNodeSDK();
+const sdk = startNodeSdk();
 
 const tracer = trace.getTracer('example');
 const meter = metrics.getMeter('example');
