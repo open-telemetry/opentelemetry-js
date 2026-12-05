@@ -157,6 +157,7 @@ import {
 import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
 
 import type { ComponentProviderRegistry } from './component-provider';
+import { AttributeFilteringResourceDetector } from './resource-attribute-filter';
 
 // ---- internal utilities
 
@@ -484,11 +485,10 @@ export function createResourceFromConfig(
   }
 
   if (resourceConfig['detection/development']) {
-    // TODO(6986): support attributes.{include,exclude}; `resources` package doesn't currently support this
     checkConfigUse(
       'ExperimentalResourceDetection',
       resourceConfig['detection/development'],
-      ['detectors']
+      ['detectors', 'attributes']
     );
     if (resourceConfig['detection/development'].detectors) {
       const detectors: ResourceDetector[] = [];
@@ -511,7 +511,19 @@ export function createResourceFromConfig(
       }
 
       if (detectors.length > 0) {
-        resource = resource.merge(detectResources({ detectors }));
+        // `detection/development.attributes` filters the attributes produced
+        // by the detectors only, not the `attributes` and `attributes_list`
+        // set explicitly in the config.
+        const { included, excluded } =
+          resourceConfig['detection/development'].attributes ?? {};
+        const filtered =
+          included?.length || excluded?.length
+            ? detectors.map(
+                d =>
+                  new AttributeFilteringResourceDetector(d, included, excluded)
+              )
+            : detectors;
+        resource = resource.merge(detectResources({ detectors: filtered }));
       }
     }
   }

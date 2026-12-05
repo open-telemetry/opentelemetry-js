@@ -11,6 +11,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :rocket: Features
 
+* feat(sdk-node): support `resource.detection/development.attributes` (`included` / `excluded`) in declarative config [#7428](https://github.com/open-telemetry/opentelemetry-js/pull/7428) @vignesh2027
+
 ### :bug: Bug Fixes
 
 ### :books: Documentation
