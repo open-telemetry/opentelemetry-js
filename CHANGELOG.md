@@ -21,6 +21,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :house: Internal
 
+* perf(core): parse version 00 `traceparent` headers without a regex in `W3CTraceContextPropagator` [#7431](https://github.com/open-telemetry/opentelemetry-js/pull/7431) @daniellockyer
+
 ## 3.1.2
 
 ### :bug: Bug Fixes
