@@ -9,8 +9,10 @@ import {
   trace,
   diag,
   DiagLogLevel,
+  logs,
   metrics,
   DiagConsoleLogger,
+  createNoopMeter,
 } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { W3CTraceContextPropagator } from '@opentelemetry/core';
@@ -51,7 +53,6 @@ import {
   defaultResource,
 } from '@opentelemetry/resources';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
-import { logs } from '@opentelemetry/api-logs';
 import {
   SimpleLogRecordProcessor,
   InMemoryLogRecordExporter,
@@ -65,9 +66,14 @@ import { OTLPTraceExporter as OTLPProtoTraceExporter } from '@opentelemetry/expo
 import { OTLPTraceExporter as OTLPGrpcTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc';
 import { ZipkinExporter } from '@opentelemetry/exporter-zipkin';
 
-import { NOOP_COUNTER_METRIC } from '../../../../api/src/metrics/NoopMeter';
 import { ATTR_HOST_NAME, ATTR_PROCESS_PID } from '../src/semconv';
-import { NOOP_HISTOGRAM_METRIC } from '../../../../api/src/metrics/NoopMeter';
+
+// The noop meter hands out shared singleton instruments, so these can be used
+// to check whether a self-observability metric is a noop without reaching into
+// the API's internals.
+const noopMeter = createNoopMeter();
+const NOOP_COUNTER_METRIC = noopMeter.createCounter('noop');
+const NOOP_HISTOGRAM_METRIC = noopMeter.createHistogram('noop');
 
 function assertDefaultContextManagerRegistered() {
   assert.ok(
@@ -108,7 +114,7 @@ describe('NodeSDK', () => {
     setGlobalLoggerProviderSpy = Sinon.spy(logs, 'setGlobalLoggerProvider');
 
     // need to set these to none, since the default value is 'otlp'. Tests either
-    // provide exporters programatically or reset to an appropriate value.
+    // provide exporters programmatically or reset to an appropriate value.
     process.env.OTEL_TRACES_EXPORTER = 'none';
     process.env.OTEL_LOGS_EXPORTER = 'none';
     process.env.OTEL_METRICS_EXPORTER = 'none';
@@ -1000,10 +1006,20 @@ describe('NodeSDK', () => {
     });
   });
 
-  describe('configureServiceInstanceId', async () => {
+  describe('service.instance.id resource attribute', async () => {
     afterEach(function () {
       delete process.env.OTEL_NODE_RESOURCE_DETECTORS;
       delete process.env.OTEL_RESOURCE_ATTRIBUTES;
+    });
+
+    it('should be added by default', async () => {
+      const sdk = new NodeSDK();
+      sdk.start();
+      const resource = sdk['_resource'];
+      await resource.waitForAsyncAttributes?.();
+
+      assertServiceInstanceIdIsUUID(resource);
+      await sdk.shutdown();
     });
 
     it('should configure service instance id via OTEL_RESOURCE_ATTRIBUTES env var', async () => {
@@ -1072,7 +1088,7 @@ describe('NodeSDK', () => {
       await sdk.shutdown();
     });
 
-    it('should configure service instance id with service instance id from env variable taking priority over random UUID, based on order', async () => {
+    it('service.instance.id from "env" detector wins if it is last', async () => {
       process.env.OTEL_RESOURCE_ATTRIBUTES =
         'service.instance.id=custom-service,service.name=my-service';
       process.env.OTEL_NODE_RESOURCE_DETECTORS = 'serviceinstance,env';
@@ -1091,7 +1107,7 @@ describe('NodeSDK', () => {
       await sdk.shutdown();
     });
 
-    it('should configure service instance id with service instance id from env variable taking priority over random UUID, based on order', async () => {
+    it('"serviceinstance" detector beats "env" if it is last', async () => {
       process.env.OTEL_RESOURCE_ATTRIBUTES =
         'service.instance.id=custom-service,service.name=my-service';
       process.env.OTEL_NODE_RESOURCE_DETECTORS = 'env,serviceinstance';

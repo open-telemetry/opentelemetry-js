@@ -10,10 +10,7 @@
       "path": "../../../api"
     },
     {
-      "path": "../../../experimental/packages/api-logs"
-    },
-    {
-      "path": "../../../experimental/packages/configuration"
+      "path": "../../../experimental/packages/sdk-config"
     },
     {
       "path": "../../../experimental/packages/opentelemetry-sdk-node"

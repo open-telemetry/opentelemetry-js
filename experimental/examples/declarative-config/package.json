@@ -2,7 +2,7 @@
   "name": "declarative-config-example",
   "version": "0.222.0",
   "private": true,
-  "description": "Example of configuring the Node SDK from a YAML file via OTEL_CONFIG_FILE + startNodeSDK()",
+  "description": "Example of configuring the Node SDK from a YAML file via OTEL_CONFIG_FILE + startNodeSdk()",
   "main": "index.ts",
   "scripts": {
     "start": "OTEL_CONFIG_FILE=./otel-config.yaml ts-node index.ts",
@@ -12,9 +12,8 @@
   "license": "Apache-2.0",
   "dependencies": {
     "@opentelemetry/api": "^1.7.0",
-    "@opentelemetry/api-logs": "0.300.0-development.0",
-    "@opentelemetry/configuration": "0.300.0-development.0",
-    "@opentelemetry/sdk-node": "0.300.0-development.0"
+    "@opentelemetry/sdk-config": "0.302.0",
+    "@opentelemetry/sdk-node": "0.302.0"
   },
   "devDependencies": {
     "@types/node": "18.19.130",

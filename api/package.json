@@ -1,29 +1,28 @@
 {
   "name": "@opentelemetry/api",
-  "version": "1.9.1",
+  "version": "1.10.0",
   "description": "Public API for OpenTelemetry",
   "main": "./dist/index.cjs",
-  "module": "./dist/index.mjs",
   "types": "./dist/index.d.cts",
   "exports": {
     ".": {
-      "import": {
-        "types": "./dist/index.d.mts",
-        "default": "./dist/index.mjs"
-      },
       "require": {
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
+      },
+      "default": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
       }
     },
     "./experimental": {
-      "import": {
-        "types": "./dist/experimental/index.d.mts",
-        "default": "./dist/experimental/index.mjs"
-      },
       "require": {
         "types": "./dist/experimental/index.d.cts",
         "default": "./dist/experimental/index.cjs"
+      },
+      "default": {
+        "types": "./dist/experimental/index.d.mts",
+        "default": "./dist/experimental/index.mjs"
       }
     }
   },
@@ -68,7 +67,7 @@
   "devDependencies": {
     "@types/mocha": "10.0.10",
     "@types/node": "^8.10.66",
-    "@types/sinon": "17.0.4",
+    "@types/sinon": "22.0.2",
     "@types/webpack": "5.28.5",
     "@types/webpack-env": "1.18.8",
     "babel-plugin-istanbul": "8.0.0",
@@ -81,13 +80,12 @@
     "karma-spec-reporter": "0.0.37",
     "karma-webpack": "5.0.1",
     "memfs": "3.5.3",
-    "mocha": "11.8.0",
-    "nyc": "17.1.0",
-    "sinon": "18.0.1",
-    "ts-loader": "9.5.7",
-    "typescript": "5.2.2",
-    "unionfs": "4.5.4",
-    "webpack": "5.108.4"
+    "mocha": "12.0.3",
+    "nyc": "18.0.0",
+    "sinon": "22.1.0",
+    "ts-loader": "9.6.2",
+    "unionfs": "4.6.0",
+    "webpack": "5.113.0"
   },
   "homepage": "https://github.com/open-telemetry/opentelemetry-js/tree/main/api",
   "sideEffects": false
