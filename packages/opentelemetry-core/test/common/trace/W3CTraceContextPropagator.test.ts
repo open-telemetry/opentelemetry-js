@@ -182,6 +182,34 @@ describe('W3CTraceContextPropagator', () => {
       );
     });
 
+    it('should extract context of an unsampled span with zeros in its ids', () => {
+      carrier[TRACE_PARENT_HEADER] =
+        '00-00000000000000000000000000000001-0000000000000010-00';
+      const extractedSpanContext = trace.getSpanContext(
+        httpTraceContext.extract(ROOT_CONTEXT, carrier, defaultTextMapGetter)
+      );
+      assert.deepStrictEqual(extractedSpanContext, {
+        spanId: '0000000000000010',
+        traceId: '00000000000000000000000000000001',
+        isRemote: true,
+        traceFlags: TraceFlags.NONE,
+      });
+    });
+
+    it('should extract context surrounded by optional whitespace', () => {
+      carrier[TRACE_PARENT_HEADER] =
+        ' 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01 ';
+      const extractedSpanContext = trace.getSpanContext(
+        httpTraceContext.extract(ROOT_CONTEXT, carrier, defaultTextMapGetter)
+      );
+      assert.deepStrictEqual(extractedSpanContext, {
+        spanId: 'b7ad6b7169203331',
+        traceId: '0af7651916cd43dd8448eb211c80319c',
+        isRemote: true,
+        traceFlags: TraceFlags.SAMPLED,
+      });
+    });
+
     it('extracts traceparent from list of header', () => {
       carrier[TRACE_PARENT_HEADER] = [
         '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
@@ -264,6 +292,16 @@ describe('W3CTraceContextPropagator', () => {
           '00-ffffffffffffffffffffffffffffffff-ffffffff-01',
         invalidSpanId_tooLong:
           '00-ffffffffffffffffffffffffffffffff-ffffffffffffffff0000-01',
+        invalidTraceId_upperCase:
+          '00-0AF7651916CD43DD8448EB211C80319C-b7ad6b7169203331-01',
+        invalidSpanId_upperCase:
+          '00-0af7651916cd43dd8448eb211c80319c-B7AD6B7169203331-01',
+        invalidFlags_upperCase:
+          '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-0F',
+        invalidFlags_notHex:
+          '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-0x',
+        invalidSeparator:
+          '00_0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
         invalidFutureVersion:
           'ff-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
         invalidFutureFieldAfterFlag:

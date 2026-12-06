@@ -4,3 +4,4 @@
  */
 
 require('./parsePairKeyValue');
+require('./W3CTraceContextPropagator');

@@ -25,6 +25,51 @@ const FLAGS_PART = '[\\da-f]{2}';
 const TRACE_PARENT_REGEX = new RegExp(
   `^\\s?(${VERSION_PART})-(${TRACE_ID_PART})-(${PARENT_ID_PART})-(${FLAGS_PART})(-.*)?\\s?$`
 );
+const VERSION_00_TRACE_PARENT_LENGTH = 55;
+
+const HEX_INVALID = 0;
+const HEX_ALL_ZEROS = 1;
+const HEX_NON_ZERO = 2;
+
+function scanLowerHex(value: string, start: number, end: number): number {
+  let result = HEX_ALL_ZEROS;
+  for (let i = start; i < end; i++) {
+    const c = value.charCodeAt(i);
+    if (c === 48 /* 0 */) continue;
+    if ((c >= 49 && c <= 57) /* 1-9 */ || (c >= 97 && c <= 102) /* a-f */) {
+      result = HEX_NON_ZERO;
+    } else {
+      return HEX_INVALID;
+    }
+  }
+  return result;
+}
+
+/**
+ * Parses the common `00-{traceId}-{spanId}-{flags}` form without a regex.
+ * Returns null when the header needs the general parser.
+ */
+function parseVersion00TraceParent(traceParent: string): SpanContext | null {
+  if (
+    traceParent.length !== VERSION_00_TRACE_PARENT_LENGTH ||
+    traceParent.charCodeAt(0) !== 48 /* 0 */ ||
+    traceParent.charCodeAt(1) !== 48 /* 0 */ ||
+    traceParent.charCodeAt(2) !== 45 /* - */ ||
+    traceParent.charCodeAt(35) !== 45 /* - */ ||
+    traceParent.charCodeAt(52) !== 45 /* - */ ||
+    scanLowerHex(traceParent, 3, 35) !== HEX_NON_ZERO ||
+    scanLowerHex(traceParent, 36, 52) !== HEX_NON_ZERO ||
+    scanLowerHex(traceParent, 53, 55) === HEX_INVALID
+  ) {
+    return null;
+  }
+
+  return {
+    traceId: traceParent.slice(3, 35),
+    spanId: traceParent.slice(36, 52),
+    traceFlags: parseInt(traceParent.slice(53, 55), 16),
+  };
+}
 
 /**
  * Parses information from the [traceparent] span tag and converts it into {@link SpanContext}
@@ -37,6 +82,9 @@ const TRACE_PARENT_REGEX = new RegExp(
  *     For more information see {@link https://www.w3.org/TR/trace-context/}
  */
 export function parseTraceParent(traceParent: string): SpanContext | null {
+  const version00 = parseVersion00TraceParent(traceParent);
+  if (version00) return version00;
+
   const match = TRACE_PARENT_REGEX.exec(traceParent);
   if (!match) return null;
 
