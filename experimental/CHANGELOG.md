@@ -13,6 +13,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :bug: Bug Fixes
 
+* fix(sdk-node): warn when deprecated span attribute limit environment variables are set [#7242](https://github.com/open-telemetry/opentelemetry-js/issues/7242) @LarryHu0217
+
 ### :books: Documentation
 
 ### :house: Internal
