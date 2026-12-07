@@ -14,11 +14,11 @@
 <section class="tsd-panel tsd-comment">
 <div class="tsd-comment tsd-typography"><p>The AttributesProcessor is responsible for customizing which
 attribute(s) are to be reported as metrics dimension(s) and adding
-additional dimension(s) from the Context.</p>
+additional dimension(s) from the <a href="_opentelemetry_api._opentelemetry_api.Context.html" class="tsd-kind-interface">Context</a>.</p>
 </div></section>
-<div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">IAttributesProcessor</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#process">process</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">incoming</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Attributes</span><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">context</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">Context</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">Attributes</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
+<div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">IAttributesProcessor</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#process">process</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">incoming</span><span class="tsd-signature-symbol">:</span> <a href="_opentelemetry_api._opentelemetry_api.Attributes.html" class="tsd-signature-type tsd-kind-interface">Attributes</a><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">context</span><span class="tsd-signature-symbol">?:</span> <a href="_opentelemetry_api._opentelemetry_api.Context.html" class="tsd-signature-type tsd-kind-interface">Context</a><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <a href="_opentelemetry_api._opentelemetry_api.Attributes.html" class="tsd-signature-type tsd-kind-interface">Attributes</a><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/packages/sdk-metrics/src/view/AttributesProcessor.ts#L13">packages/sdk-metrics/src/view/AttributesProcessor.ts:13</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/packages/sdk-metrics/src/view/AttributesProcessor.ts#L13">packages/sdk-metrics/src/view/AttributesProcessor.ts:13</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -33,7 +33,7 @@ additional dimension(s) from the Context.</p>
 <section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="process"><span>process</span><a href="#process" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<div class="tsd-signature"><span class="tsd-kind-property">process</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">incoming</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Attributes</span><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">context</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">Context</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">Attributes</span></div>
+<div class="tsd-signature"><span class="tsd-kind-property">process</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">incoming</span><span class="tsd-signature-symbol">:</span> <a href="_opentelemetry_api._opentelemetry_api.Attributes.html" class="tsd-signature-type tsd-kind-interface">Attributes</a><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">context</span><span class="tsd-signature-symbol">?:</span> <a href="_opentelemetry_api._opentelemetry_api.Context.html" class="tsd-signature-type tsd-kind-interface">Context</a><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <a href="_opentelemetry_api._opentelemetry_api.Attributes.html" class="tsd-signature-type tsd-kind-interface">Attributes</a></div>
 <div class="tsd-comment tsd-typography"><p>Process the metric instrument attributes.</p>
 </div>
 <div class="tsd-type-declaration">
@@ -41,21 +41,21 @@ additional dimension(s) from the Context.</p>
 <ul class="tsd-parameters">
 <li class="tsd-parameter-signature">
 <ul class="tsd-signatures">
-<li class="tsd-signature"><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">incoming</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Attributes</span><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">context</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">Context</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Attributes</span></li>
+<li class="tsd-signature"><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">incoming</span><span class="tsd-signature-symbol">:</span> <a href="_opentelemetry_api._opentelemetry_api.Attributes.html" class="tsd-signature-type tsd-kind-interface">Attributes</a><span class="tsd-signature-symbol">,</span> <span class="tsd-kind-parameter">context</span><span class="tsd-signature-symbol">?:</span> <a href="_opentelemetry_api._opentelemetry_api.Context.html" class="tsd-signature-type tsd-kind-interface">Context</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="_opentelemetry_api._opentelemetry_api.Attributes.html" class="tsd-signature-type tsd-kind-interface">Attributes</a></li>
 <li class="tsd-description">
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
-<li><span><span class="tsd-kind-parameter">incoming</span>: <span class="tsd-signature-type">Attributes</span></span>
+<li><span><span class="tsd-kind-parameter">incoming</span>: <a href="_opentelemetry_api._opentelemetry_api.Attributes.html" class="tsd-signature-type tsd-kind-interface">Attributes</a></span>
 <div class="tsd-comment tsd-typography"><p>The metric instrument attributes.</p>
 </div></li>
-<li><span><code class="tsd-tag">Optional</code><span class="tsd-kind-parameter">context</span>: <span class="tsd-signature-type">Context</span></span>
+<li><span><code class="tsd-tag">Optional</code><span class="tsd-kind-parameter">context</span>: <a href="_opentelemetry_api._opentelemetry_api.Context.html" class="tsd-signature-type tsd-kind-interface">Context</a></span>
 <div class="tsd-comment tsd-typography"><p>The active context when the instrument is synchronous.
 <code>undefined</code> otherwise.</p>
 </div></li></ul></div>
-<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Attributes</span></h4></li></ul></li></ul></div><aside class="tsd-sources">
+<h4 class="tsd-returns-title">Returns <a href="_opentelemetry_api._opentelemetry_api.Attributes.html" class="tsd-signature-type tsd-kind-interface">Attributes</a></h4></li></ul></li></ul></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/packages/sdk-metrics/src/view/AttributesProcessor.ts#L21">packages/sdk-metrics/src/view/AttributesProcessor.ts:21</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/packages/sdk-metrics/src/view/AttributesProcessor.ts#L21">packages/sdk-metrics/src/view/AttributesProcessor.ts:21</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

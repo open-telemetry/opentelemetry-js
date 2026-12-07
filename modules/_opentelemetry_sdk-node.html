@@ -209,7 +209,7 @@ or to duplicate telemetry to stdout for debugging (<code>OTEL_TRACES_EXPORTER=ot
 </ul>
 <p>In addition, a few Node.js-specific <code>OTEL_NODE_*</code> environment variables are also used. These are described here.</p>
 <h3 id="_-2" class="tsd-anchor-link"><code>OTEL_LOG_LEVEL</code><a href="#_-2" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
-<p>Though <code>OTEL_LOG_LEVEL</code> is specify in <a href="https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#general-sdk-configuration">the spec</a>,
+<p>Though <code>OTEL_LOG_LEVEL</code> is specified in <a href="https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#general-sdk-configuration">the spec</a>,
 the particular values supported vary between languages.
 For Node.js the values supported are (case-insensitive):</p>
 <ul>
@@ -228,9 +228,12 @@ not set, then no diagnostic logger is created.</p>
 <p><code>OTEL_NODE_RESOURCE_DETECTORS</code> is a comma-separated list of the detector names.
 If not specified, the <em>default behavior</em> is that all of the following resource
 detectors are used.</p>
+<div class="tsd-alert tsd-alert-note"><div class="tsd-alert-title"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="../assets/icons.svg#icon-alertNote"></use></svg><span>Note</span></div><p>
+If you are using <code>register</code> or <code>getResourceDetectors()</code> from <a href="https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/auto-instrumentations-node"><code>@opentelemetry/auto-instrumentations-node</code></a>, it supports additional resource detectors. Refer to its documentation.</p>
+</div>
 <p>The default behavior is the same with <code>startNodeSdk()</code> and <code>NodeSDK()</code>.
 However, if <code>OTEL_NODE_RESOURCE_DETECTORS</code> is specified then the supported
-detector names and semantics **differs between <code>startNodeSdk()</code> and <code>NodeSDK</code>.</p>
+detector names and semantics <strong>differs between <code>startNodeSdk()</code> and <code>NodeSDK</code></strong>.</p>
 <p>With <code>NodeSDK</code>:</p>
 <ul>
 <li><code>host</code>: <code>host.*</code> resource attributes</li>

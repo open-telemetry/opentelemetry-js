@@ -11,7 +11,7 @@
 <li><a href="../modules/_opentelemetry_sdk-logs.html">@opentelemetry/sdk-logs</a></li>
 <li><a href="" aria-current="page">LoggerConfigurator</a></li></ul>
 <h1>Type Alias LoggerConfigurator<code class="tsd-tag">Experimental</code></h1></div>
-<div class="tsd-signature"><span class="tsd-kind-type-alias">LoggerConfigurator</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">loggerScope</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">InstrumentationScope</span><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">Required</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_opentelemetry_sdk-logs.LoggerConfig.html" class="tsd-signature-type tsd-kind-interface">LoggerConfig</a><span class="tsd-signature-symbol">&gt;</span></div>
+<div class="tsd-signature"><span class="tsd-kind-type-alias">LoggerConfigurator</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">loggerScope</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/_opentelemetry_core.InstrumentationScope.html" class="tsd-signature-type tsd-kind-interface">InstrumentationScope</a><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">Required</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_opentelemetry_sdk-logs.LoggerConfig.html" class="tsd-signature-type tsd-kind-interface">LoggerConfig</a><span class="tsd-signature-symbol">&gt;</span></div>
 <div class="tsd-comment tsd-typography"><p>A LoggerConfigurator is a function which computes the LoggerConfig for a Logger.
 It is called when a Logger is first created, and for each outstanding Logger
 when a LoggerProvider's LoggerConfigurator is updated (if updating is supported).</p>
@@ -23,19 +23,19 @@ All config properties should have their values computed and set to appropriate d
 <ul class="tsd-parameters">
 <li class="tsd-parameter-signature">
 <ul class="tsd-signatures">
-<li class="tsd-signature" id="__type"><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">loggerScope</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">InstrumentationScope</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Required</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_opentelemetry_sdk-logs.LoggerConfig.html" class="tsd-signature-type tsd-kind-interface">LoggerConfig</a><span class="tsd-signature-symbol">&gt;</span></li>
+<li class="tsd-signature" id="__type"><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">loggerScope</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/_opentelemetry_core.InstrumentationScope.html" class="tsd-signature-type tsd-kind-interface">InstrumentationScope</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Required</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_opentelemetry_sdk-logs.LoggerConfig.html" class="tsd-signature-type tsd-kind-interface">LoggerConfig</a><span class="tsd-signature-symbol">&gt;</span></li>
 <li class="tsd-description">
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
-<li><span><span class="tsd-kind-parameter">loggerScope</span>: <span class="tsd-signature-type">InstrumentationScope</span></span>
+<li><span><span class="tsd-kind-parameter">loggerScope</span>: <a href="../interfaces/_opentelemetry_core.InstrumentationScope.html" class="tsd-signature-type tsd-kind-interface">InstrumentationScope</a></span>
 <div class="tsd-comment tsd-typography"><p>The InstrumentationScope of the Logger</p>
 </div></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Required</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_opentelemetry_sdk-logs.LoggerConfig.html" class="tsd-signature-type tsd-kind-interface">LoggerConfig</a><span class="tsd-signature-symbol">&gt;</span></h4><p>The computed LoggerConfig with all properties set
 This feature is in development as per the OpenTelemetry specification.</p>
 </li></ul></li></ul></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/packages/sdk-logs/src/types.ts#L61">types.ts:61</a></li></ul></aside></div>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/packages/sdk-logs/src/types.ts#L61">types.ts:61</a></li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

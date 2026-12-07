@@ -11,9 +11,23 @@
 <li><a href="../modules/_opentelemetry_sdk-node.html">@opentelemetry/sdk-node</a></li>
 <li><a href="" aria-current="page">StartSdkOptions</a></li></ul>
 <h1>Type Alias StartSdkOptions</h1></div>
-<div class="tsd-signature"><span class="tsd-kind-type-alias">StartSdkOptions</span><span class="tsd-signature-symbol">:</span><br/>    <span class="tsd-signature-symbol">|</span> <a href="../interfaces/_opentelemetry_sdk-node.StartSdkFromEnvOptions.html" class="tsd-signature-type tsd-kind-interface">StartSdkFromEnvOptions</a><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">Omit</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_opentelemetry_sdk-node.StartSdkFromConfigOptions.html" class="tsd-signature-type tsd-kind-interface">StartSdkFromConfigOptions</a><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">&quot;configFile&quot;</span><span class="tsd-signature-symbol">&gt;</span></div><aside class="tsd-sources">
+<div class="tsd-signature"><span class="tsd-kind-type-alias">StartSdkOptions</span><span class="tsd-signature-symbol">:</span><br/>    <span class="tsd-signature-symbol">|</span> <a href="../interfaces/_opentelemetry_sdk-node.StartSdkFromEnvOptions.html" class="tsd-signature-type tsd-kind-interface">StartSdkFromEnvOptions</a><br/>    <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">Omit</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_opentelemetry_sdk-node.StartSdkFromConfigOptions.html" class="tsd-signature-type tsd-kind-interface">StartSdkFromConfigOptions</a><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">&quot;configFile&quot;</span><span class="tsd-signature-symbol">&gt;</span></div>
+<div class="tsd-comment tsd-typography"><p>Options for starting a Node SDK with <code>startNodeSdk()</code>.</p>
+<ol>
+<li>If starting from a declarative config file, then most params are <em>not</em>
+supported. For example, you may not pass in a custom SpanProcessor
+or metric View -- those must be defined in the YAML config file.
+See <code>StartSdkFromConfigOptions</code>.</li>
+<li>Otherwise, we say the SDK is being started &quot;from env&quot; (environment
+variables). All params are optional. Reasonable defaults will be
+used, using <code>OTEL_*</code> envvars per the spec:
+<a href="https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/">https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/</a>
+plus some Node.js-specific <code>OTEL_NODE_*</code> envvars.
+See <code>StartSdkFromEnvOptions</code>.</li>
+</ol>
+</div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/experimental/packages/opentelemetry-sdk-node/src/types.ts#L267">types.ts:267</a></li></ul></aside></div>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/experimental/packages/opentelemetry-sdk-node/src/types.ts#L266">types.ts:266</a></li></ul></aside></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

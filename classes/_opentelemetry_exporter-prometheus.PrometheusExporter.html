@@ -11,14 +11,18 @@
 <li><a href="../modules/_opentelemetry_exporter-prometheus.html">@opentelemetry/exporter-prometheus</a></li>
 <li><a href="" aria-current="page">PrometheusExporter</a></li></ul>
 <h1>Class PrometheusExporter</h1></div>
+<section class="tsd-panel tsd-comment">
+<div class="tsd-comment tsd-typography"><p>A registered reader of metrics that, when linked to a <a href="../interfaces/_opentelemetry_sdk-metrics.MetricProducer.html" class="tsd-kind-interface">MetricProducer</a>, offers global
+control over metrics.</p>
+</div></section>
 <section class="tsd-panel tsd-hierarchy" data-refl="10520">
-<h4>Hierarchy</h4>
+<h4>Hierarchy (<a href="../hierarchy.html#@opentelemetry/exporter-prometheus.PrometheusExporter">View Summary</a>)</h4>
 <ul class="tsd-hierarchy">
-<li class="tsd-hierarchy-item"><span class="tsd-signature-type">MetricReader</span>
+<li class="tsd-hierarchy-item"><a href="_opentelemetry_sdk-metrics.MetricReader.html" class="tsd-signature-type tsd-kind-class">MetricReader</a>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><span class="tsd-hierarchy-target">PrometheusExporter</span></li></ul></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L21">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:21</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L23">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:23</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -70,9 +74,9 @@
 <div class="tsd-comment tsd-typography"><p>Callback to be called after a server was started</p>
 </div></li></ul></div>
 <h4 class="tsd-returns-title">Returns <a href="" class="tsd-signature-type tsd-kind-class">PrometheusExporter</a></h4><aside class="tsd-sources">
-<p>Overrides MetricReader.constructor</p>
+<p>Overrides <a href="_opentelemetry_sdk-metrics.MetricReader.html">MetricReader</a>.<a href="_opentelemetry_sdk-metrics.MetricReader.html#constructor">constructor</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L52">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:52</a></li></ul></aside></div></li></ul></section></section></details>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L54">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:54</a></li></ul></aside></div></li></ul></section></section></details>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Properties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="properties-1">Properties<a href="#properties-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
 <section>
@@ -80,7 +84,7 @@
 <h3 class="tsd-anchor-link" id="default_options"><code class="tsd-tag">Static</code> <code class="tsd-tag">Readonly</code><span>DEFAULT_<wbr/>OPTIONS</span><a href="#default_options" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">DEFAULT_OPTIONS</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">{</span><br/>    <span class="tsd-kind-property">appendTimestamp</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <span class="tsd-kind-property">endpoint</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <span class="tsd-kind-property">host</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <span class="tsd-kind-property">port</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <span class="tsd-kind-property">prefix</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <span class="tsd-kind-property">withoutScopeInfo</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <span class="tsd-kind-property">withoutTargetInfo</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <span class="tsd-kind-property">withResourceConstantLabels</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">undefined</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol"> = ...</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L22">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:22</a></li></ul></aside></section></section></details>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L24">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:24</a></li></ul></aside></section></section></details>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Methods"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
 <h2 class="tsd-anchor-link" id="methods-1">Methods<a href="#methods-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2></summary>
 <section>
@@ -88,30 +92,30 @@
 <h3 class="tsd-anchor-link" id="_setselfobsmeterprovider"><span>_<wbr/>set<wbr/>Self<wbr/>Obs<wbr/>Meter<wbr/>Provider</span><a href="#_setselfobsmeterprovider" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
 <li class="tsd-is-inherited">
-<div class="tsd-signature tsd-anchor-link" id="_setselfobsmeterprovider-1"><span class="tsd-kind-call-signature">_setSelfObsMeterProvider</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">meterProvider</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">MeterProvider</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">void</span><a href="#_setselfobsmeterprovider-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-signature tsd-anchor-link" id="_setselfobsmeterprovider-1"><span class="tsd-kind-call-signature">_setSelfObsMeterProvider</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">meterProvider</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/_opentelemetry_api._opentelemetry_api.MeterProvider.html" class="tsd-signature-type tsd-kind-interface">MeterProvider</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">void</span><a href="#_setselfobsmeterprovider-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
-<li><span><span class="tsd-kind-parameter">meterProvider</span>: <span class="tsd-signature-type">MeterProvider</span></span></li></ul></div>
+<li><span><span class="tsd-kind-parameter">meterProvider</span>: <a href="../interfaces/_opentelemetry_api._opentelemetry_api.MeterProvider.html" class="tsd-signature-type tsd-kind-interface">MeterProvider</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4><aside class="tsd-sources">
-<p>Inherited from MetricReader._setSelfObsMeterProvider</p>
+<p>Inherited from <a href="_opentelemetry_sdk-metrics.MetricReader.html">MetricReader</a>.<a href="_opentelemetry_sdk-metrics.MetricReader.html#_setselfobsmeterprovider">_setSelfObsMeterProvider</a></p>
 <ul>
 <li>Defined in packages/sdk-metrics/dist/export/MetricReader.d.cts:115</li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="collect"><span>collect</span><a href="#collect" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
 <li class="tsd-is-inherited">
-<div class="tsd-signature tsd-anchor-link" id="collect-1"><span class="tsd-kind-call-signature">collect</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">options</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">CommonReaderOptions</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">CollectionResult</span><span class="tsd-signature-symbol">&gt;</span><a href="#collect-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-signature tsd-anchor-link" id="collect-1"><span class="tsd-kind-call-signature">collect</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">options</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">CommonReaderOptions</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_opentelemetry_sdk-metrics.CollectionResult.html" class="tsd-signature-type tsd-kind-interface">CollectionResult</a><span class="tsd-signature-symbol">&gt;</span><a href="#collect-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Collect all metrics from the associated MetricProducer</p>
+<div class="tsd-comment tsd-typography"><p>Collect all metrics from the associated <a href="../interfaces/_opentelemetry_sdk-metrics.MetricProducer.html" class="tsd-kind-interface">MetricProducer</a></p>
 </div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
 <li><span><code class="tsd-tag">Optional</code><span class="tsd-kind-parameter">options</span>: <span class="tsd-signature-type">CommonReaderOptions</span></span></li></ul></div>
-<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">CollectionResult</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
-<p>Inherited from MetricReader.collect</p>
+<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><a href="../interfaces/_opentelemetry_sdk-metrics.CollectionResult.html" class="tsd-signature-type tsd-kind-interface">CollectionResult</a><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
+<p>Inherited from <a href="_opentelemetry_sdk-metrics.MetricReader.html">MetricReader</a>.<a href="_opentelemetry_sdk-metrics.MetricReader.html#collect">collect</a></p>
 <ul>
 <li>Defined in packages/sdk-metrics/dist/export/MetricReader.d.cts:139</li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
@@ -129,7 +133,7 @@
 <div class="tsd-comment tsd-typography"><p>options with timeout.</p>
 </div></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
-<p>Inherited from MetricReader.forceFlush</p>
+<p>Inherited from <a href="_opentelemetry_sdk-metrics.MetricReader.html">MetricReader</a>.<a href="_opentelemetry_sdk-metrics.MetricReader.html#forceflush">forceFlush</a></p>
 <ul>
 <li>Defined in packages/sdk-metrics/dist/export/MetricReader.d.cts:141</li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
@@ -151,7 +155,7 @@
 </div></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L177">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:177</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L179">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:179</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-protected">
 <h3 class="tsd-anchor-link" id="onforceflush"><code class="tsd-tag">Protected</code><span>on<wbr/>Force<wbr/>Flush</span><a href="#onforceflush" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-protected">
@@ -159,23 +163,23 @@
 <div class="tsd-signature tsd-anchor-link" id="onforceflush-1"><span class="tsd-kind-call-signature">onForceFlush</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span><a href="#onforceflush-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description"><code class="tsd-tag">Protected</code>
 <div class="tsd-comment tsd-typography"><p>Handle a force flush signal by the SDK.</p>
-<p> In all scenarios metrics should be collected via <a href="#collect" class="tsd-kind-method">()</a>.
+<p> In all scenarios metrics should be collected via <a href="_opentelemetry_sdk-metrics.MetricReader.html#collect" class="tsd-kind-method">()</a>.
 <p> For push exporters, this should collect and report metrics.</div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
-<p>Overrides MetricReader.onForceFlush</p>
+<p>Overrides <a href="_opentelemetry_sdk-metrics.MetricReader.html">MetricReader</a>.<a href="_opentelemetry_sdk-metrics.MetricReader.html#onforceflush">onForceFlush</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L110">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:110</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L112">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:112</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-protected tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="oninitialized"><code class="tsd-tag">Protected</code><span>on<wbr/>Initialized</span><a href="#oninitialized" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-protected tsd-is-inherited">
 <li class="tsd-is-inherited">
 <div class="tsd-signature tsd-anchor-link" id="oninitialized-1"><span class="tsd-kind-call-signature">onInitialized</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">void</span><a href="#oninitialized-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Handle once the SDK has initialized this MetricReader
+<div class="tsd-comment tsd-typography"><p>Handle once the SDK has initialized this <a href="_opentelemetry_sdk-metrics.MetricReader.html" class="tsd-kind-class">MetricReader</a>
 Overriding this method is optional.</p>
 </div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4><aside class="tsd-sources">
-<p>Inherited from MetricReader.onInitialized</p>
+<p>Inherited from <a href="_opentelemetry_sdk-metrics.MetricReader.html">MetricReader</a>.<a href="_opentelemetry_sdk-metrics.MetricReader.html#oninitialized">onInitialized</a></p>
 <ul>
 <li>Defined in packages/sdk-metrics/dist/export/MetricReader.d.cts:123</li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
@@ -187,75 +191,75 @@ Overriding this method is optional.</p>
 <div class="tsd-comment tsd-typography"><p>Shuts down the export server and clears the registry</p>
 </div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
-<p>Overrides MetricReader.onShutdown</p>
+<p>Overrides <a href="_opentelemetry_sdk-metrics.MetricReader.html">MetricReader</a>.<a href="_opentelemetry_sdk-metrics.MetricReader.html#onshutdown">onShutdown</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L117">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:117</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L119">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:119</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="selectaggregation"><span>select<wbr/>Aggregation</span><a href="#selectaggregation" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
 <li class="tsd-is-inherited">
-<div class="tsd-signature tsd-anchor-link" id="selectaggregation-1"><span class="tsd-kind-call-signature">selectAggregation</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">instrumentType</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">InstrumentType</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">AggregationOption</span><a href="#selectaggregation-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-signature tsd-anchor-link" id="selectaggregation-1"><span class="tsd-kind-call-signature">selectAggregation</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">instrumentType</span><span class="tsd-signature-symbol">:</span> <a href="../enums/_opentelemetry_sdk-metrics.InstrumentType.html" class="tsd-signature-type tsd-kind-enum">InstrumentType</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="../types/_opentelemetry_sdk-metrics.AggregationOption.html" class="tsd-signature-type tsd-kind-type-alias">AggregationOption</a><a href="#selectaggregation-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Select the AggregationOption for the given InstrumentType for this
+<div class="tsd-comment tsd-typography"><p>Select the <a href="../types/_opentelemetry_sdk-metrics.AggregationOption.html" class="tsd-kind-type-alias">AggregationOption</a> for the given <a href="../enums/_opentelemetry_sdk-metrics.InstrumentType.html" class="tsd-kind-enum">InstrumentType</a> for this
 reader.</p>
 <p> NOTE: implementations MUST be pure</div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
-<li><span><span class="tsd-kind-parameter">instrumentType</span>: <span class="tsd-signature-type">InstrumentType</span></span></li></ul></div>
-<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">AggregationOption</span></h4><aside class="tsd-sources">
-<p>Inherited from MetricReader.selectAggregation</p>
+<li><span><span class="tsd-kind-parameter">instrumentType</span>: <a href="../enums/_opentelemetry_sdk-metrics.InstrumentType.html" class="tsd-signature-type tsd-kind-enum">InstrumentType</a></span></li></ul></div>
+<h4 class="tsd-returns-title">Returns <a href="../types/_opentelemetry_sdk-metrics.AggregationOption.html" class="tsd-signature-type tsd-kind-type-alias">AggregationOption</a></h4><aside class="tsd-sources">
+<p>Inherited from <a href="_opentelemetry_sdk-metrics.MetricReader.html">MetricReader</a>.<a href="_opentelemetry_sdk-metrics.MetricReader.html#selectaggregation">selectAggregation</a></p>
 <ul>
 <li>Defined in packages/sdk-metrics/dist/export/MetricReader.d.cts:116</li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="selectaggregationtemporality"><span>select<wbr/>Aggregation<wbr/>Temporality</span><a href="#selectaggregationtemporality" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
 <li class="tsd-is-inherited">
-<div class="tsd-signature tsd-anchor-link" id="selectaggregationtemporality-1"><span class="tsd-kind-call-signature">selectAggregationTemporality</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">instrumentType</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">InstrumentType</span><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">AggregationTemporality</span><a href="#selectaggregationtemporality-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-signature tsd-anchor-link" id="selectaggregationtemporality-1"><span class="tsd-kind-call-signature">selectAggregationTemporality</span><span class="tsd-signature-symbol">(</span><br/>    <span class="tsd-kind-parameter">instrumentType</span><span class="tsd-signature-symbol">:</span> <a href="../enums/_opentelemetry_sdk-metrics.InstrumentType.html" class="tsd-signature-type tsd-kind-enum">InstrumentType</a><span class="tsd-signature-symbol">,</span><br/><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <a href="../enums/_opentelemetry_sdk-metrics.AggregationTemporality.html" class="tsd-signature-type tsd-kind-enum">AggregationTemporality</a><a href="#selectaggregationtemporality-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Select the AggregationTemporality for the given
-InstrumentType for this reader.</p>
+<div class="tsd-comment tsd-typography"><p>Select the <a href="../enums/_opentelemetry_sdk-metrics.AggregationTemporality.html" class="tsd-kind-enum">AggregationTemporality</a> for the given
+<a href="../enums/_opentelemetry_sdk-metrics.InstrumentType.html" class="tsd-kind-enum">InstrumentType</a> for this reader.</p>
 <p> NOTE: implementations MUST be pure</div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
-<li><span><span class="tsd-kind-parameter">instrumentType</span>: <span class="tsd-signature-type">InstrumentType</span></span></li></ul></div>
-<h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">AggregationTemporality</span></h4><aside class="tsd-sources">
-<p>Inherited from MetricReader.selectAggregationTemporality</p>
+<li><span><span class="tsd-kind-parameter">instrumentType</span>: <a href="../enums/_opentelemetry_sdk-metrics.InstrumentType.html" class="tsd-signature-type tsd-kind-enum">InstrumentType</a></span></li></ul></div>
+<h4 class="tsd-returns-title">Returns <a href="../enums/_opentelemetry_sdk-metrics.AggregationTemporality.html" class="tsd-signature-type tsd-kind-enum">AggregationTemporality</a></h4><aside class="tsd-sources">
+<p>Inherited from <a href="_opentelemetry_sdk-metrics.MetricReader.html">MetricReader</a>.<a href="_opentelemetry_sdk-metrics.MetricReader.html#selectaggregationtemporality">selectAggregationTemporality</a></p>
 <ul>
 <li>Defined in packages/sdk-metrics/dist/export/MetricReader.d.cts:117</li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="selectcardinalitylimit"><span>select<wbr/>Cardinality<wbr/>Limit</span><a href="#selectcardinalitylimit" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
 <li class="tsd-is-inherited">
-<div class="tsd-signature tsd-anchor-link" id="selectcardinalitylimit-1"><span class="tsd-kind-call-signature">selectCardinalityLimit</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">instrumentType</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">InstrumentType</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><a href="#selectcardinalitylimit-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-signature tsd-anchor-link" id="selectcardinalitylimit-1"><span class="tsd-kind-call-signature">selectCardinalityLimit</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">instrumentType</span><span class="tsd-signature-symbol">:</span> <a href="../enums/_opentelemetry_sdk-metrics.InstrumentType.html" class="tsd-signature-type tsd-kind-enum">InstrumentType</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><a href="#selectcardinalitylimit-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Select the cardinality limit for the given InstrumentType for this
+<div class="tsd-comment tsd-typography"><p>Select the cardinality limit for the given <a href="../enums/_opentelemetry_sdk-metrics.InstrumentType.html" class="tsd-kind-enum">InstrumentType</a> for this
 reader.</p>
 <p> NOTE: implementations MUST be pure</div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
-<li><span><span class="tsd-kind-parameter">instrumentType</span>: <span class="tsd-signature-type">InstrumentType</span></span></li></ul></div>
+<li><span><span class="tsd-kind-parameter">instrumentType</span>: <a href="../enums/_opentelemetry_sdk-metrics.InstrumentType.html" class="tsd-signature-type tsd-kind-enum">InstrumentType</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">number</span></h4><aside class="tsd-sources">
-<p>Inherited from MetricReader.selectCardinalityLimit</p>
+<p>Inherited from <a href="_opentelemetry_sdk-metrics.MetricReader.html">MetricReader</a>.<a href="_opentelemetry_sdk-metrics.MetricReader.html#selectcardinalitylimit">selectCardinalityLimit</a></p>
 <ul>
 <li>Defined in packages/sdk-metrics/dist/export/MetricReader.d.cts:118</li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="setmetricproducer"><span>set<wbr/>Metric<wbr/>Producer</span><a href="#setmetricproducer" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures tsd-is-inherited">
 <li class="tsd-is-inherited">
-<div class="tsd-signature tsd-anchor-link" id="setmetricproducer-1"><span class="tsd-kind-call-signature">setMetricProducer</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">metricProducer</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">MetricProducer</span><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">void</span><a href="#setmetricproducer-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
+<div class="tsd-signature tsd-anchor-link" id="setmetricproducer-1"><span class="tsd-kind-call-signature">setMetricProducer</span><span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">metricProducer</span><span class="tsd-signature-symbol">:</span> <a href="../interfaces/_opentelemetry_sdk-metrics.MetricProducer.html" class="tsd-signature-type tsd-kind-interface">MetricProducer</a><span class="tsd-signature-symbol">)</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">void</span><a href="#setmetricproducer-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Set the MetricProducer used by this instance. <strong>This should only be called once by the
+<div class="tsd-comment tsd-typography"><p>Set the <a href="../interfaces/_opentelemetry_sdk-metrics.MetricProducer.html" class="tsd-kind-interface">MetricProducer</a> used by this instance. <strong>This should only be called once by the
 SDK and should be considered internal.</strong></p>
 <p> NOTE: implementations MUST throw when called more than once</div>
 <div class="tsd-parameters">
 <h4 class="tsd-parameters-title">Parameters</h4>
 <ul class="tsd-parameter-list">
-<li><span><span class="tsd-kind-parameter">metricProducer</span>: <span class="tsd-signature-type">MetricProducer</span></span></li></ul></div>
+<li><span><span class="tsd-kind-parameter">metricProducer</span>: <a href="../interfaces/_opentelemetry_sdk-metrics.MetricProducer.html" class="tsd-signature-type tsd-kind-interface">MetricProducer</a></span></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4><aside class="tsd-sources">
-<p>Inherited from MetricReader.setMetricProducer</p>
+<p>Inherited from <a href="_opentelemetry_sdk-metrics.MetricReader.html">MetricReader</a>.<a href="_opentelemetry_sdk-metrics.MetricReader.html#setmetricproducer">setMetricProducer</a></p>
 <ul>
 <li>Defined in packages/sdk-metrics/dist/export/MetricReader.d.cts:114</li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
@@ -273,7 +277,7 @@ SDK and should be considered internal.</strong></p>
 <div class="tsd-comment tsd-typography"><p>options with timeout.</p>
 </div></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
-<p>Inherited from MetricReader.shutdown</p>
+<p>Inherited from <a href="_opentelemetry_sdk-metrics.MetricReader.html">MetricReader</a>.<a href="_opentelemetry_sdk-metrics.MetricReader.html#shutdown">shutdown</a></p>
 <ul>
 <li>Defined in packages/sdk-metrics/dist/export/MetricReader.d.cts:140</li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
@@ -286,7 +290,7 @@ SDK and should be considered internal.</strong></p>
 </div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L152">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:152</a></li></ul></aside></div></li></ul></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L154">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:154</a></li></ul></aside></div></li></ul></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="stopserver"><span>stop<wbr/>Server</span><a href="#stopserver" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <ul class="tsd-signatures">
@@ -297,7 +301,7 @@ SDK and should be considered internal.</strong></p>
 </div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span></h4><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/612ab77be06833732005165ed9184329dbfec6cd/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L124">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:124</a></li></ul></aside></div></li></ul></section></section></details></div>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts#L126">experimental/packages/opentelemetry-exporter-prometheus/src/PrometheusExporter.ts:126</a></li></ul></aside></div></li></ul></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
