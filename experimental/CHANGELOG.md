@@ -13,14 +13,69 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :bug: Bug Fixes
 
-* fix(otlp-grpc-exporter-base): load `@grpc/grpc-js` lazily in `createServiceClientConstructor` so that importing an OTLP gRPC exporter no longer loads it before instrumentations can wrap `net` and `dns` ([#7297](https://github.com/open-telemetry/opentelemetry-js/pull/7297)) @AyeshaWaseemAhmad
 * fix(otlp-exporter-base): stop passing the items to be exported to the diag logger, so that a logger which serializes its arguments no longer fails the export [#7301](https://github.com/open-telemetry/opentelemetry-js/pull/7301) @JohnCarl-30
 
 ### :books: Documentation
 
 ### :house: Internal
 
+* chore(otlp-exporter-base, otlp-grpc-exporter-base, exporter-prometheus, instrumentation-http): keep `/// <reference types="node" />` in emitted declarations on TypeScript 5.5+ [#7419](https://github.com/open-telemetry/opentelemetry-js/pull/7419) @overbalance
+
+## 0.302.0
+
+### :boom: Breaking Changes
+
+* chore(configuration, sdk-config)!: rename the `@opentelemetry/configuration` package to `@opentelemetry/sdk-config` [#7284](https://github.com/open-telemetry/opentelemetry-js/issues/7284) @trentm
+* fix(sampler-composite)!: update to 'SamplingIntent#adjustedCountReliable' and drop traceId from `getSamplingIntent` per spec change [#7365](https://github.com/open-telemetry/opentelemetry-js/pull/7365) @trentm
+
+### :rocket: Features
+
+* feat(sdk-node): a `customizeConfig` option to `startNodeSdk()` [#7375](https://github.com/open-telemetry/opentelemetry-js/pull/7375) @trentm
+* feat(sdk-node): support passing in custom component providers [#7352](https://github.com/open-telemetry/opentelemetry-js/pull/7352) @trentm
+* feat(sdk-config): export all generated schema types [#7351](https://github.com/open-telemetry/opentelemetry-js/pull/7351) @trentm
+* feat(sdk-node): wire up `always_record` in declarative config to create an AlwaysRecord sampler [#7322](https://github.com/open-telemetry/opentelemetry-js/pull/7322) @trentm
+* feat(sdk-config): add support for parsing `file_format: "1.2"` declarative config files
+  * See the OTel Configuration v1.2.0 release notes: <https://github.com/open-telemetry/opentelemetry-configuration/releases/tag/v1.2.0>
+* feat(api-config): add `@opentelemetry/api-config`, an experimental package with the declarative-config `ConfigProvider` and `ConfigProperties` types and a global `config` accessor [#6868](https://github.com/open-telemetry/opentelemetry-js/pull/6868) @mwear @trentm
+* feat(sdk-config): add `createConfigProvider()` to build a `ConfigProvider` over the parsed configuration model [#6868](https://github.com/open-telemetry/opentelemetry-js/pull/6868) @mwear @trentm
+* feat(instrumentation): support the `instrumentation/development` section of declarative config. `Instrumentation#setConfigProvider()` is an optional method that `registerInstrumentations()` calls on each instrumentation, alongside `setTracerProvider()` and friends. The `readDeclarativeConfig()` util reads an instrumentation's own block (`instrumentation/development.js.<name>`) and the shared `general` block through a typed reader, mapping snake_case config properties onto config fields. Unrecognized properties and type mismatches warn [#6868](https://github.com/open-telemetry/opentelemetry-js/pull/6868) @mwear @trentm
+* feat(instrumentation-http): read declarative config via `setConfigProvider()`, mapping the `instrumentation/development.js.@opentelemetry/instrumentation-http` properties it supports and the `general.http.{client,server}.*_captured_headers` properties onto `headersToSpanAttributes` [#6868](https://github.com/open-telemetry/opentelemetry-js/pull/6868) @mwear @trentm
+* feat(sdk-node): register a global `ConfigProvider` from the config file, so instrumentations registered with `registerInstrumentations()` receive it [#6868](https://github.com/open-telemetry/opentelemetry-js/pull/6868) @mwear @trentm
+
+### :bug: Bug Fixes
+
+* fix(exporter-trace-otlp-http, exporter-logs-otlp-http, exporter-metrics-otlp-http): use the `otlp_http_json_*_exporter` `otel.component.type` values for JSON exporters ([#7286](https://github.com/open-telemetry/opentelemetry-js/pull/7286)) @shehjaddev
+
+### :books: Documentation
+
+* docs(sdk-node): document usage of `startNodeSdk()` [#7412](https://github.com/open-telemetry/opentelemetry-js/pull/7412) @trentm
+  * This is an alternative to, and eventual replacement of, `new NodeSDK()` that supports declarative config and cleans up some of the programmatic config options.
+* docs(instrumentation): say on `InstrumentationBase#_enabled` that browser subclasses set it themselves, since every platform gets the Node.js typings [#7389](https://github.com/open-telemetry/opentelemetry-js/pull/7389) @overbalance
+
+### :house: Internal
+
+* chore(sdk-node): export StartSdkOptions type for "startNodeSdk"
+* chore(opentelemetry-browser-detector): Soft-deprecate `@opentelemetry/opentelemetry-browser-detector` @hectorhdzg
+  * The browser detector in this repository is being (soft-)deprecated in favor of [`@opentelemetry/browser-sdk/browser-detector`](https://github.com/open-telemetry/opentelemetry-browser/tree/main/packages/sdk#browser-resource-detection). "Soft" deprecation means the export has been marked with `@deprecated` and a notice added to the README, but the package will *not* yet be `npm deprecate`'d to avoid loud notice to users while opentelemetry-browser.git is still in heavy development.
+* refactor(sdk-node): internally use a ComponentProvider implementation for creating SDK components from a declarative config [#7269](https://github.com/open-telemetry/opentelemetry-js/pull/7269) @trentm
+* test: use erasable syntax on type assertions [#7311](https://github.com/open-telemetry/opentelemetry-js/pull/7311) @legendecas
+* fix(otlp-transformer): omit proto3 defalt value fields [#7316](https://github.com/open-telemetry/opentelemetry-js/pull/7316) @legendecas
+* refactor(otlp-transformer): decode hex IDs directly into the protobuf buffer [#7369](https://github.com/open-telemetry/opentelemetry-js/pull/7369) @legendecas
+* perf(otlp-transformer): check and copy short ASCII strings in one pass in `ProtobufWriter#writeString` [#7385](https://github.com/open-telemetry/opentelemetry-js/pull/7385) @daniellockyer
+* perf(otlp-transformer): add a fast path for single-byte varints in `ProtobufWriter#writeVarint` [#7387](https://github.com/open-telemetry/opentelemetry-js/pull/7387) @daniellockyer
+* perf(otlp-transformer): decode hex IDs with a lookup table [#7386](https://github.com/open-telemetry/opentelemetry-js/pull/7386) @daniellockyer
+
+## 0.301.2
+
+### :bug: Bug Fixes
+
+* fix(otlp-grpc-exporter-base): load `@grpc/grpc-js` lazily in `createServiceClientConstructor` so that importing an OTLP gRPC exporter no longer loads it before instrumentations can wrap `net` and `dns` ([#7297](https://github.com/open-telemetry/opentelemetry-js/pull/7297)) @AyeshaWaseemAhmad
+* fix(instrumentation-fetch, instrumentation-xml-http-request): redact credentials and sensitive query parameters in `url.full` @adityareddy-dev
+
+### :house: Internal
+
 * perf(otlp-transformer): use node native utf8ByteLength [#7257](https://github.com/open-telemetry/opentelemetry-js/pull/7257) @legendecas
+* perf(otlp-transformer): single pass protobuf serializer [#7302](https://github.com/open-telemetry/opentelemetry-js/pull/7302) @legendecas
 
 ## 0.301.1
 
@@ -120,6 +175,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :bug: Bug Fixes
 
+* fix(otlp-exporter-base): honor standard proxy environment variables in Node.js HTTP exporters while preserving explicit proxy configuration. Native environment proxying requires Node.js 22.21.0+ or 24.5.0+; earlier supported runtimes require an explicit agent implementation. [#6932](https://github.com/open-telemetry/opentelemetry-js/pull/6932) @LarryHu0217
 * fix(otlp-exporter-base): suppress tracing around the browser fetch transport's own request so a `fetch` instrumentation cannot create an export → span → export loop [#6948](https://github.com/open-telemetry/opentelemetry-js/pull/6948) @YangJonghun
 * fix(instrumentation-http): set `error.type` on spans whose status code makes them an error [#7061](https://github.com/open-telemetry/opentelemetry-js/pull/7061) @mwear
 * fix(exporter-prometheus): prevent duplicate metric metadata and keep metric families grouped across instrumentation scopes in Prometheus scrapes [#7047](https://github.com/open-telemetry/opentelemetry-js/pull/7047) @freben
