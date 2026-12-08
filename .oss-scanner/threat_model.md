@@ -1,5 +1,8 @@
 # Threat model
 
+This document provides scanner-specific guidance. Security scope and severity
+follow the published OpenTelemetry security policy referenced below.
+
 ## What this project does
 
 OpenTelemetry JavaScript provides APIs, SDKs, context propagation,
@@ -11,6 +14,20 @@ Production libraries in `api/`, `packages/`, `experimental/packages/`, and
 `semantic-conventions/` are in scope. Experimental status does not exclude a
 package from security review.
 
+## Trust assumptions
+
+Assume application code, custom callbacks, operator-controlled configuration,
+the operating system, runtimes, and the build environment have not been
+compromised. A finding must identify a defect in OpenTelemetry without assuming
+the attacker already controls these elements.
+
+Evaluate SDK and API behavior against supported use and documented contracts.
+A direct call using invalid types, an internal API, or a malicious callback
+alone does not demonstrate an externally exploitable vulnerability. For
+application-supplied telemetry, show the path from an untrusted source to the
+affected operation and identify the protection OpenTelemetry is expected to
+provide.
+
 ## Where untrusted input enters
 
 - Incoming HTTP headers and gRPC metadata carry trace context and baggage.
@@ -21,11 +38,14 @@ package from security review.
   preserve the application's behavior and isolate context between concurrent
   requests.
 - Span attributes, events, links, metric labels and values, and log records can
-  contain application data derived from untrusted input. Follow that data through
+  contain application data derived from untrusted input. Establish the
+  reachability and supported-use assumptions above, then follow that data through
   validation, aggregation, serialization, diagnostics, and export.
 - Exporters and remote samplers receive responses from configured endpoints.
-  Review response parsing, error handling, timeouts, retries, compression, and
-  handling of authentication headers and credentials.
+  Although the operator chooses and trusts those destinations, treat their
+  responses as untrusted: an endpoint can become compromised. Review response
+  parsing, error handling, timeouts, retries, compression, and handling of
+  authentication headers and credentials.
 - The Prometheus exporter exposes an HTTP endpoint. Review request handling and
   the encoding of metric names, labels, and values in its responses.
 - Browser instrumentation observes fetch and XMLHttpRequest operations. Review
@@ -40,6 +60,11 @@ package from security review.
 Trace identifiers and baggage are correlation data, not authentication or
 authorization credentials. The host application is responsible for deciding
 which baggage and application data may be propagated or exported.
+
+For instrumentation findings, compare the same input with instrumentation
+enabled and disabled. Identify the additional crash, disclosure, or resource
+consumption caused by OpenTelemetry, accounting for expected instrumentation
+overhead and existing behavior of the instrumented library.
 
 ## Components to prioritize
 
@@ -71,6 +96,11 @@ than shipped libraries. Use them to exercise reachable production code. The
 `experimental/packages/otlp-transformer/protos/` submodule is an upstream
 dependency; distinguish defects there from defects in this repository's use of
 it. Packages maintained in `opentelemetry-js-contrib` are a separate repository.
+
+For dependency findings, identify the vulnerable code path exercised by
+OpenTelemetry, the affected resolved versions, and whether the declared version
+range permits an upstream fix. An upstream advisory alone does not establish
+reachability or impact in OpenTelemetry.
 
 ## How to exercise it
 
@@ -113,5 +143,8 @@ point, and demonstrated impact; separate observations from assumptions.
 
 Account for effects on the host application. Distinguish an implementation
 weakness, such as a resource leak or ineffective limit, from expected telemetry
-drops or backpressure under overload. Apply the policy's exclusions for
-availability attacks by properly authenticated clients.
+drops or backpressure under overload. For availability findings, describe the
+attacker's input size, request rate, and access requirements; measure CPU,
+memory, or event-loop impact and any asymmetry between attacker effort and
+application cost. Apply the policy's exclusions for availability attacks by
+properly authenticated clients.
