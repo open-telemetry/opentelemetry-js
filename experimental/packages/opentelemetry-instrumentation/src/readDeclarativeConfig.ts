@@ -264,7 +264,8 @@ export function readDeclarativeConfig<ConfigType>(opts: {
   );
   const generalNode = opts.configProvider.getGeneralInstrumentationConfig();
 
-  const readPaths = new Set<string>();
+  // `enabled` is applied by `registerInstrumentations()`, not by the reader.
+  const readPaths = new Set<string>([`${ownPrefix}.enabled`]);
   let partial: Partial<ConfigType>;
   try {
     partial = opts.reader(
