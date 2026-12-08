@@ -6,6 +6,7 @@
 import * as assert from 'assert';
 import * as http from 'http';
 import * as sinon from 'sinon';
+import { diag } from '@opentelemetry/api';
 
 import { AggregationTemporalityPreference } from '../../src';
 import { OTLPMetricExporter } from '../../src/platform/node';
@@ -167,6 +168,94 @@ describe('OTLPMetricExporter', () => {
           type: AggregationType.DEFAULT,
         }
       );
+    });
+
+    describe('OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION', () => {
+      const envVar = 'OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION';
+
+      afterEach(() => {
+        delete process.env[envVar];
+        sinon.restore();
+      });
+
+      it('uses the default aggregation for all instruments when not set', () => {
+        const exporter = new OTLPMetricExporter();
+        assert.deepStrictEqual(
+          exporter.selectAggregation(InstrumentType.HISTOGRAM),
+          { type: AggregationType.DEFAULT }
+        );
+        assert.deepStrictEqual(
+          exporter.selectAggregation(InstrumentType.COUNTER),
+          { type: AggregationType.DEFAULT }
+        );
+      });
+
+      it('uses the default aggregation when set to explicit_bucket_histogram', () => {
+        process.env[envVar] = 'explicit_bucket_histogram';
+        const exporter = new OTLPMetricExporter();
+        assert.deepStrictEqual(
+          exporter.selectAggregation(InstrumentType.HISTOGRAM),
+          { type: AggregationType.DEFAULT }
+        );
+      });
+
+      it('uses the exponential histogram for histograms only when set to base2_exponential_bucket_histogram', () => {
+        process.env[envVar] = 'base2_exponential_bucket_histogram';
+        const exporter = new OTLPMetricExporter();
+        assert.deepStrictEqual(
+          exporter.selectAggregation(InstrumentType.HISTOGRAM),
+          { type: AggregationType.EXPONENTIAL_HISTOGRAM },
+          'Histogram'
+        );
+        for (const instrumentType of [
+          InstrumentType.COUNTER,
+          InstrumentType.UP_DOWN_COUNTER,
+          InstrumentType.GAUGE,
+          InstrumentType.OBSERVABLE_COUNTER,
+          InstrumentType.OBSERVABLE_UP_DOWN_COUNTER,
+          InstrumentType.OBSERVABLE_GAUGE,
+        ]) {
+          assert.deepStrictEqual(
+            exporter.selectAggregation(instrumentType),
+            { type: AggregationType.DEFAULT },
+            instrumentType
+          );
+        }
+      });
+
+      it('ignores the case of the value', () => {
+        process.env[envVar] = 'Base2_Exponential_Bucket_Histogram';
+        const exporter = new OTLPMetricExporter();
+        assert.deepStrictEqual(
+          exporter.selectAggregation(InstrumentType.HISTOGRAM),
+          { type: AggregationType.EXPONENTIAL_HISTOGRAM }
+        );
+      });
+
+      it('warns and uses the default aggregation when set to an unknown value', () => {
+        const warnStub = sinon.stub(diag, 'warn');
+        process.env[envVar] = 'invalid';
+        const exporter = new OTLPMetricExporter();
+        assert.deepStrictEqual(
+          exporter.selectAggregation(InstrumentType.HISTOGRAM),
+          { type: AggregationType.DEFAULT }
+        );
+        sinon.assert.calledOnce(warnStub);
+        sinon.assert.calledWithMatch(warnStub, envVar);
+      });
+
+      it('prefers the aggregationPreference passed to the constructor', () => {
+        process.env[envVar] = 'base2_exponential_bucket_histogram';
+        const exporter = new OTLPMetricExporter({
+          aggregationPreference: _instrumentType => ({
+            type: AggregationType.DEFAULT,
+          }),
+        });
+        assert.deepStrictEqual(
+          exporter.selectAggregation(InstrumentType.HISTOGRAM),
+          { type: AggregationType.DEFAULT }
+        );
+      });
     });
   });
 
