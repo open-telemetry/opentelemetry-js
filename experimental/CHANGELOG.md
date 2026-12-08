@@ -11,7 +11,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :rocket: Features
 
-* feat(exporter-metrics-otlp-http, exporter-metrics-otlp-proto, exporter-metrics-otlp-grpc): support the `OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION` environment variable [#3920](https://github.com/open-telemetry/opentelemetry-js/issues/3920)
+* feat(exporter-metrics-otlp-http, exporter-metrics-otlp-proto, exporter-metrics-otlp-grpc): support the `OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION` environment variable [#7437](https://github.com/open-telemetry/opentelemetry-js/pull/7437) @juissi-t
 
 ### :bug: Bug Fixes
 
