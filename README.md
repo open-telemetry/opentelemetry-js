@@ -27,6 +27,9 @@
   <a href="https://scorecard.dev/viewer/?uri=github.com/open-telemetry/opentelemetry-js">
     <img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/open-telemetry/opentelemetry-js/badge">
   </a>
+  <a href="https://www.bestpractices.dev/projects/17880">
+    <img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/17880/badge">
+  </a>
   <a href="https://app.fossa.com/projects/custom%2B162%2Fgithub.com%2Fopen-telemetry%2Fopentelemetry-js?ref=badge_shield&amp;issueType=license">
     <img alt="FOSSA License Status" src="https://app.fossa.com/api/projects/custom%2B162%2Fgithub.com%2Fopen-telemetry%2Fopentelemetry-js.svg?type=shield&amp;issueType=license">
   </a>
