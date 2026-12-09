@@ -303,7 +303,7 @@ In addition, a few Node.js-specific `OTEL_NODE_*` environment variables are also
 
 ### `OTEL_LOG_LEVEL`
 
-Though `OTEL_LOG_LEVEL` is specify in [the spec](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#general-sdk-configuration),
+Though `OTEL_LOG_LEVEL` is specified in [the spec](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#general-sdk-configuration),
 the particular values supported vary between languages.
 For Node.js the values supported are (case-insensitive):
 
@@ -325,9 +325,12 @@ not set, then no diagnostic logger is created.
 If not specified, the *default behavior* is that all of the following resource
 detectors are used.
 
+> [!NOTE]
+> If you are using `register` or `getResourceDetectors()` from [`@opentelemetry/auto-instrumentations-node`](https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/auto-instrumentations-node), it supports additional resource detectors. Refer to its documentation.
+
 The default behavior is the same with `startNodeSdk()` and `NodeSDK()`.
 However, if `OTEL_NODE_RESOURCE_DETECTORS` is specified then the supported
-detector names and semantics **differs between `startNodeSdk()` and `NodeSDK`.
+detector names and semantics **differs between `startNodeSdk()` and `NodeSDK`**.
 
 With `NodeSDK`:
 

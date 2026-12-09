@@ -46,6 +46,11 @@ export function getKeyPairs(baggage: Baggage): string[] {
   });
 }
 
+// decodeURIComponent returns strings without a '%' unchanged.
+function decodeIfEncoded(value: string): string {
+  return value.indexOf('%') === -1 ? value : decodeURIComponent(value);
+}
+
 export function parsePairKeyValue(
   entry: string
 ): ParsedBaggageKeyValue | undefined {
@@ -66,8 +71,8 @@ export function parsePairKeyValue(
   let key: string;
   let value: string;
   try {
-    key = decodeURIComponent(rawKey);
-    value = decodeURIComponent(rawValue);
+    key = decodeIfEncoded(rawKey);
+    value = decodeIfEncoded(rawValue);
   } catch {
     return;
   }

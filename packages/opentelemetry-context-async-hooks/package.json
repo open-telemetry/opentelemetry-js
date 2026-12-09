@@ -58,8 +58,7 @@
     "@types/mocha": "10.0.10",
     "@types/node": "18.19.130",
     "mocha": "12.0.3",
-    "nyc": "18.0.0",
-    "typescript": "5.2.2"
+    "nyc": "18.0.0"
   },
   "peerDependencies": {
     "@opentelemetry/api": ">=1.0.0 <1.11.0"

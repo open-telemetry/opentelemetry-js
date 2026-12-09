@@ -264,12 +264,15 @@ npm run watch
 
 #### TypeScript version & update policy
 
-TypeScript version used to compile the packages is `v5.0.4`. If you plan to use any of the packages from this
-repository to make your own application or package instrumentation make sure to use same version or higher.
+The TypeScript version used to compile the packages is pinned once, in the `devDependencies` of the root
+[`package.json`](./package.json). Workspace packages use that hoisted copy and MUST NOT declare `typescript`
+themselves. If you plan to use any of the packages from this repository to make your own application or package
+instrumentation make sure to use same version or higher.
 
 <!-- Ref: https://github.com/open-telemetry/opentelemetry-js/pull/5145#issuecomment-2518263890 -->
 As update policy OpenTelemetry JS will follow DefinitelyType's [support policy for TypeScript](https://github.com/DefinitelyTyped/DefinitelyTyped#support-window)
-which sets a support window of 2 years.
+which sets a support window of 2 years. We compile with the oldest TypeScript version in that window, so Renovate
+only proposes the latest TypeScript release that is at least 2 years old.
 
 ### Running tests
 
