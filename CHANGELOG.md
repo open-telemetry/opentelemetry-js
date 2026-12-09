@@ -21,6 +21,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :house: Internal
 
+* chore(ci): reuse compiled packages across the Node test matrix [#7107](https://github.com/open-telemetry/opentelemetry-js/pull/7107) @DenisCDev
+
 ## 3.1.2
 
 ### :bug: Bug Fixes
