@@ -17,11 +17,14 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
-* fix(sdk-trace,sdk-logs): don't throw when recording a Symbol exception [#7425](https://github.com/open-telemetry/opentelemetry-js/pull/7425) @akkupratap323
+* fix(sdk-trace, sdk-logs): don't throw when recording a Symbol exception [#7425](https://github.com/open-telemetry/opentelemetry-js/pull/7425) @akkupratap323
+* fix(sdk-trace, sdk-logs, sdk-metrics): wait for every span processor, log record processor and metric reader before `shutdown()`/`forceFlush()` settles, instead of settling at the first rejection [#7421](https://github.com/open-telemetry/opentelemetry-js/pull/7421) @overbalance
 
 ### :books: Documentation
 
 ### :house: Internal
+
+* perf(core): skip `decodeURIComponent` for baggage keys and values without percent escapes [#7432](https://github.com/open-telemetry/opentelemetry-js/pull/7432) @daniellockyer
 
 ## 3.1.2
 

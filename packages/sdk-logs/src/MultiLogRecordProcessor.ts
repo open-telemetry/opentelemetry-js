@@ -10,6 +10,7 @@ import type { LogRecordProcessor } from './LogRecordProcessor';
 import type { ReadWriteLogRecord } from './export/ReadWriteLogRecord';
 import type { SeverityNumber } from '@opentelemetry/api';
 import type { ForceFlushOptions } from './types';
+import { settleAll } from './internal/settleAll';
 
 /**
  * Implementation of the {@link LogRecordProcessor} that simply forwards all
@@ -23,9 +24,9 @@ export class MultiLogRecordProcessor implements LogRecordProcessor {
 
   public async forceFlush(options?: ForceFlushOptions): Promise<void> {
     const timeout = options?.timeoutMillis ?? 30000;
-    await Promise.all(
-      this.processors.map(processor =>
-        callWithTimeout(processor.forceFlush(), timeout)
+    await settleAll(
+      this.processors.map(
+        processor => () => callWithTimeout(processor.forceFlush(), timeout)
       )
     );
   }
@@ -37,7 +38,9 @@ export class MultiLogRecordProcessor implements LogRecordProcessor {
   }
 
   public async shutdown(): Promise<void> {
-    await Promise.all(this.processors.map(processor => processor.shutdown()));
+    await settleAll(
+      this.processors.map(processor => () => processor.shutdown())
+    );
   }
 
   public enabled(options: {
