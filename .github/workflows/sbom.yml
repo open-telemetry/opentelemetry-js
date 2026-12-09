@@ -2,17 +2,45 @@ name: SBOM
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing GitHub release tag to generate SBOMs for (e.g. v3.1.2)'
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   generate-sboms:
     runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.release.outputs.release_tag }}
     steps:
-      - name: Checkout
+      - name: Resolve release tag
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          case "$RELEASE_TAG" in
+            api/v[0-9]*|experimental/v[0-9]*|semconv/v[0-9]*|v[0-9]*) ;;
+            *) echo "::error::Unsupported release tag"; exit 1 ;;
+          esac
+          git check-ref-format "refs/tags/$RELEASE_TAG"
+          gh release view "$RELEASE_TAG" --json tagName --jq '.tagName'
+          printf 'release_tag=%s\n' "$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/tags/${{ steps.release.outputs.release_tag }}
           persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -28,40 +56,47 @@ jobs:
       - name: Bootstrap
         run: npm ci --ignore-scripts
 
-      - name: Generate SBOM for core packages
-        if: ${{ ! startsWith(github.ref, 'refs/tags/experimental') && ! startsWith(github.ref, 'refs/tags/api') }}
+      - name: Generate SBOMs
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.release_tag }}
         run: |
-          for dir in $(find packages -mindepth 1 -maxdepth 1 -type d)
-          do
-            dir_name=$(basename "$dir")
-            echo "Generating SBOM for $dir_name"
-            npm sbom --sbom-format=spdx --legacy-peer-deps --workspace ${dir} > "opentelemetry-js_${dir_name}.spdx.json"
-          done
+          case "$RELEASE_TAG" in
+            api/v*) workspace_root=api ;;
+            experimental/v*) workspace_root=experimental/packages ;;
+            semconv/v*) workspace_root=semantic-conventions ;;
+            v[0-9]*) workspace_root=packages ;;
+            *) echo "::error::Unsupported release tag"; exit 1 ;;
+          esac
 
-      - name: Generate SBOM for the API package
-        if: startsWith(github.ref, 'refs/tags/api/')
-        run: |
-          npm sbom --sbom-format=spdx --legacy-peer-deps --workspace api > opentelemetry-js_api.spdx.json
+          npm query .workspace | jq -r --arg root "$workspace_root" '
+            .[]
+            | select(.private != true)
+            | select(.location == $root or (.location | startswith($root + "/")))
+            | .location
+          ' > "$RUNNER_TEMP/sbom-workspaces.txt"
 
-      - name: Generate SBOMs for experimental packages
-        if: startsWith(github.ref, 'refs/tags/experimental/')
-        run: |
-          for dir in $(find experimental/packages -mindepth 1 -maxdepth 1 -type d)
-          do
-            dir_name=$(basename "$dir")
-            echo "Generating SBOM for $dir_name"
-            npm sbom --sbom-format=spdx --legacy-peer-deps --workspace ${dir} > "opentelemetry-js_${dir_name}.spdx.json"
-          done
+          if [[ ! -s "$RUNNER_TEMP/sbom-workspaces.txt" ]]; then
+            echo "::error::No publishable workspaces found for the release"
+            exit 1
+          fi
+
+          mkdir -p "$RUNNER_TEMP/sboms"
+          while IFS= read -r workspace; do
+            package_name=$(basename "$workspace")
+            echo "Generating SBOM for $workspace"
+            npm sbom --sbom-format=spdx --legacy-peer-deps --workspace "$workspace" \
+              > "$RUNNER_TEMP/sboms/opentelemetry-js_${package_name}.spdx.json"
+          done < "$RUNNER_TEMP/sbom-workspaces.txt"
 
       - name: Zip all SBOM files
-        run: |
-          zip sbom.zip *.spdx.json
+        run: zip -j "$RUNNER_TEMP/SBOM.zip" "$RUNNER_TEMP/sboms/"*.spdx.json
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           archive: false
-          path: ./sbom.zip
+          if-no-files-found: error
+          path: ${{ runner.temp }}/SBOM.zip
 
   add-release-artifact:
     needs: generate-sboms
@@ -72,13 +107,11 @@ jobs:
       - name: Download artifact from generate-sboms
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: sbom.zip
+          name: SBOM.zip
           skip-decompress: true
       - name: Upload release asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          mv sbom.zip SBOM.zip
-          gh release upload "$TAG" ./SBOM.zip --clobber
+          RELEASE_TAG: ${{ needs.generate-sboms.outputs.release_tag }}
+        run: gh release upload "$RELEASE_TAG" ./SBOM.zip --clobber

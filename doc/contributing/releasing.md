@@ -291,3 +291,24 @@ Before the first release from a new maintenance branch:
      otherwise claim it. (The API documentation site is left alone either way, see
      [Maintenance branches](#maintenance-branches).)
    - For all other releases, set `None` for the `Release label`.
+
+## Regenerating SBOMs
+
+The [SBOM workflow](https://github.com/open-telemetry/opentelemetry-js/actions/workflows/sbom.yml)
+runs when a GitHub release is published. It can also regenerate SBOMs for an
+existing release:
+
+1. Open the workflow and select **Run workflow**.
+2. Select `main` under **Use workflow from** to use the current workflow.
+3. Set **release_tag** to the exact existing release tag, such as `v3.1.2`,
+   `api/v1.10.0`, `experimental/v0.302.0`, or `semconv/v1.45.0`.
+4. Run the workflow and confirm both jobs succeed. The workflow checks out the
+   requested tag, installs its locked dependencies, generates SPDX JSON SBOMs
+   for the public workspaces in that release group, and uploads `SBOM.zip` to
+   that release. An existing asset with that name is replaced.
+
+For example, from a checkout configured for this GitHub repository:
+
+```sh
+gh workflow run sbom.yml --ref main -f release_tag=v3.1.2
+```
