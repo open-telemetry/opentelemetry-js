@@ -148,8 +148,6 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
     const config = readDeclarativeConfig({
       configProvider,
       instrumentationName: this.instrumentationName,
-      // instrumentation-http owns the `general.http` domain.
-      generalDomains: ['http'],
       currentConfig: this.getConfig() as Record<string, unknown>,
       diag: this._diag,
       reader: (own, general): Partial<HttpInstrumentationConfig> => ({

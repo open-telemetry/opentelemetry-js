@@ -165,53 +165,15 @@ describe('readDeclarativeConfig', function () {
     assert.deepStrictEqual(warnings, []);
   });
 
-  it('does not report general-block keys outside its declared domains', function () {
-    readDeclarativeConfig({
-      configProvider: provider(
-        {},
-        {
-          http: { client: { request_captured_headers: ['a'] } },
-          db: { statement_sanitizer: true },
-        }
-      ),
-      instrumentationName: '@otel/test',
-      generalDomains: ['http'],
-      reader: (_own, general): Partial<TestCfg> => ({
-        headersToSpanAttributes: {
-          client: {
-            requestHeaders: general.getStringArray(
-              'http.client.request_captured_headers'
-            ),
-          },
-        },
-      }),
-      diag,
-    });
-    assert.deepStrictEqual(warnings, []);
-  });
-
-  it('reports unmapped keys inside its declared general domains', function () {
+  it('does not report unread general keys', function () {
     readDeclarativeConfig({
       configProvider: provider(
         {},
         {
           http: { client: { known_methods: ['GET'] } },
-          db: { statement_sanitizer: true },
+          db: { semconv: { version: 1 } },
         }
       ),
-      instrumentationName: '@otel/test',
-      generalDomains: ['http'],
-      reader: (): Partial<TestCfg> => ({}),
-      diag,
-    });
-    assert.strictEqual(warnings.length, 1);
-    assert.match(warnings[0], /unhandled.*http\.client\.known_methods/);
-    assert.doesNotMatch(warnings[0], /statement_sanitizer/);
-  });
-
-  it('reports no general-block keys when no domains are declared', function () {
-    readDeclarativeConfig({
-      configProvider: provider({}, { db: { statement_sanitizer: true } }),
       instrumentationName: '@otel/test',
       reader: (): Partial<TestCfg> => ({}),
       diag,
