@@ -1,0 +1,125 @@
+header:
+  last-reviewed: '2026-12-09'
+  last-updated: '2026-12-09'
+  schema-version: 2.2.0
+  url: https://raw.githubusercontent.com/open-telemetry/opentelemetry-js/main/.github/security-insights.yml
+  comment: |
+    Security information for the OpenTelemetry JavaScript API, SDK, and
+    packages maintained in this repository. Instrumentations and extensions
+    maintained in opentelemetry-js-contrib are covered by that repository.
+
+project:
+  name: OpenTelemetry JavaScript
+  homepage: https://opentelemetry.io/docs/languages/js/
+  administrators:
+    - name: OpenTelemetry JavaScript maintainers
+      social: https://github.com/orgs/open-telemetry/teams/javascript-maintainers
+      primary: true
+  documentation:
+    code-of-conduct: https://github.com/open-telemetry/.github/blob/main/CODE_OF_CONDUCT.md
+    detailed-guide: https://opentelemetry.io/docs/languages/js/
+    quickstart-guide: https://opentelemetry.io/docs/languages/js/getting-started/
+    release-process: https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/contributing/releasing.md
+    support-policy: https://github.com/open-telemetry/opentelemetry-js/blob/main/CONTRIBUTING.md#backports
+  repositories:
+    - name: opentelemetry-js
+      url: https://github.com/open-telemetry/opentelemetry-js
+      comment: |
+        Primary OpenTelemetry JavaScript repository, containing the API, SDK,
+        core instrumentations, exporters, and semantic conventions published
+        as npm packages.
+  vulnerability-reporting:
+    bug-bounty-available: false
+    reports-accepted: true
+    policy: https://github.com/open-telemetry/opentelemetry-js/security/policy
+    contact:
+      name: OpenTelemetry security team
+      email: security@opentelemetry.io
+      primary: true
+    comment: |
+      Report vulnerabilities privately using GitHub's reporting workflow at
+      https://github.com/open-telemetry/opentelemetry-js/security/advisories/new.
+      The security email address is an alternative contact as described in
+      the security policy.
+
+repository:
+  url: https://github.com/open-telemetry/opentelemetry-js
+  status: active
+  accepts-automated-change-request: true
+  accepts-change-request: true
+  bug-fixes-only: false
+  no-third-party-packages: false
+  core-team:
+    - name: OpenTelemetry JavaScript maintainers
+      social: https://github.com/orgs/open-telemetry/teams/javascript-maintainers
+      primary: true
+  documentation:
+    contributing-guide: https://github.com/open-telemetry/opentelemetry-js/blob/main/CONTRIBUTING.md
+    dependency-management-policy: https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/contributing/dependencies.md
+    review-policy: https://github.com/open-telemetry/opentelemetry-js/blob/main/CONTRIBUTING.md#pull-request-merge-guidelines
+    security-policy: https://github.com/open-telemetry/opentelemetry-js/security/policy
+  license:
+    expression: Apache-2.0
+    url: https://github.com/open-telemetry/opentelemetry-js/blob/main/LICENSE
+  release:
+    automated-pipeline: true
+    changelog: https://github.com/open-telemetry/opentelemetry-js/blob/main/CHANGELOG.md
+    distribution-points:
+      - uri: https://github.com/open-telemetry/opentelemetry-js/releases
+        comment: Release notes and available release assets for each package group.
+      - uri: https://www.npmjs.com/package/@opentelemetry/api
+        comment: OpenTelemetry JavaScript API package distributed through npm.
+      - uri: https://www.npmjs.com/package/@opentelemetry/sdk-trace
+        comment: Tracing SDK package distributed through npm.
+      - uri: https://www.npmjs.com/package/@opentelemetry/sdk-metrics
+        comment: Metrics SDK package distributed through npm.
+      - uri: https://www.npmjs.com/package/@opentelemetry/sdk-logs
+        comment: Logs SDK package distributed through npm.
+      - uri: https://www.npmjs.com/package/@opentelemetry/sdk-node
+        comment: Node.js SDK initialization package distributed through npm.
+  security:
+    assessments:
+      self:
+        comment: |
+          Security scope and vulnerability handling follow the inherited
+          OpenTelemetry security policy. The repository also documents
+          scanner-specific threat modeling and test guidance.
+        evidence: https://github.com/open-telemetry/opentelemetry-js/blob/main/.oss-scanner/threat_model.md
+    tools:
+      - name: CodeQL
+        comment: |
+          JavaScript and TypeScript static analysis runs on pull requests,
+          pushes to main, and manual workflow dispatches using
+          .github/workflows/codeql-analysis.yml.
+        type: SAST
+        rulesets:
+          - default
+        integration:
+          adhoc: true
+          ci: true
+          release: false
+        results: {}
+      - name: FOSSA
+        comment: |
+          License and dependency analysis runs on pushes to main using
+          .github/workflows/fossa.yml.
+        type: SCA
+        rulesets:
+          - default
+        integration:
+          adhoc: false
+          ci: true
+          release: false
+        results: {}
+      - name: OpenSSF Scorecard
+        comment: |
+          Repository security checks run on pushes to main, weekly, and on
+          manual workflow dispatch using .github/workflows/ossf-scorecard.yml.
+        type: other
+        rulesets:
+          - default
+        integration:
+          adhoc: true
+          ci: true
+          release: false
+        results: {}
