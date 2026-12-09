@@ -15,6 +15,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 * fix(sdk-node): wait for every provider before `NodeSDK.shutdown()` and the `shutdown()` returned by `startNodeSdk()` settle, instead of settling at the first rejection [#7421](https://github.com/open-telemetry/opentelemetry-js/pull/7421) @overbalance
 * fix(otlp-grpc-exporter-base): skip headers from `OTEL_EXPORTER_OTLP_*HEADERS` that gRPC metadata rejects instead of throwing when the exporter is created [#7422](https://github.com/open-telemetry/opentelemetry-js/pull/7422) @vignesh2027
+* fix(sampler-composite): ignore `th` and `rv` values in the `ot` tracestate entry that are not lowercase hex, instead of parsing uppercase digits or a trailing space [#7373](https://github.com/open-telemetry/opentelemetry-js/issues/7373) @zealbala
 
 ### :books: Documentation
 
