@@ -48,6 +48,16 @@ describe('OtelTraceState', () => {
     { input: 'rv:100000000000000', output: '' },
     { input: 'rv:10000000000000', output: 'rv:10000000000000' },
     { input: 'rv:1000000000000', output: '' },
+    { input: 'th:ABC', output: '' },
+    {
+      input: 'th:1234567890abc ;rv:1234567890abcd',
+      output: 'rv:1234567890abcd',
+    },
+    { input: 'th: 1;rv:1234567890abcd', output: 'rv:1234567890abcd' },
+    { input: 'th:', output: '' },
+    { input: 'rv:1234567890ABCD', output: '' },
+    { input: 'rv:1234567890abc ;th:1', output: 'th:1' },
+    { input: 'rv:+234567890abcd', output: '' },
   ].forEach(({ input, output, testId }) => {
     it(`should round trip ${testId || `from ${input} to ${output}`}`, () => {
       const result = serializeTraceState(
