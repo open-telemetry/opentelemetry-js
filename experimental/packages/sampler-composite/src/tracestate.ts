@@ -28,6 +28,8 @@ export const INVALID_TRACE_STATE: OtelTraceState = Object.freeze({
 
 const TRACE_STATE_SIZE_LIMIT = 256;
 const MAX_VALUE_LENGTH = 14; // 56 bits, 4 bits per hex digit
+const TH_REGEX = /^[0-9a-f]{1,14}$/;
+const RV_REGEX = /^[0-9a-f]{14}$/;
 
 export function parseOtelTraceState(
   traceState: TraceState | undefined
@@ -99,7 +101,7 @@ export function serializeTraceState(otTraceState: OtelTraceState): string {
 }
 
 function parseTh(value: string, defaultValue: bigint): bigint {
-  if (!value || value.length > MAX_VALUE_LENGTH) {
+  if (!TH_REGEX.test(value)) {
     return defaultValue;
   }
 
@@ -111,7 +113,7 @@ function parseTh(value: string, defaultValue: bigint): bigint {
 }
 
 function parseRv(value: string, defaultValue: bigint): bigint {
-  if (!value || value.length !== MAX_VALUE_LENGTH) {
+  if (!RV_REGEX.test(value)) {
     return defaultValue;
   }
 
