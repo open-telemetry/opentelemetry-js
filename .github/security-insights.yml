@@ -12,9 +12,34 @@ project:
   name: OpenTelemetry JavaScript
   homepage: https://opentelemetry.io/docs/languages/js/
   administrators:
-    - name: OpenTelemetry JavaScript maintainers
-      social: https://github.com/orgs/open-telemetry/teams/javascript-maintainers
+    - name: Chengzhong Wu
+      affiliation: Bloomberg
+      social: https://github.com/legendecas
+      primary: false
+    - name: Daniel Dyla
+      affiliation: Dynatrace
+      social: https://github.com/dyladan
+      primary: false
+    - name: David Luna
+      affiliation: Elastic
+      social: https://github.com/david-luna
+      primary: false
+    - name: Jamie Danielson
+      affiliation: Honeycomb
+      social: https://github.com/JamieDanielson
+      primary: false
+    - name: Marc Pichler
+      affiliation: Dynatrace
+      social: https://github.com/pichlermarc
+      primary: false
+    - name: Marylia Gutierrez
+      affiliation: Grafana Labs
+      social: https://github.com/maryliag
       primary: true
+    - name: Trent Mick
+      affiliation: Elastic
+      social: https://github.com/trentm
+      primary: false
   documentation:
     code-of-conduct: https://github.com/open-telemetry/.github/blob/main/CODE_OF_CONDUCT.md
     detailed-guide: https://opentelemetry.io/docs/languages/js/
@@ -50,9 +75,34 @@ repository:
   bug-fixes-only: false
   no-third-party-packages: false
   core-team:
-    - name: OpenTelemetry JavaScript maintainers
-      social: https://github.com/orgs/open-telemetry/teams/javascript-maintainers
+    - name: Chengzhong Wu
+      affiliation: Bloomberg
+      social: https://github.com/legendecas
+      primary: false
+    - name: Daniel Dyla
+      affiliation: Dynatrace
+      social: https://github.com/dyladan
+      primary: false
+    - name: David Luna
+      affiliation: Elastic
+      social: https://github.com/david-luna
+      primary: false
+    - name: Jamie Danielson
+      affiliation: Honeycomb
+      social: https://github.com/JamieDanielson
+      primary: false
+    - name: Marc Pichler
+      affiliation: Dynatrace
+      social: https://github.com/pichlermarc
+      primary: false
+    - name: Marylia Gutierrez
+      affiliation: Grafana Labs
+      social: https://github.com/maryliag
       primary: true
+    - name: Trent Mick
+      affiliation: Elastic
+      social: https://github.com/trentm
+      primary: false
   documentation:
     contributing-guide: https://github.com/open-telemetry/opentelemetry-js/blob/main/CONTRIBUTING.md
     dependency-management-policy: https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/contributing/dependencies.md
