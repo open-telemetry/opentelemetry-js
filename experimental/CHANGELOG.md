@@ -13,6 +13,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :bug: Bug Fixes
 
+* fix(otlp-exporter-base): stop passing the items to be exported to the diag logger, so that a logger which serializes its arguments no longer fails the export [#7301](https://github.com/open-telemetry/opentelemetry-js/pull/7301) @JohnCarl-30
+
 ### :books: Documentation
 
 ### :house: Internal
