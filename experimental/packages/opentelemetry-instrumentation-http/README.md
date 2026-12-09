@@ -168,8 +168,9 @@ instrumentation/development:
 ```
 
 A property with a value of the wrong type is ignored with a warning, leaving the
-in-code value in place. A property this instrumentation does not support is also
-reported with a warning.
+in-code value in place. A property under
+`instrumentation/development.js.@opentelemetry/instrumentation-http` that this
+instrumentation does not support is also reported with a warning.
 
 ## Semantic Conventions
 
