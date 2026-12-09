@@ -16,6 +16,7 @@ import {
   loggingErrorHandler,
 } from '@opentelemetry/core';
 import { MultiSpanProcessor } from '../../src/MultiSpanProcessor';
+import { isSettledAfterTick, withResolvers } from './util';
 
 class TestProcessor implements SpanProcessor {
   static events: string[] = [];
@@ -211,5 +212,133 @@ describe('MultiSpanProcessor', () => {
 
     //reset global error handler
     setGlobalErrorHandler(loggingErrorHandler());
+  });
+
+  describe('when a span processor fails', () => {
+    function stubProcessor(overrides: Partial<SpanProcessor>): SpanProcessor {
+      return {
+        onStart: () => {},
+        onEnd: () => {},
+        forceFlush: () => Promise.resolve(),
+        shutdown: () => Promise.resolve(),
+        ...overrides,
+      };
+    }
+
+    function rejectLater(error: Error): Promise<void> {
+      return new Promise((_resolve, reject) => setTimeout(() => reject(error)));
+    }
+
+    let reported: unknown[];
+    beforeEach(() => {
+      reported = [];
+      setGlobalErrorHandler(error => reported.push(error));
+    });
+    afterEach(() => {
+      setGlobalErrorHandler(loggingErrorHandler());
+    });
+
+    describe('shutdown', () => {
+      it('should wait for every span processor before rejecting', async () => {
+        const failure = new Error('failed');
+        const slow = withResolvers<void>();
+        const multiSpanProcessor = new MultiSpanProcessor([
+          stubProcessor({ shutdown: () => Promise.reject(failure) }),
+          stubProcessor({ shutdown: () => slow.promise }),
+        ]);
+
+        const shutdown = multiSpanProcessor.shutdown();
+
+        assert.strictEqual(await isSettledAfterTick(shutdown), false);
+        slow.resolve();
+        await assert.rejects(shutdown, error => error === failure);
+      });
+
+      it('should reject with the first failure in processor order and report the others', async () => {
+        const first = new Error('first');
+        const second = new Error('second');
+        const multiSpanProcessor = new MultiSpanProcessor([
+          stubProcessor({ shutdown: () => rejectLater(first) }),
+          stubProcessor({ shutdown: () => Promise.reject(second) }),
+        ]);
+
+        await assert.rejects(
+          multiSpanProcessor.shutdown(),
+          error => error === first
+        );
+        assert.deepStrictEqual(reported, [second]);
+      });
+
+      it('should shut down every span processor when one throws synchronously', async () => {
+        const failure = new Error('failed');
+        const shutdown = Sinon.stub().resolves();
+        const multiSpanProcessor = new MultiSpanProcessor([
+          stubProcessor({
+            shutdown: () => {
+              throw failure;
+            },
+          }),
+          stubProcessor({ shutdown }),
+        ]);
+
+        await assert.rejects(
+          multiSpanProcessor.shutdown(),
+          error => error === failure
+        );
+        Sinon.assert.calledOnce(shutdown);
+      });
+    });
+
+    describe('forceFlush', () => {
+      it('should wait for every span processor before reporting the failure', async () => {
+        const failure = new Error('failed');
+        const slow = withResolvers<void>();
+        const multiSpanProcessor = new MultiSpanProcessor([
+          stubProcessor({ forceFlush: () => Promise.reject(failure) }),
+          stubProcessor({ forceFlush: () => slow.promise }),
+        ]);
+
+        const flush = multiSpanProcessor.forceFlush();
+
+        assert.strictEqual(await isSettledAfterTick(flush), false);
+        assert.deepStrictEqual(reported, []);
+        slow.resolve();
+        await flush;
+        assert.deepStrictEqual(reported, [failure]);
+      });
+
+      it('should report every failure', async () => {
+        const first = new Error('first');
+        const second = new Error('second');
+        const multiSpanProcessor = new MultiSpanProcessor([
+          stubProcessor({ forceFlush: () => Promise.reject(first) }),
+          stubProcessor({ forceFlush: () => Promise.reject(second) }),
+        ]);
+
+        await multiSpanProcessor.forceFlush();
+
+        assert.strictEqual(reported.length, 2);
+        assert.ok(reported.includes(first));
+        assert.ok(reported.includes(second));
+      });
+
+      it('should flush every span processor when one throws synchronously', async () => {
+        const failure = new Error('failed');
+        const forceFlush = Sinon.stub().resolves();
+        const multiSpanProcessor = new MultiSpanProcessor([
+          stubProcessor({
+            forceFlush: () => {
+              throw failure;
+            },
+          }),
+          stubProcessor({ forceFlush }),
+        ]);
+
+        await multiSpanProcessor.forceFlush();
+
+        Sinon.assert.calledOnce(forceFlush);
+        assert.deepStrictEqual(reported, [failure]);
+      });
+    });
   });
 });

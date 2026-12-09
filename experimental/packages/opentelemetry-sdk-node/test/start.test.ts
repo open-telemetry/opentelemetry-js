@@ -346,6 +346,33 @@ describe('startNodeSdk', function () {
     await sdk.shutdown();
   });
 
+  describe('shutdown', function () {
+    it('should wait for every provider before rejecting', async () => {
+      process.env.OTEL_TRACES_EXPORTER = 'console';
+      process.env.OTEL_METRICS_EXPORTER = 'console';
+      process.env.OTEL_LOGS_EXPORTER = 'none';
+      const failure = new Error('final export failed');
+      let meterProviderFinished = false;
+      Sinon.stub(TracerProvider.prototype, 'shutdown').rejects(failure);
+      Sinon.stub(MeterProvider.prototype, 'shutdown').callsFake(
+        () =>
+          new Promise<void>(resolve =>
+            setTimeout(() => {
+              meterProviderFinished = true;
+              resolve();
+            }, 10)
+          )
+      );
+      const sdk = startNodeSdk({});
+
+      await assert.rejects(sdk.shutdown(), error => {
+        assert.strictEqual(error, failure);
+        assert.strictEqual(meterProviderFinished, true);
+        return true;
+      });
+    });
+  });
+
   describe('customizeConfig', function () {
     it('should customize the config', async function () {
       process.env.OTEL_CONFIG_FILE = 'test/fixtures/customize-config.yaml';
