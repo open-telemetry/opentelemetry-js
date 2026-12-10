@@ -296,7 +296,7 @@ Before the first release from a new maintenance branch:
 
 The [SBOM workflow](https://github.com/open-telemetry/opentelemetry-js/actions/workflows/sbom.yml)
 runs when a GitHub release is published. It can also regenerate SBOMs for an
-existing release:
+existing release (for example, if the initial sbom.yml job failed):
 
 1. Open the workflow and select **Run workflow**.
 2. Select `main` under **Use workflow from** to use the current workflow.
