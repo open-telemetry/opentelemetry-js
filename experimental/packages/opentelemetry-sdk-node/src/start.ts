@@ -73,6 +73,15 @@ export const NOOP_SDK: NodeSdk = {
   shutdown: async () => {},
 };
 
+function selectContextManager(
+  contextManager: ContextManager | null | undefined
+): ContextManager | undefined {
+  if (contextManager === null) {
+    return undefined;
+  }
+  return contextManager ?? new AsyncLocalStorageContextManager();
+}
+
 /**
  * @deprecated use `startNodeSdk`
  */
@@ -117,8 +126,7 @@ function startNodeSdkFromEnv(opts?: StartSdkFromEnvOptions): NodeSdk {
   const toShutdown: Shutdownable[] = [];
 
   try {
-    const contextManager = new AsyncLocalStorageContextManager();
-    contextManager.enable();
+    const contextManager = selectContextManager(opts?.contextManager);
     const propagator = createPropagatorFromOptsAndEnv(opts);
     const resource = createResourceFromOptsAndEnv(opts);
 
@@ -157,7 +165,10 @@ function startNodeSdkFromEnv(opts?: StartSdkFromEnvOptions): NodeSdk {
 
     // Register all SDK components with the API. Do this at the end to avoid
     // registering any if creating one fails.
-    context.setGlobalContextManager(contextManager);
+    if (contextManager) {
+      contextManager.enable();
+      context.setGlobalContextManager(contextManager);
+    }
     if (propagator) {
       propagation.setGlobalPropagator(propagator);
     }
@@ -223,7 +234,7 @@ function startNodeSdkFromConfig(opts: StartSdkFromConfigOptions): NodeSdk {
 
   let components: SdkComponents;
   try {
-    components = createFromConfig(reg, config);
+    components = createFromConfig(reg, config, opts.contextManager);
   } catch (createErr) {
     diag.error(
       `Could not create OpenTelemetry SDK from configuration, SDK will not be setup: ${createErr.message}`
@@ -231,6 +242,7 @@ function startNodeSdkFromConfig(opts: StartSdkFromConfigOptions): NodeSdk {
     return NOOP_SDK;
   }
   if (components.contextManager) {
+    components.contextManager.enable();
     context.setGlobalContextManager(components.contextManager);
   }
   if (components.configProvider) {
@@ -276,13 +288,13 @@ function startNodeSdkFromConfig(opts: StartSdkFromConfigOptions): NodeSdk {
  */
 function createFromConfig(
   reg: ComponentProviderRegistry,
-  config: ConfigurationModel
+  config: ConfigurationModel,
+  contextManagerOption?: ContextManager | null
 ): SdkComponents {
   const components: SdkComponents = {};
 
   try {
-    components.contextManager = new AsyncLocalStorageContextManager();
-    components.contextManager.enable();
+    components.contextManager = selectContextManager(contextManagerOption);
 
     const resource = createResourceFromConfig(reg, config.resource);
 
