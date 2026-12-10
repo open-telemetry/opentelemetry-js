@@ -418,8 +418,9 @@ export class SpanImpl implements Span {
 
   recordException(exception: Exception, time?: TimeInput): void {
     const attributes: Attributes = {};
-    if (typeof exception === 'string') {
-      attributes[ATTR_EXCEPTION_MESSAGE] = exception;
+    // A Symbol (e.g. an abort reason) is recorded as a message too.
+    if (typeof exception === 'string' || typeof exception === 'symbol') {
+      attributes[ATTR_EXCEPTION_MESSAGE] = String(exception);
     } else if (exception) {
       if (exception.code) {
         attributes[ATTR_EXCEPTION_TYPE] = exception.code.toString();
@@ -438,7 +439,7 @@ export class SpanImpl implements Span {
     if (attributes[ATTR_EXCEPTION_TYPE] || attributes[ATTR_EXCEPTION_MESSAGE]) {
       this.addEvent(ExceptionEventName, attributes, time);
     } else {
-      diag.warn(`Failed to record an exception ${exception}`);
+      diag.warn('Failed to record an exception', exception);
     }
   }
 

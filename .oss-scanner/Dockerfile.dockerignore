@@ -1,0 +1,26 @@
+# Copyright The OpenTelemetry Authors
+# SPDX-License-Identifier: Apache-2.0
+
+**/node_modules
+# Instrumentation tests depend on these checked-in module fixtures.
+!experimental/packages/opentelemetry-instrumentation/test/node/node_modules
+!experimental/packages/opentelemetry-instrumentation/test/node/node_modules/**
+**/dist
+**/build
+**/coverage
+**/.nyc_output
+**/.nx
+**/.npm
+**/*.log
+**/.DS_Store
+**/.env
+**/.env.*
+**/.aws
+**/.codex
+**/.agents
+.idea
+.vscode
+.zed
+docs
+
+# Keep .git: the build initializes the protobuf submodule at its pinned commit.

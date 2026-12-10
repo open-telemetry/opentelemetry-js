@@ -20,10 +20,14 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 * fix(core, sdk-trace): keep timestamps on the wall clock after the host sleeps in browsers [#7256](https://github.com/open-telemetry/opentelemetry-js/pull/7256) @joaquin-diaz @overbalance
   * Adds `checkClockDrift()` and `getSleepBetween()` to `@opentelemetry/core`.
   * In browser windows, also checks the clocks on `focus`, `blur` and `visibilitychange`, so performance entries from just after waking get the corrected time.
+* fix(sdk-trace, sdk-logs): don't throw when recording a Symbol exception [#7425](https://github.com/open-telemetry/opentelemetry-js/pull/7425) @akkupratap323
+* fix(sdk-trace, sdk-logs, sdk-metrics): wait for every span processor, log record processor and metric reader before `shutdown()`/`forceFlush()` settles, instead of settling at the first rejection [#7421](https://github.com/open-telemetry/opentelemetry-js/pull/7421) @overbalance
 
 ### :books: Documentation
 
 ### :house: Internal
+
+* perf(core): skip `decodeURIComponent` for baggage keys and values without percent escapes [#7432](https://github.com/open-telemetry/opentelemetry-js/pull/7432) @daniellockyer
 
 ## 3.1.2
 
@@ -42,6 +46,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 * perf(core): iterate with `Object.keys` instead of `Object.entries` in `cleanAttributes` [#7353](https://github.com/open-telemetry/opentelemetry-js/pull/7353) @daniellockyer
 * perf(core): add a fast path for primitive values in `cleanAttributes` [#7361](https://github.com/open-telemetry/opentelemetry-js/pull/7361) @daniellockyer
 * perf(sdk-logs): use named imports from `@opentelemetry/api` in `LogRecordImpl`, avoiding the CommonJS interop getters on the log emit path [#7402](https://github.com/open-telemetry/opentelemetry-js/pull/7402) @daniellockyer
+* perf(sdk-logs): iterate with `Object.keys` instead of `Object.entries` in `LogRecordImpl#setAttributes` [#7403](https://github.com/open-telemetry/opentelemetry-js/pull/7403) @daniellockyer
 
 ## 3.1.1
 
