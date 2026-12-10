@@ -409,6 +409,17 @@ These instrumentations are hosted at <https://github.com/open-telemetry/opentele
 - For more information on OpenTelemetry, visit: <https://opentelemetry.io/>
 - For help or feedback on this project, join us in [GitHub Discussions][discussions-url]
 
+## Software bill of materials (SBOM)
+
+Software bills of materials are published as `SBOM.zip` in the assets of
+[GitHub releases](https://github.com/open-telemetry/opentelemetry-js/releases).
+Each archive contains an SPDX JSON file for each public npm workspace in the
+release group: stable SDK, API, experimental packages, or semantic conventions.
+These files describe the packages and their dependency versions and licenses.
+
+For releases without an SBOM asset, maintainers can
+[regenerate SBOMs for the release tag](./doc/contributing/releasing.md#regenerating-sboms).
+
 ## License
 
 Apache 2.0 - See [LICENSE][license-url] for more information.
