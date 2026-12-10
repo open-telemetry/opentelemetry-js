@@ -402,7 +402,7 @@ export function createTracerProviderFromOptsAndEnv(
   resource: Resource,
   opts?: Pick<
     StartSdkFromEnvOptions,
-    'spanProcessors' | 'sampler' | 'spanLimits'
+    'spanProcessors' | 'sampler' | 'spanLimits' | 'idGenerator'
   >,
   meterProvider?: ApiMeterProvider
 ): TracerProvider | undefined {
@@ -424,6 +424,7 @@ export function createTracerProviderFromOptsAndEnv(
         ...createSpanLimitsFromEnv(),
         ...opts?.spanLimits,
       },
+      idGenerator: opts?.idGenerator,
       meterProvider,
     });
   }

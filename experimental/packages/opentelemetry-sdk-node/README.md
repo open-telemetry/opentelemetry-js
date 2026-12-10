@@ -189,9 +189,8 @@ If migrating from `new NodeSDK(...)` to `startNodeSdk(...)`, there are number of
   Node.js users should always want `AsyncLocalStorageContextManager`, which is used by default.
   This option can be re-added later if there is a demonstrable need.
 
-- Dropped `idGenerator`.
-  All users should want the `RandomIdGenerator` used by default by the `@opentelemetry/sdk-trace` package.
-  This option can be re-added later if there is a demonstrable need.
+- Updated `idGenerator` option:
+  Most users will want the `RandomIdGenerator` used by default by `@opentelemetry/sdk-trace`. Pass `idGenerator` (e.g., an AWS X-Ray ID generator) to customize trace and span ID generation.
 
 There are also some new options:
 
