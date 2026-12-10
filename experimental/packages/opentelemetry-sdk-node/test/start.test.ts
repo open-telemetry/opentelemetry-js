@@ -44,6 +44,8 @@ import {
   SimpleSpanProcessor,
   TracerProvider,
 } from '@opentelemetry/sdk-trace';
+import type { ConfigurationModel } from '@opentelemetry/sdk-config';
+import type { Resource } from '@opentelemetry/resources';
 
 describe('startNodeSdk', function () {
   let setGlobalLoggerProviderSpy: Sinon.SinonSpy;
@@ -342,6 +344,78 @@ describe('startNodeSdk', function () {
     );
 
     await sdk.shutdown();
+  });
+
+  describe('shutdown', function () {
+    it('should wait for every provider before rejecting', async () => {
+      process.env.OTEL_TRACES_EXPORTER = 'console';
+      process.env.OTEL_METRICS_EXPORTER = 'console';
+      process.env.OTEL_LOGS_EXPORTER = 'none';
+      const failure = new Error('final export failed');
+      let meterProviderFinished = false;
+      Sinon.stub(TracerProvider.prototype, 'shutdown').rejects(failure);
+      Sinon.stub(MeterProvider.prototype, 'shutdown').callsFake(
+        () =>
+          new Promise<void>(resolve =>
+            setTimeout(() => {
+              meterProviderFinished = true;
+              resolve();
+            }, 10)
+          )
+      );
+      const sdk = startNodeSdk({});
+
+      await assert.rejects(sdk.shutdown(), error => {
+        assert.strictEqual(error, failure);
+        assert.strictEqual(meterProviderFinished, true);
+        return true;
+      });
+    });
+  });
+
+  describe('customizeConfig', function () {
+    it('should customize the config', async function () {
+      process.env.OTEL_CONFIG_FILE = 'test/fixtures/customize-config.yaml';
+      const sdk = startNodeSdk({
+        customizeConfig: (config: ConfigurationModel) => {
+          // Add a telemetry.distro attribute directly to resource.attributes.
+          // (For real usage tweaking the resource, a resource detector is
+          // preferred so that it doesn't override a user's explicit value
+          // on `config.resource.attributes_list`).
+          config.resource ??= {};
+          config.resource.attributes ??= [];
+          config.resource.attributes.push({
+            name: 'telemetry.distro.name',
+            value: 'mydistro',
+          });
+        },
+      });
+
+      const tracerProvider = trace.getTracerProvider();
+      // Cheat to get access to the SDK-created resource.
+      const resource = (tracerProvider as any)._delegate._resource as Resource;
+      assert.equal(resource.attributes['telemetry.distro.name'], 'mydistro');
+
+      await sdk.shutdown();
+    });
+
+    it('should return a NOOP_SDK if customizeConfig throws', async function () {
+      const diagErrorStub = Sinon.stub(diag, 'error');
+      process.env.OTEL_CONFIG_FILE = 'test/fixtures/customize-config.yaml';
+      const sdk = startNodeSdk({
+        customizeConfig: (config: ConfigurationModel) => {
+          throw new Error('boom in customizeConfig');
+        },
+      });
+
+      assert.strictEqual(sdk, NOOP_SDK);
+      Sinon.assert.calledOnceWithMatch(
+        diagErrorStub,
+        'Could not load OpenTelemetry configuration, SDK will not be setup: boom in customizeConfig'
+      );
+
+      await sdk.shutdown();
+    });
   });
 
   describe('configuring logger provider from env', function () {

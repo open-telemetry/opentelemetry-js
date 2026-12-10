@@ -5,81 +5,126 @@
 
 **Note: This is an experimental package under active development. New releases may include breaking changes.**
 
-This package provides the full OpenTelemetry SDK for Node.js including tracing and metrics.
+The `@opentelemetry/sdk-node` package provides functionality to configure and start a full OpenTelemetry SDK for Node.js including traces, metrics, and logs.
+It does *not* include instrumentations. Many users should consider the [`@opentelemetry/auto-instrumentations-node`](https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/auto-instrumentations-node) package, which combines this package and a number of curated instrumentations for popular Node.js modules.
 
-## Quick Start
+(For usage of OpenTelemetry JS in the browser, please see the [OpenTelemetry Browser repository](https://github.com/open-telemetry/opentelemetry-browser).)
+
+## `NodeSDK` or `startNodeSdk`?
+
+This package is currently in a transition period from the long-time `new NodeSDK()` class for starting an SDK, to the newer `startNodeSdk()` function.
+
+The [`NodeSDK()`](#nodesdk) class:
+
+- supports configuration via `OTEL_*` environment variables, [per the OpenTelemetry specification](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#general-sdk-configuration), plus some Node.js-specific environment variables; and
+- supports programmatic configuration via options to the constructor
+
+The [`startNodeSdk()`](#startnodesdk) function:
+
+- supports the same environment variable configuration;
+- supports programmatic configuration, but with **some changes** to the supported options; and
+- adds support for [Declarative Configuration](https://opentelemetry.io/docs/specs/otel/configuration/#declarative-configuration)
+
+`startNodeSdk()` is currently under active development.
+
+## `startNodeSdk`
+
+To get started, call the `startNodeSdk()` function.
+
+```js
+// telemetry.mjs
+import * as os from 'node:os';
+import { startNodeSdk } from '@opentelemetry/sdk-node';
+
+const sdk = startNodeSdk({
+  resourceAttributes: {
+    // It is good practice to at least set `service.name`.
+    // https://opentelemetry.io/docs/specs/semconv/resource/service/
+    'service.name': 'my-app',
+  },
+});
+
+// It is good practice to call the returned `shutdown` function before process
+// exit, to ensure any buffered telemetry is sent.
+// Error handling for sdk.shutdown() is omitted for brevity.
+process.once('beforeExit', async () => {
+  await sdk.shutdown();
+});
+process.on('SIGTERM', async () => {
+  await sdk.shutdown();
+  process.exit(128 + os.constants.signals.SIGTERM);
+});
+```
+
+Typically you will want to include some instrumentations, to get automatic
+telemetry from common npm packages that your application uses:
+
+```js
+// telemetry.mjs
+// ...
+
+// For example, explicitly provide some instrumentations:
+import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
+import { ExpressInstrumentation } from '@opentelemetry/instrumentation-express';
+const sdk = startNodeSdk({
+  // ...
+  instrumentations: [
+    new HttpInstrumentation(),
+    new ExpressInstrumentation(),
+  ],
+});
+
+// OR, use the curated and supported set of instrumentations from the
+// auto-instrumentations-node package.
+import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node';
+const sdk = startNodeSdk({
+  // ...
+  instrumentations: getNodeAutoInstrumentations(),
+});
+
+// ...
+```
+
+Then use Node.js `--import` to load this SDK bootstrap file before your
+application starts.  Many instrumentations need to start before application code
+loads the modules to be instrumented. A good way (but not the only way) to
+ensure that, is to use `--import`.
+
+```bash
+node --import ./telemetry.mjs app.js
+```
 
 **Note: Much of OpenTelemetry JS documentation is written assuming the compiled application is run as CommonJS.**
 For more details on ECMAScript Modules vs CommonJS, refer to [esm-support](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/esm-support.md).
 
-To get started you need to install `@opentelemetry/sdk-node`, a metrics and/or tracing exporter, and any appropriate instrumentation for the node modules used by your application.
+### startNodeSdk Configuration
 
-### Installation
+When calling `startNodeSdk()`, how the SDK is configured is determined as follows:
 
-```sh
-$ # Install the SDK
-$ npm install @opentelemetry/sdk-node
+1. If the `OTEL_CONFIG_FILE` environment variable is set, the file it points to
+   is processed as a [Declarative Config](https://opentelemetry.io/docs/specs/otel/configuration/#declarative-configuration)
+   YAML file that fully describes the SDK.
+   See the [declarative config example](../../examples/declarative-config/).
 
-$ # Install exporters and plugins
-$ npm install \
-    @opentelemetry/exporter-trace-otlp-proto \ # add tracing exporters as needed
-    @opentelemetry/exporter-prometheus \ # add metrics exporters as needed
-    @opentelemetry/instrumentation-http # add instrumentations as needed
+   With declarative config, **none of the `OTEL_*` environment variables are used** (unless they are specifically referenced in the YAML file).
+   As well, most of the programmatic options to `startNodeSdk()` are ignored.
+   The only programmatic options used with declarative config are:
+   `instrumentations`, `componentProviderRegistries`, and `customizeConfig`.
+   See [`interface StartSdkFromConfigOptions`](https://open-telemetry.github.io/opentelemetry-js/interfaces/_opentelemetry_sdk-node.StartSdkFromConfigOptions.html) in the API docs.
 
-$ # or install all officially supported core and contrib plugins
-$ npm install @opentelemetry/auto-instrumentations-node
+2. Otherwise, the SDK is configured from (a) programmatic options to `startNodeSdk()`, and (b) `OTEL_*` environment variables.
 
-```
+   Programmatic options include `logLevel`, `resourceAttributes`, `spanProcessors`, etc.
+   See [`interface StartSdkFromEnvOptions`](https://open-telemetry.github.io/opentelemetry-js/interfaces/_opentelemetry_sdk-node.StartSdkFromEnvOptions.html) in the API docs.
+   **Note**: These options differ from `new NodeSDK()`. See the [Migrating from `NodeSDK` to `startNodeSdk`](#migrating-from-nodesdk-to-startnodesdk) below.
 
-> Note: this example is for Node.js. See [examples/opentelemetry-web](https://github.com/open-telemetry/opentelemetry-js/tree/main/examples/opentelemetry-web) for a browser example.
+   If programmatic options for a component are not given, then a default
+   component is created configured with relevant `OTEL_*` envvars.
+   The full set of `OTEL_*` envvars described [by the spec](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#general-sdk-configuration)
+   are supported, plus a few Node.js-specific `OTEL_NODE_*` envvars.
+   See [Environment Variable Configuration](#environment-variable-configuration) below.
 
-### Initialize the SDK
-
-Before any other module in your application is loaded, you must initialize the SDK.
-If you fail to initialize the SDK or initialize it too late, no-op implementations will be provided to any library which acquires a tracer or meter from the API.
-
-This example uses Jaeger (via OTLP) and Prometheus, but exporters exist for [other tracing backends][other-tracing-backends].
-OTLP in particular is widely supported by a wide-variety of backends.
-As shown in the installation instructions, exporters passed to the SDK must be installed alongside `@opentelemetry/sdk-node`.
-
-```javascript
-const opentelemetry = require("@opentelemetry/sdk-node");
-const { OTLPTraceExporter } = require("@opentelemetry/exporter-trace-otlp-proto");
-const { PrometheusExporter } = require("@opentelemetry/exporter-prometheus");
-const {
-  getNodeAutoInstrumentations,
-} = require("@opentelemetry/auto-instrumentations-node");
-
-const otlpExporter = new OTLPTraceExporter();
-const prometheusExporter = new PrometheusExporter();
-
-const sdk = new opentelemetry.NodeSDK({
-  // Optional - if omitted, the tracing SDK will be initialized from environment variables
-  traceExporter: otlpExporter,
-  // Optional - If omitted, the metrics SDK will not be initialized
-  metricReader: prometheusExporter,
-  // Optional - you can use the metapackage or load each instrumentation individually
-  instrumentations: [getNodeAutoInstrumentations()],
-  // See the Configuration section below for additional  configuration options
-});
-
-sdk.start();
-
-// You can also use the shutdown method to gracefully shut down the SDK before process shutdown
-// or on some operating system signal.
-const process = require("process");
-process.on("SIGTERM", () => {
-  sdk
-    .shutdown()
-    .then(
-      () => console.log("SDK shut down successfully"),
-      (err) => console.log("Error shutting down SDK", err)
-    )
-    .finally(() => process.exit(0));
-});
-```
-
-## Declarative tracer configuration
+#### Declarative tracer configuration
 
 The experimental `startNodeSdk()` entry point supports per-tracer configuration
 through `tracer_provider.tracer_configurator/development` in a YAML file selected
@@ -110,185 +155,250 @@ const sdk = startNodeSdk();
 Matching is case-sensitive and uses the first matching entry. Each entry checks
 for an exact name match before wildcard matching. `*` matches any number of
 characters and `?` matches one character. Unmatched tracers use
-`default_config`; a missing `enabled` value defaults to `true`, including in a
+`default_config`. A missing `enabled` value defaults to `true`, including in a
 matched entry's `config`. Disabled tracers preserve parent context without
-recording spans. This feature is opt-in and experimental, and configuration is
-evaluated once per tracer; runtime reconfiguration is not supported.
+recording spans. This feature is opt-in and experimental. Configuration is
+evaluated once per tracer and cannot be changed at runtime.
 
-## Configuration
+## Migrating from `NodeSDK` to `startNodeSdk`
 
-Below is a full list of configuration options which may be passed into the `NodeSDK` constructor;
+If migrating from `new NodeSDK(...)` to `startNodeSdk(...)`, there are number of differences in the programmatic options and environment variables.
 
-### autoDetectResources
+- **Default diagnostic log level is "info"**.
+  With `NodeSDK` if the `OTEL_LOG_LEVEL` envvar was not set, then *no diagnostic logger was created*.
+  This meant that SDK `diag.warn` and `diag.error` messages were not printed.
+  To get the old behavior use:
 
-Detect resources automatically from the environment using the default resource detectors. Default `true`.
+    ```js
+    import { getStringFromEnv } from '@opentelemetry/core';
+    const logLevel = getStringFromEnv('OTEL_LOG_LEVEL') ?? 'none';
+    startNodeSdk({ logLevel });
+    ```
 
-### contextManager
+- Options to configure the *Resource* have changed:
+  - Dropped the unnecessary `autoDetectResources`. To disable resource detection, pass in `resourceDetectors: []`.
+  - **Replaced `resource` with `resourceAttributes`** and `baseResource`.
+    [`resource` is a footgun](https://github.com/open-telemetry/opentelemetry-js/pull/6988#discussion_r3754084464) that was frequently used incorrectly.
+    Naive usage would result in the spec-mandated `service.name` fallback value and `telemetry.sdk.*` attributes *not* being set.
+    Most users will never need to use `baseResource`.
+  - Dropped `serviceName`: Use `resourceAttributes`, for example:
 
-Use a custom context manager. Default: [AsyncLocalStorageContextManager](../../../packages/opentelemetry-context-async-hooks/README.md)
+    ```js
+    resourceAttributes: {
+      'service.name': 'my-svc',
+      'service.version': '1.2.3',
+    }
+    ```
 
-### textMapPropagator
+  - The **mapping of resource detector names to functionality in the `OTEL_NODE_RESOURCE_DETECTORS` envvar has changed.**
+    Note that the *default* behavior, if the envvar is not specified, *has not changed*.
 
-Use a custom propagator. Default: [CompositePropagator](../../../packages/opentelemetry-core/src/propagation/composite.ts) using [W3C Trace Context](../../../packages/opentelemetry-core/README.md#w3ctracecontextpropagator-propagator) and [Baggage](../../../packages/opentelemetry-core/README.md#baggage-propagator)
+    With `NodeSDK`:
+    - `host`: `host.*` resource attributes
+    - `os`: `os.*` resource attributes
+    - `serviceinstance`: `service.instance.id` resource attribute
+    - `process`: `process.*` resource attributes
+    - `env`: reads `service.name` from the `OTEL_SERVICE_NAME` envvar and
+      attributes from the `OTEL_RESOURCE_ATTRIBUTES` envvar
+    - `all`: special value indicating that all of the above detectors should be used
+    - `none`: special value indicating that no resource detectors should be used
 
-### logRecordProcessor
+    With `startNodeSdk` the names and semantics have changed to conform with
+    the spec requirement that [`OTEL_RESOURCE_ATTRIBUTES` is always read](https://opentelemetry.io/docs/specs/otel/resource/sdk/#specifying-resource-information-via-an-environment-variable)
+    and some [recommended names from the declarative config schema](https://github.com/open-telemetry/opentelemetry-configuration/blob/v1.2.0/schema/resource.yaml#L110-L139). Changes are in bold.
+    - **`host`**: `host.*` and `os.*` resource attributes
+    - **`service`**: reads `service.name` from the `OTEL_SERVICE_NAME` envvar and sets `service.instance.id`
+    - `process`: `process.*` resource attributes
+    - `all`: special value indicating that all of the above detectors should be used
+    - `none`: special value indicating that no resource detectors should be used
+    - **Removed** `os`, `serviceinstance`, and `env`.
+    - **`OTEL_RESOURCE_ATTRIBUTES` is always read.** It no longer requires specifying the `env` detector name.
 
-Deprecated, please use [logRecordProcessors](#logrecordprocessors) instead.
+- Dropped `traceExporter`.
+  This overlaps with `spanProcessors`, which can lead to some confusion. Use one of:
+  - `OTEL_TRACES_EXPORTER` environment variable
+  - `spanProcessors` option, e.g.:
+    `spanProcessors: [new BatchSpanProcessor({ exporter: myTraceExporter })],`
+    Note: Using this example means that `OTEL_BSP_` environment variables to configure the `BatchSpanProcessor` are not read.
 
-### logRecordProcessors
+- Dropped `contextManager`.
+  Node.js users should always want `AsyncLocalStorageContextManager`, which is used by default.
+  This option can be re-added later if there is a demonstrable need.
 
-An array of log record processors to register to the logger provider.
+- Dropped `idGenerator`.
+  All users should want the `RandomIdGenerator` used by default by the `@opentelemetry/sdk-trace` package.
+  This option can be re-added later if there is a demonstrable need.
 
-### metricReader
+There are also some new options:
 
-Add a [MetricReader](../../../packages/sdk-metrics/src/export/MetricReader.ts)
-that will be passed to the `MeterProvider`. If `metricReader` is not configured,
-the metrics SDK will not be initialized and registered.
+- New `logLevel` option.
+  With `NodeSDK` the diagnostic log level can only be set via `OTEL_LOG_LEVEL`.
+- New `logRecordLimits` option.
+  Added for parity with the existing `spanLimits`.
 
-### views
+## `NodeSDK`
 
-A list of views to be passed to the `MeterProvider`.
-Accepts an array of [View](../../../packages/sdk-metrics/src/view/View.ts)-instances.
-This parameter can be used to configure explicit bucket sizes of histogram metrics.
+To get started, create a `NodeSDK` instance and `.start()` it.
 
-### instrumentations
+```js
+// telemetry.mjs
+import * as os from 'node:os';
+import { NodeSDK } from '@opentelemetry/sdk-node';
 
-Configure instrumentations. By default none of the instrumentation is enabled,
-if you want to enable them you can use either [metapackage](https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/auto-instrumentations-node)
-or configure each instrumentation individually.
+const sdk = new NodeSDK({
+  // It is good practice to at least set `service.name`.
+  // https://opentelemetry.io/docs/specs/semconv/resource/service/
+  serviceName: 'my-app',
+});
+sdk.start();
 
-### resource
-
-A [Resource](https://opentelemetry.io/docs/specs/otel/resource/sdk/) to associate with generated telemetry.
-This resource will be use as the basis for additional resource attributes determined by [resource detectors](#resourcedetectors).
-See also the [`autoDetectResources` setting](#autodetectresources).
-
-If not specified, the [default resource](https://opentelemetry.io/docs/specs/semconv/resource/#semantic-attributes-with-sdk-provided-default-value) will be used.
-
-> [!WARNING]
-> If specifying the `resource` option, it is recommended that the default resource be included.
-> Otherwise the important `service.name` and `telemetry.sdk.*` resource attributes might not be included on telemetry,
-> which can adversely impact downstream processing or visualization.
-> The default resource can be include as follows:
->
-> ```js
-> import { NodeSDK } from '@opentelemetry/sdk-node';
-> import { resourceFromAttributes, defaultResource } from '@opentelemetry/resources';
-> const sdk = new NodeSDK({
->   resource: defaultResource().merge(
->     resourceFromAttributes({
->       'my.custom.attr': 'some value',
->     })
->   ),
->   // ...
-> });
-> ```
->
-> Alternatively, consider setting custom resource attributes via the
-> [`OTEL_RESOURCE_ATTRIBUTES`](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#general-sdk-configuration)
-> environment variable.
-
-### resourceDetectors
-
-Configure resource detectors.
-If not specified, then detectors will be determined from the `OTEL_NODE_RESOURCE_DETECTORS` environment variable.
-If neither is specified, the default set of detectors is `[serviceInstanceIdDetector, processDetector, hostDetector, osDetector, envDetector]`.
-NOTE: In order to enable the detection, the parameter `autoDetectResources` has to be `true`.
-
-`OTEL_NODE_RESOURCE_DETECTORS` is a comma-separated list of the following detector names:
-
-- `host`
-- `os`
-- `process`
-- `serviceinstance` - provides the `service.instance.id` attribute
-- `env` - reads attributes from `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_SERVICE_NAME`
-- `all` - enable all resource detectors above
-  - **NOTE:** future versions of `@opentelemetry/sdk-node` may include additional detectors that will be covered by this scope.
-- `none` - disable resource detection
-
-For example, to enable only the `process` and `env` detectors:
-
-```shell
-export OTEL_NODE_RESOURCE_DETECTORS="process,env"
+// It is good practice to call the returned `shutdown` function before process
+// exit, to ensure any buffered telemetry is sent.
+// Error handling for sdk.shutdown() is omitted for brevity.
+process.once('beforeExit', async () => {
+  await sdk.shutdown();
+});
+process.on('SIGTERM', async () => {
+  await sdk.shutdown();
+  process.exit(128 + os.constants.signals.SIGTERM);
+});
 ```
 
-Detectors are processed in the order they are defined. Attributes from a later detector wins.
-You typically want the 'env' detector to be last, so that attributes explicitly set by `OTEL_RESOURCE_ATTRIBUTES` will win over the same attribute from an earlier detector.
-For example with `OTEL_RESOURCE_ATTRIBUTES="service.instance.id=custom-name"` and `OTEL_NODE_RESOURCE_DETECTORS=env,serviceinstance` the "custom-name" value will be lost to the `service.instance.id` value from the "serviceinstance" detector.
+Typically you will want to include some instrumentations, to get automatic
+telemetry from common npm packages that your application uses:
 
-### sampler
+```js
+// telemetry.mjs
+// ...
 
-Configure a custom sampler. By default, all traces will be sampled.
+// For example, explicitly provide some instrumentations:
+import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
+import { ExpressInstrumentation } from '@opentelemetry/instrumentation-express';
+const sdk = new NodeSDK({
+  // ...
+  instrumentations: [
+    new HttpInstrumentation(),
+    new ExpressInstrumentation(),
+  ],
+});
 
-### spanProcessor
+// OR, use the curated and supported set of instrumentations from the
+// auto-instrumentations-node package.
+import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node';
+const sdk = new NodeSDK({
+  // ...
+  instrumentations: getNodeAutoInstrumentations(),
+});
 
-Deprecated, please use [spanProcessors](#spanprocessors) instead.
+// ...
+```
 
-### spanProcessors
+Then use Node.js `--import` to load this SDK bootstrap file before your
+application starts.  Many instrumentations need to start before application code
+loads the modules to be instrumented. A good way (but not the only way) to
+ensure that, is to use `--import`.
 
-An array of span processors to register to the tracer provider.
+```bash
+node --import ./telemetry.mjs app.js
+```
 
-### traceExporter
+**Note: Much of OpenTelemetry JS documentation is written assuming the compiled application is run as CommonJS.**
+For more details on ECMAScript Modules vs CommonJS, refer to [esm-support](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/esm-support.md).
 
-Configure a trace exporter. If an exporter is configured, it will be used with a [BatchSpanProcessor](../../../packages/sdk-trace/src/platform/node/export/BatchSpanProcessor.ts). If an exporter OR span processor is not configured programmatically, this package will auto setup the default `otlp` exporter  with `http/protobuf` protocol with a `BatchSpanProcessor`.
+### NodeSDK Configuration
 
-### spanLimits
+When creating a `new NodeSDK()`, the SDK is configured from (a) programmatic options, and (b) `OTEL_*` environment variables.
 
-Configure tracing parameters. These are the same trace parameters used to [configure a tracer](../../../packages/sdk-trace/src/types.ts#L20).
+Programmatic options include `serviceName`, `spanProcessors`, `sampler`, etc.
+See [`interface NodeSDKConfiguration`](https://open-telemetry.github.io/opentelemetry-js/interfaces/_opentelemetry_sdk-node.NodeSDKConfiguration.html) in the API docs.
+**Note**: These options differ from `startNodeSdk()`. See the [Migrating from `NodeSDK` to `startNodeSdk`](#migrating-from-nodesdk-to-startnodesdk).
 
-### serviceName
+If programmatic options for a component are not given, then a default component
+is created configured with relevant `OTEL_*` envvars.
+The full set of `OTEL_*` envvars described [by the spec](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#general-sdk-configuration)
+are supported, plus a few Node.js-specific `OTEL_NODE_*` envvars.
+See [Environment Variable Configuration](#environment-variable-configuration) below.
 
-Configure the [service name](https://github.com/open-telemetry/semantic-conventions/blob/main/docs/registry/attributes/service.md#service-name).
+## Environment Variable Configuration
 
-## Disable the SDK from the environment
+`OTEL_*` environment variables may be used to configure SDK components.
+For both `startNodeSdk()` and `NodeSDK()`, the full set of `OTEL_*` envvars described [by the spec](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#general-sdk-configuration)
+are supported.
+Some common SDK environment variables are:
 
-Disable the SDK by setting the `OTEL_SDK_DISABLED` environment variable to `true`.
+- `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS` are commonly used to specify where the SDK should send telemetry data and any required authentication information.
+- `OTEL_SERVICE_NAME`: Set the important `service.name` resource attribute.
+- `OTEL_SDK_DISABLED`: Setting `OTEL_SDK_DISABLED=true` can be useful to temporarily disable the SDK for debugging.
+- `OTEL_LOG_LEVEL`: See below.
+- [`OTEL_TRACES_EXPORTER`, `OTEL_METRICS_EXPORTER`, `OTEL_LOGS_EXPORTER`](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#exporter-selection)
+  can be useful to disable a signal (`OTEL_METRICS_EXPORTER=none`)
+  or to duplicate telemetry to stdout for debugging (`OTEL_TRACES_EXPORTER=otlp,console`).
+- `OTEL_CONFIG_FILE`: Specify a [Declarative Config](https://opentelemetry.io/docs/specs/otel/configuration/#declarative-configuration) YAML file to fully specify the SDK config. (*Note*: this is not supported by `NodeSDK`. Use `startNodeSdk()`.)
 
-## Configure log level from the environment
+In addition, a few Node.js-specific `OTEL_NODE_*` environment variables are also used. These are described here.
 
-Set the log level by setting the `OTEL_LOG_LEVEL` environment variable to enums:
+### `OTEL_LOG_LEVEL`
 
-- `NONE`,
-- `ERROR`,
-- `WARN`,
-- `INFO`,
-- `DEBUG`,
-- `VERBOSE`,
-- `ALL`.
+Though `OTEL_LOG_LEVEL` is specified in [the spec](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#general-sdk-configuration),
+the particular values supported vary between languages.
+For Node.js the values supported are (case-insensitive):
 
-The default level is `INFO`.
+- `NONE`
+- `ERROR`
+- `WARN`
+- `INFO`
+- `DEBUG`
+- `VERBOSE`
+- `ALL`
 
-## Configure Exporters from environment
+With `startNodeSdk()` the default level is `INFO`.
+With `NodeSDK()` the default level is effectively `NONE`: if `OTEL_LOG_LEVEL` is
+not set, then no diagnostic logger is created.
 
-This is an alternative to programmatically configuring an exporter or span processor. For traces this package will auto setup the default `otlp` exporter with `http/protobuf` protocol if `traceExporter` or `spanProcessor` hasn't been passed into the `NodeSDK` constructor.
+### `OTEL_NODE_RESOURCE_DETECTORS`
 
-### Exporters
+`OTEL_NODE_RESOURCE_DETECTORS` is a comma-separated list of the detector names.
+If not specified, the *default behavior* is that all of the following resource
+detectors are used.
 
-| Environment variable | Description                                                                                                                                                              |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| OTEL_TRACES_EXPORTER | List of exporters to be used for tracing, separated by commas. Options include `otlp`, `zipkin`, and `none`. Default is `otlp`. `none` means no autoconfigured exporter. |
-| OTEL_LOGS_EXPORTER   | List of exporters to be used for logging, separated by commas. Options include `otlp`, `console` and `none`. Default is `otlp`. `none` means no autoconfigured exporter. |
+> [!NOTE]
+> If you are using `register` or `getResourceDetectors()` from [`@opentelemetry/auto-instrumentations-node`](https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/auto-instrumentations-node), it supports additional resource detectors. Refer to its documentation.
 
-### OTLP Exporter
+The default behavior is the same with `startNodeSdk()` and `NodeSDK()`.
+However, if `OTEL_NODE_RESOURCE_DETECTORS` is specified then the supported
+detector names and semantics **differs between `startNodeSdk()` and `NodeSDK`**.
 
-| Environment variable                | Description                                                                                                                                                  |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| OTEL_EXPORTER_OTLP_PROTOCOL         | The transport protocol to use on OTLP trace, metric, and log requests. Options include `grpc`, `http/protobuf`, and `http/json`. Default is `http/protobuf`. |
-| OTEL_EXPORTER_OTLP_TRACES_PROTOCOL  | The transport protocol to use on OTLP trace requests. Options include `grpc`, `http/protobuf`, and `http/json`. Default is `http/protobuf`.                  |
-| OTEL_EXPORTER_OTLP_METRICS_PROTOCOL | The transport protocol to use on OTLP metric requests. Options include `grpc`, `http/protobuf`, and `http/json`. Default is `http/protobuf`.                 |
-| OTEL_EXPORTER_OTLP_LOGS_PROTOCOL    | The transport protocol to use on OTLP log requests. Options include `grpc`, `http/protobuf`, and `http/json`. Default is `http/protobuf`.                    |
-| OTEL_METRICS_EXPORTER               | Metrics exporter to be used. options are `otlp`, `prometheus`, `console` or `none`. Default is `otlp`.                                                       |
-| OTEL_METRIC_EXPORT_INTERVAL         | The export interval when using a push Metric Reader. Default is `60000`.                                                                                     |
-| OTEL_METRIC_EXPORT_TIMEOUT          | The export timeout when using a push Metric Reader. Default is `30000`.                                                                                      |
+With `NodeSDK`:
 
-Additionally, you can specify other applicable environment variables that apply to each exporter such as the following:
+- `host`: `host.*` resource attributes
+- `os`: `os.*` resource attributes
+- `serviceinstance`: `service.instance.id` resource attribute
+- `process`: `process.*` resource attributes
+- `env`: reads `service.name` from the `OTEL_SERVICE_NAME` envvar and
+  attributes from the `OTEL_RESOURCE_ATTRIBUTES` envvar
+- `all`: special value indicating that all of the above detectors should be used
+- `none`: special value indicating that no resource detectors should be used
 
-- [OTLP exporter environment configuration](https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/protocol/exporter.md#configuration-options)
-- [Zipkin exporter environment configuration](https://github.com/open-telemetry/opentelemetry-specification/blob/6ce62202e5407518e19c56c445c13682ef51a51d/specification/sdk-environment-variables.md#zipkin-exporter)
+When using `NodeSDK` one should always specify the `env` detector *last*,
+e.g. `OTEL_NODE_RESOURCE_DETECTORS=os,serviceinstance,env`. This is because
+the *last* detector wins. If `OTEL_RESOURCE_ATTRIBUTES` attempts to override
+an attribute value from another detector, then it should win.
 
-## Enable OpenTelemetry SDK internal metrics from environment
+With `startNodeSdk` the names and semantics have changed to conform with
+the spec requirement that [`OTEL_RESOURCE_ATTRIBUTES` is always read](https://opentelemetry.io/docs/specs/otel/resource/sdk/#specifying-resource-information-via-an-environment-variable)
+and some [recommended names from the declarative config schema](https://github.com/open-telemetry/opentelemetry-configuration/blob/v1.2.0/schema/resource.yaml#L110-L139). Changes are in bold.
 
-OpenTelemetry defines [metrics for monitoring SDK components](https://opentelemetry.io/docs/specs/semconv/otel/sdk-metrics/).
+- **`host`**: `host.*` and `os.*` resource attributes
+- **`service`**: reads `service.name` from the `OTEL_SERVICE_NAME` envvar and sets `service.instance.id`
+- `process`: `process.*` resource attributes
+- `all`: special value indicating that all of the above detectors should be used
+- `none`: special value indicating that no resource detectors should be used
+- **Removed** `os`, `serviceinstance`, and `env`.
+- **`OTEL_RESOURCE_ATTRIBUTES` is always read.** It no longer requires specifying the `env` detector name.
+
+### `OTEL_NODE_EXPERIMENTAL_SDK_METRICS`
+
+OpenTelemetry defines internal [metrics for self-monitoring of SDK components](https://opentelemetry.io/docs/specs/semconv/otel/sdk-metrics/).
 Until this spec is stabilized, the following environment variable must be used
 to enable these metrics:
 
@@ -302,6 +412,9 @@ linkes for details:
 - Metric reader metrics: [MetricReaderMetrics](../../../packages//sdk-metrics/src/export/MetricReaderMetrics.ts)
 - Logger metrics: [LoggerMetrics.ts](../sdk-logs/src/LoggerMetrics.ts)
 - Span metrics: [TracerMetrics.ts](../../../packages/sdk-trace/src/TracerMetrics.ts)
+
+Limitation: When using `startNodeSdk()` and declarative config (via `OTEL_CONFIG_FILE`)
+there is currently **no way** to enable SDK self-monitoring metrics.
 
 ## Useful links
 
@@ -318,4 +431,3 @@ Apache 2.0 - See [LICENSE][license-url] for more information.
 [license-image]: https://img.shields.io/badge/license-Apache_2.0-green.svg?style=flat
 [npm-url]: https://www.npmjs.com/package/@opentelemetry/sdk-node
 [npm-img]: https://badge.fury.io/js/%40opentelemetry%2Fsdk-node.svg
-[other-tracing-backends]: https://github.com/open-telemetry/opentelemetry-js#trace-exporters

@@ -102,12 +102,19 @@
       "schedule": ["before 3am on Monday"]
     },
     {
-      // We compile with the oldest TypeScript we support, see "TypeScript Support"
-      // in README.md: DefinitelyTyped's 2 year support window. Only propose
-      // versions that are at least 2 years old; strict hides newer ones.
       "matchPackageNames": ["typescript"],
-      "minimumReleaseAge": "2 years",
-      "internalChecksFilter": "strict"
+      "separateMajorMinor": false
+    },
+    {
+      // We compile with the oldest TypeScript we support, see "TypeScript Support"
+      // in README.md: DefinitelyTyped's 2 year support window, which is per
+      // minor. Only move to a minor at least 2 years old, but take its patches
+      // (security and bug fixes) as soon as they pass the default minimumReleaseAge.
+      // Renovate classifies each candidate release against the current version,
+      // so this rule does not hold back patches of the current minor.
+      "matchPackageNames": ["typescript"],
+      "matchUpdateTypes": ["minor", "major"],
+      "minimumReleaseAge": "2 years"
     }
   ],
   "lockFileMaintenance": {

@@ -1,6 +1,6 @@
 {
   "name": "@opentelemetry/sampler-jaeger-remote",
-  "version": "0.301.2",
+  "version": "0.302.0",
   "description": "Jaeger Remote Sampler",
   "main": "./dist/index.cjs",
   "types": "./dist/index.d.cts",
@@ -50,7 +50,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@opentelemetry/sdk-trace": "3.1.1"
+    "@opentelemetry/sdk-trace": "3.1.2"
   },
   "peerDependencies": {
     "@opentelemetry/api": "^1.10.0"
@@ -66,8 +66,7 @@
     "mocha": "12.0.3",
     "nyc": "18.0.0",
     "sinon": "22.1.0",
-    "ts-loader": "9.6.2",
-    "typescript": "5.2.2"
+    "ts-loader": "9.6.2"
   },
   "homepage": "https://github.com/open-telemetry/opentelemetry-js/tree/main/experimental/packages/sampler-jaeger-remote",
   "sideEffects": false
