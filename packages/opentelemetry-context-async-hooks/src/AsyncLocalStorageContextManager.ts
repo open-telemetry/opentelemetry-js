@@ -99,15 +99,26 @@ export class AsyncLocalStorageContextManager implements ContextManager {
 
   private _bindFunction<T extends Function>(context: Context, target: T): T {
     const manager = this;
+    // The wrapper must have the same `length` as `target`. Most bound
+    // functions have a length of 0 or 1, which the wrapper can get from its
+    // declared parameters, much more cheaply than from `defineProperty`.
+    if (target.length === 1) {
+      return function contextWrapper(this: never, _arg: unknown) {
+        const args = arguments;
+        return manager.with(context, () => target.apply(this, args));
+      } as unknown as T;
+    }
     const contextWrapper = function (this: never, ...args: unknown[]) {
       return manager.with(context, () => target.apply(this, args));
     };
-    Object.defineProperty(contextWrapper, 'length', {
-      enumerable: false,
-      configurable: true,
-      writable: false,
-      value: target.length,
-    });
+    if (target.length !== 0) {
+      Object.defineProperty(contextWrapper, 'length', {
+        enumerable: false,
+        configurable: true,
+        writable: false,
+        value: target.length,
+      });
+    }
     return contextWrapper as unknown as T;
   }
 
