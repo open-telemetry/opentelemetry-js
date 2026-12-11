@@ -17,6 +17,9 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
+* fix(core, sdk-trace): keep timestamps on the wall clock after the host sleeps in browsers [#7256](https://github.com/open-telemetry/opentelemetry-js/pull/7256) @joaquin-diaz @overbalance
+  * Adds `checkClockDrift()` and `getSleepBetween()` to `@opentelemetry/core`.
+  * In browser windows, also checks the clocks on `focus`, `blur` and `visibilitychange`, so performance entries from just after waking get the corrected time.
 * fix(sdk-trace, sdk-logs): don't throw when recording a Symbol exception [#7425](https://github.com/open-telemetry/opentelemetry-js/pull/7425) @akkupratap323
 * fix(sdk-trace, sdk-logs, sdk-metrics): wait for every span processor, log record processor and metric reader before `shutdown()`/`forceFlush()` settles, instead of settling at the first rejection [#7421](https://github.com/open-telemetry/opentelemetry-js/pull/7421) @overbalance
 
