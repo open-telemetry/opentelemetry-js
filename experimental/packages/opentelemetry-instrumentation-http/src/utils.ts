@@ -846,11 +846,10 @@ export const getIncomingRequestAttributes = (
 export const getIncomingRequestAttributesOnResponse = (
   response: ServerResponse
 ): Attributes => {
-  const { statusCode } = response;
-
-  const attributes: Attributes = {
-    [ATTR_HTTP_RESPONSE_STATUS_CODE]: statusCode,
-  };
+  const attributes: Attributes = {};
+  if (response.headersSent) {
+    attributes[ATTR_HTTP_RESPONSE_STATUS_CODE] = response.statusCode;
+  }
 
   const rpcMetadata = getRPCMetadata(context.active());
   if (rpcMetadata?.type === RPCType.HTTP && rpcMetadata.route !== undefined) {
