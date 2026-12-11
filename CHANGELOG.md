@@ -15,6 +15,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :rocket: Features
 
+* feat(sdk-trace): add experimental per-scope `TracerConfigurator` support [#6960](https://github.com/open-telemetry/opentelemetry-js/issues/6960)
+
 ### :bug: Bug Fixes
 
 * fix(sdk-trace, sdk-logs): don't throw when recording a Symbol exception [#7425](https://github.com/open-telemetry/opentelemetry-js/pull/7425) @akkupratap323
