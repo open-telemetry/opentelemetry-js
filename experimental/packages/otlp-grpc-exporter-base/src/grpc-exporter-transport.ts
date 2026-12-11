@@ -7,6 +7,7 @@
 
 // NOTE: do not change these type imports to actual imports. Doing so WILL break `@opentelemetry/instrumentation-http`,
 // as they'd be imported before the http/https modules can be wrapped.
+import type * as GrpcJs from '@grpc/grpc-js';
 import type {
   Metadata,
   ServiceError,
@@ -44,12 +45,23 @@ function toGrpcCompression(compression: 'gzip' | 'none'): number {
   return compression === 'gzip' ? GRPC_COMPRESSION_GZIP : GRPC_COMPRESSION_NONE;
 }
 
+let grpcJs: typeof GrpcJs | undefined;
+
+async function loadGrpcJs(): Promise<void> {
+  grpcJs ??= await import('@grpc/grpc-js');
+}
+
+export function getGrpcJs(): typeof GrpcJs {
+  return (
+    grpcJs ??
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require('@grpc/grpc-js')
+  );
+}
+
 export function createInsecureCredentials(): ChannelCredentials {
   // Lazy-load so that we don't need to require/import '@grpc/grpc-js' before it can be wrapped by instrumentation.
-  const {
-    credentials,
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-  } = require('@grpc/grpc-js');
+  const { credentials } = getGrpcJs();
   return credentials.createInsecure();
 }
 
@@ -59,19 +71,13 @@ export function createSslCredentials(
   certChain?: Buffer
 ): ChannelCredentials {
   // Lazy-load so that we don't need to require/import '@grpc/grpc-js' before it can be wrapped by instrumentation.
-  const {
-    credentials,
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-  } = require('@grpc/grpc-js');
+  const { credentials } = getGrpcJs();
   return credentials.createSsl(rootCert, privateKey, certChain);
 }
 
 export function createEmptyMetadata(): Metadata {
   // Lazy-load so that we don't need to require/import '@grpc/grpc-js' before it can be wrapped by instrumentation.
-  const {
-    Metadata,
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-  } = require('@grpc/grpc-js');
+  const { Metadata } = getGrpcJs();
   return new Metadata();
 }
 
@@ -121,6 +127,7 @@ export class GrpcExporterTransport implements IExporterTransport {
 
     if (this._client == null) {
       try {
+        await loadGrpcJs();
         this._metadata = this._parameters.metadata();
       } catch (error) {
         return {
