@@ -9,6 +9,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :boom: Breaking Changes
 
+* fix(instrumentation)!: `readDeclarativeConfig()` no longer warns about unread `general` properties, which are shared between instrumentations and already checked by schema validation. The `generalDomains` option is removed [#7452](https://github.com/open-telemetry/opentelemetry-js/pull/7452) @mwear
+
 ### :rocket: Features
 
 ### :bug: Bug Fixes

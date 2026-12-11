@@ -218,15 +218,16 @@ class NodeReader implements ConfigPropertiesReader {
  * over the current one. Nested fields are deep-merged with `currentConfig`, so
  * declarative config that sets one leaf does not drop sibling leaves set in
  * code. Reading never throws (a reader error is caught and warned), because
- * `setConfigProvider()` must not. Properties the instrumentation owns but the
- * reader did not read are reported together as unhandled.
+ * `setConfigProvider()` must not. Properties in the instrumentation's own node
+ * that the reader did not read are reported together as unhandled. Unread
+ * `general` properties are not reported, because `general` is shared between
+ * instrumentations and schema validation already rejects unknown keys there.
  *
  * ```ts
  * setConfigProvider(configProvider: ConfigProvider): void {
  *   const config = readDeclarativeConfig({
  *     configProvider,
  *     instrumentationName: this.instrumentationName,
- *     generalDomains: ['http'],
  *     currentConfig: this.getConfig() as Record<string, unknown>,
  *     diag: this._diag,
  *     reader: (own, general): Partial<MyConfig> => ({
@@ -243,12 +244,6 @@ export function readDeclarativeConfig<ConfigType>(opts: {
   configProvider: ConfigProvider;
   instrumentationName: string;
   reader: DeclarativeConfigReader<ConfigType>;
-  /**
-   * The `general` domains this instrumentation is responsible for, e.g.
-   * `['http']`. Unhandled properties are reported for these domains only,
-   * because `general` is shared between instrumentations.
-   */
-  generalDomains?: string[];
   /**
    * The instrumentation's current config. Nested fields are merged over the
    * matching branch of this, so declarative config that sets one leaf does not
@@ -291,17 +286,10 @@ export function readDeclarativeConfig<ConfigType>(opts: {
     }
   }
 
-  // Report properties this instrumentation is responsible for but never read.
-  const ownedPropNames = flattenedKeys(ownNode, ownPrefix);
-  for (const domain of opts.generalDomains ?? []) {
-    const subtree = dottedGet(generalNode, domain);
-    if (isPlainObject(subtree)) {
-      ownedPropNames.push(
-        ...flattenedKeys(subtree, `${generalPrefix}.${domain}`)
-      );
-    }
-  }
-  const unhandledPropNames = ownedPropNames.filter(k => !readPaths.has(k));
+  // Report own-node properties the reader never read.
+  const unhandledPropNames = flattenedKeys(ownNode, ownPrefix).filter(
+    k => !readPaths.has(k)
+  );
   if (unhandledPropNames.length > 0) {
     opts.diag?.warn(
       `unhandled declarative configuration properties: ${JSON.stringify(unhandledPropNames)}`
