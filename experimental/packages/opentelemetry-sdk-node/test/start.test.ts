@@ -149,6 +149,31 @@ describe('startNodeSdk', function () {
       await sdk.shutdown();
     });
 
+    it('should register the given diagLogger instead of a DiagConsoleLogger', async () => {
+      process.env.OTEL_LOG_LEVEL = 'WARN';
+      const diagLogger = {
+        error: Sinon.spy(),
+        warn: Sinon.spy(),
+        info: Sinon.spy(),
+        debug: Sinon.spy(),
+        verbose: Sinon.spy(),
+      };
+
+      const spy = Sinon.spy(diag, 'setLogger');
+      const sdk = startNodeSdk({ diagLogger });
+
+      assert.strictEqual(spy.callCount, 1);
+      assert.strictEqual(spy.args[0][0], diagLogger);
+      assert.deepStrictEqual(spy.args[0][1], {
+        logLevel: DiagLogLevel.WARN,
+        suppressOverrideMessage: true,
+      });
+      diag.warn('a warning');
+      assert.ok(diagLogger.warn.calledWith('a warning'));
+
+      await sdk.shutdown();
+    });
+
     it('should register propagators as defined in OTEL_PROPAGATORS', async () => {
       process.env.OTEL_PROPAGATORS = 'b3';
       const sdk = startNodeSdk({});
@@ -342,6 +367,29 @@ describe('startNodeSdk', function () {
     assert.ok(
       (spanProcessors[3] as any)['_exporter'] instanceof ConsoleSpanExporter
     );
+
+    await sdk.shutdown();
+  });
+
+  it('should register the given diagLogger when starting from OTEL_CONFIG_FILE', async () => {
+    process.env.OTEL_CONFIG_FILE = 'test/fixtures/tracer.yaml';
+    const diagLogger = {
+      error: Sinon.spy(),
+      warn: Sinon.spy(),
+      info: Sinon.spy(),
+      debug: Sinon.spy(),
+      verbose: Sinon.spy(),
+    };
+
+    const spy = Sinon.spy(diag, 'setLogger');
+    const sdk = startNodeSdk({ diagLogger });
+
+    assert.strictEqual(spy.callCount, 1);
+    assert.strictEqual(spy.args[0][0], diagLogger);
+    assert.deepStrictEqual(spy.args[0][1], {
+      logLevel: DiagLogLevel.INFO,
+      suppressOverrideMessage: true,
+    });
 
     await sdk.shutdown();
   });
