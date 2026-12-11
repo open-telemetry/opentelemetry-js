@@ -32,6 +32,7 @@ import {
   ATTR_URL_FULL,
   ATTR_URL_PATH,
   ATTR_URL_SCHEME,
+  ATTR_USER_AGENT_ORIGINAL,
   HTTP_REQUEST_METHOD_VALUE_GET,
 } from '@opentelemetry/semantic-conventions';
 import * as assert from 'assert';
@@ -60,6 +61,8 @@ instrumentation.disable();
 
 import * as http from 'http';
 import { getRemoteClientAddress } from '../../src/utils';
+
+const uninstrumentedRequest = http.request;
 
 const applyCustomAttributesOnSpanErrorMessage =
   'bad applyCustomAttributesOnSpan function';
@@ -408,6 +411,107 @@ describe('HttpInstrumentation', () => {
           assertSpan(span, kind, validations);
         });
       });
+
+      for (const [name, headers, expected] of [
+        ['lowercase', { 'user-agent': 'test/1.0' }, 'test/1.0'],
+        ['capitalized', { 'User-Agent': 'test/1.0' }, 'test/1.0'],
+        ['mixed case', { 'uSeR-aGeNt': 'test/1.0' }, 'test/1.0'],
+        [
+          'flat header array',
+          ['Host', hostname, 'X-Test', 'user-agent', 'User-Agent', 'test/1.0'],
+          'test/1.0',
+        ],
+        [
+          'nested header array',
+          [
+            ['Host', hostname],
+            ['User-Agent', 'test/1.0'],
+          ],
+          'test/1.0',
+        ],
+        [
+          'duplicate spellings in a flat header array',
+          [
+            'Host',
+            hostname,
+            'User-Agent',
+            'first/1.0',
+            'uSeR-aGeNt',
+            'last/1.0',
+            DummyPropagation.SPAN_CONTEXT_KEY.toUpperCase(),
+            '0000000000000001',
+          ],
+          'first/1.0',
+        ],
+        [
+          'duplicate spellings',
+          { 'user-agent': 'first/1.0', 'User-Agent': 'last/1.0' },
+          'last/1.0',
+        ],
+        ['absent', { 'x-user-agent': 'other/1.0' }, undefined],
+      ] as const) {
+        it(`should capture the outgoing user agent (${name})`, async () => {
+          const { statusCode } = await httpRequest.get(
+            `${protocol}://${hostname}:${serverPort}`,
+            { headers: Object.freeze(headers) as RequestOptions['headers'] }
+          );
+
+          const spans = memoryExporter.getFinishedSpans();
+          const incomingSpan = spans.find(
+            span => span.kind === SpanKind.SERVER
+          );
+          const outgoingSpan = spans.find(
+            span => span.kind === SpanKind.CLIENT
+          );
+          assert.ok(incomingSpan);
+          assert.ok(outgoingSpan);
+          assert.strictEqual(statusCode, 200);
+          assert.strictEqual(
+            incomingSpan.parentSpanContext?.spanId,
+            outgoingSpan.spanContext().spanId
+          );
+          assert.strictEqual(
+            incomingSpan.attributes[ATTR_USER_AGENT_ORIGINAL],
+            expected
+          );
+          assert.strictEqual(
+            outgoingSpan.attributes[ATTR_USER_AGENT_ORIGINAL],
+            expected
+          );
+        });
+      }
+
+      for (const [name, headers] of [
+        ['a numeric header name', ['Host', hostname, 5, 'a']],
+        ['an odd number of entries', ['Host', hostname, 'X']],
+        [
+          'an undefined propagation header value',
+          ['Host', hostname, DummyPropagation.SPAN_CONTEXT_KEY, undefined],
+        ],
+        [
+          'an invalid propagation header value',
+          ['Host', hostname, DummyPropagation.SPAN_CONTEXT_KEY, '\u0000'],
+        ],
+      ] as const) {
+        it(`should preserve the Node.js error for ${name}`, () => {
+          const options: RequestOptions = {
+            hostname,
+            port: serverPort,
+            headers: Object.freeze(headers) as RequestOptions['headers'],
+          };
+
+          let nodeError: unknown;
+          assert.throws(
+            () => uninstrumentedRequest(options).end(),
+            (error: unknown) => {
+              nodeError = error;
+              return true;
+            }
+          );
+          assert.ok(nodeError instanceof Error);
+          assert.throws(() => http.request(options).end(), nodeError);
+        });
+      }
 
       it('should respect HTTP_ROUTE', async () => {
         await httpRequest.get(

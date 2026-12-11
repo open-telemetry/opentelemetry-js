@@ -64,6 +64,7 @@ import {
   getOutgoingRequestAttributes,
   getOutgoingRequestAttributesOnResponse,
   getOutgoingStableRequestMetricAttributesOnResponse,
+  getRawHeaderPairs,
   getRequestInfo,
   isURLLike,
   headerCapture,
@@ -759,12 +760,17 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       }
 
       const { hostname, port } = extractHostnameAndPort(optionsParsed);
+      const headers = optionsParsed.headers;
+      const rawHeaderPairs = Array.isArray(headers)
+        ? getRawHeaderPairs(headers)
+        : undefined;
       const attributes = getOutgoingRequestAttributes(
         optionsParsed,
         {
           component,
           port,
           hostname,
+          rawHeaderPairs,
           hookAttributes: instrumentation._callStartSpanHook(
             optionsParsed,
             instrumentation.getConfig().startOutgoingSpanHook
@@ -804,14 +810,26 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       const parentContext = context.active();
       const requestContext = trace.setSpan(parentContext, span);
 
-      if (!optionsParsed.headers) {
-        optionsParsed.headers = {};
+      if (Array.isArray(headers)) {
+        if (rawHeaderPairs) {
+          const injectedHeaders: Record<string, string> = {};
+          propagation.inject(requestContext, injectedHeaders);
+          const injectedNames = new Set(
+            Object.keys(injectedHeaders).map(name => name.toLowerCase())
+          );
+
+          // Pass valid pairs in Node's documented flat format.
+          optionsParsed.headers = rawHeaderPairs
+            .filter(([name]) => !injectedNames.has(name.toLowerCase()))
+            .concat(Object.entries(injectedHeaders))
+            .flat();
+        }
       } else {
         // Make a copy of the headers object to avoid mutating an object the
         // caller might have a reference to.
-        optionsParsed.headers = Object.assign({}, optionsParsed.headers);
+        optionsParsed.headers = Object.assign({}, headers);
+        propagation.inject(requestContext, optionsParsed.headers);
       }
-      propagation.inject(requestContext, optionsParsed.headers);
 
       return context.with(requestContext, () => {
         /*
