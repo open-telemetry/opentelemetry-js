@@ -18,6 +18,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :books: Documentation
 
+* docs(sdk-node): document span-limit environment variable replacements and deprecated fallbacks [#7260](https://github.com/open-telemetry/opentelemetry-js/pull/7260) @adityareddy-dev
+
 ### :house: Internal
 
 * chore(otlp-exporter-base, otlp-grpc-exporter-base, exporter-prometheus, instrumentation-http): keep `/// <reference types="node" />` in emitted declarations on TypeScript 5.5+ [#7419](https://github.com/open-telemetry/opentelemetry-js/pull/7419) @overbalance
