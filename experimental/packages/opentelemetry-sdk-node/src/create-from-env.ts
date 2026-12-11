@@ -297,6 +297,18 @@ function getSamplerRatioFromEnv(): number | undefined {
   return ratio;
 }
 
+function getNumberFromEnvWithDeprecatedAlias(
+  name: string,
+  deprecatedName: string
+): number | undefined {
+  if (getStringFromEnv(deprecatedName) !== undefined) {
+    diag.warn(
+      `${deprecatedName} is deprecated. Use ${name} instead. Support for ${deprecatedName} will be removed in a future release.`
+    );
+  }
+  return getNumberFromEnv(name) ?? getNumberFromEnv(deprecatedName);
+}
+
 export function createSpanLimitsFromEnv(): SpanLimits | undefined {
   return {
     attributeCountLimit:
@@ -307,13 +319,14 @@ export function createSpanLimitsFromEnv(): SpanLimits | undefined {
       getNumberFromEnv('OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT'),
     eventCountLimit: getNumberFromEnv('OTEL_SPAN_EVENT_COUNT_LIMIT'),
     linkCountLimit: getNumberFromEnv('OTEL_SPAN_LINK_COUNT_LIMIT'),
-    // TODO: Phase out the "PER_{EVENT,LINK}" incorrect envvar names (https://github.com/open-telemetry/opentelemetry-js/issues/7242)
-    attributePerEventCountLimit:
-      getNumberFromEnv('OTEL_EVENT_ATTRIBUTE_COUNT_LIMIT') ??
-      getNumberFromEnv('OTEL_SPAN_ATTRIBUTE_PER_EVENT_COUNT_LIMIT'),
-    attributePerLinkCountLimit:
-      getNumberFromEnv('OTEL_LINK_ATTRIBUTE_COUNT_LIMIT') ??
-      getNumberFromEnv('OTEL_SPAN_ATTRIBUTE_PER_LINK_COUNT_LIMIT'),
+    attributePerEventCountLimit: getNumberFromEnvWithDeprecatedAlias(
+      'OTEL_EVENT_ATTRIBUTE_COUNT_LIMIT',
+      'OTEL_SPAN_ATTRIBUTE_PER_EVENT_COUNT_LIMIT'
+    ),
+    attributePerLinkCountLimit: getNumberFromEnvWithDeprecatedAlias(
+      'OTEL_LINK_ATTRIBUTE_COUNT_LIMIT',
+      'OTEL_SPAN_ATTRIBUTE_PER_LINK_COUNT_LIMIT'
+    ),
   };
 }
 
