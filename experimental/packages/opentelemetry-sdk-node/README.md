@@ -185,9 +185,8 @@ If migrating from `new NodeSDK(...)` to `startNodeSdk(...)`, there are number of
     `spanProcessors: [new BatchSpanProcessor({ exporter: myTraceExporter })],`
     Note: Using this example means that `OTEL_BSP_` environment variables to configure the `BatchSpanProcessor` are not read.
 
-- Dropped `contextManager`.
-  Node.js users should always want `AsyncLocalStorageContextManager`, which is used by default.
-  This option can be re-added later if there is a demonstrable need.
+- Updated `contextManager` option:
+  Node.js users should generally use `AsyncLocalStorageContextManager`, which is used by default. Pass `contextManager` to use a custom `ContextManager`, or pass `contextManager: null` to skip registering one (e.g., when a global `ContextManager` is already registered).
 
 - Dropped `idGenerator`.
   All users should want the `RandomIdGenerator` used by default by the `@opentelemetry/sdk-trace` package.
