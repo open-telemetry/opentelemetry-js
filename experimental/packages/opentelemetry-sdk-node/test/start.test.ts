@@ -576,6 +576,25 @@ describe('startNodeSdk', function () {
       delete process.env.OTEL_TRACES_EXPORTER;
     });
 
+    it('should use custom idGenerator when provided', async () => {
+      process.env.OTEL_TRACES_EXPORTER = 'console';
+      const customTraceId = '1234567890abcdef1234567890abcdef';
+      const customSpanId = '1234567890abcdef';
+      const sdk = startNodeSdk({
+        idGenerator: {
+          generateTraceId: () => customTraceId,
+          generateSpanId: () => customSpanId,
+        },
+      });
+
+      const span = trace.getTracer('test').startSpan('test-span');
+      assert.strictEqual(span.spanContext().traceId, customTraceId);
+      assert.strictEqual(span.spanContext().spanId, customSpanId);
+      span.end();
+
+      await sdk.shutdown();
+    });
+
     it('should only create one span processor when configured using env vars and config', async () => {
       process.env.OTEL_TRACES_EXPORTER = 'console';
       const sdk = startNodeSdk();

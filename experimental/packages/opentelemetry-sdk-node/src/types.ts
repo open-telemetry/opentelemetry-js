@@ -214,6 +214,11 @@ export interface StartSdkFromEnvOptions {
    */
   sampler?: Sampler;
   /**
+   * Provide a custom IdGenerator for generating trace and span IDs.
+   * Defaults to `RandomIdGenerator` if not provided.
+   */
+  idGenerator?: IdGenerator;
+  /**
    * Provide all or a subset of available span limits. The given object is
    * merged with limit values read from the environment:
    * https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#attribute-limits
