@@ -380,6 +380,31 @@ linkes for details:
 Limitation: When using `startNodeSdk()` and declarative config (via `OTEL_CONFIG_FILE`)
 there is currently **no way** to enable SDK self-monitoring metrics.
 
+### Filtering detected resource attributes with declarative config
+
+With declarative config, `resource.detection/development.attributes` selects
+which attributes the configured detectors may contribute. `included` and
+`excluded` are lists of attribute name patterns, where `*` matches any number
+of characters (including none) and `?` matches exactly one. Matching is
+case-sensitive. If `included` is omitted, all detected attributes are kept;
+`excluded` is applied afterwards, so it wins when a name matches both.
+
+```yaml
+resource:
+  detection/development:
+    attributes:
+      excluded:
+        - host.name
+        - process.command*
+    detectors:
+      - host:
+      - process:
+      - service:
+```
+
+The filter only applies to detector output. Attributes set with
+`resource.attributes` or `resource.attributes_list` are never filtered.
+
 ## Useful links
 
 - For more information on OpenTelemetry, visit: <https://opentelemetry.io/>

@@ -465,6 +465,112 @@ describe('create-from-config', () => {
       }
     });
 
+    describe('detection/development attributes (included/excluded)', function () {
+      it('excluded removes matching detected attributes', async function () {
+        const resource = createResourceFromConfig(reg, {
+          'detection/development': {
+            detectors: [{ host: null }, { process: null }, { service: null }],
+            attributes: { excluded: ['host.name', 'process.command*'] },
+          },
+        });
+        await resource.waitForAsyncAttributes?.();
+
+        const expected: Record<string, unknown> = {
+          ...defaultResAttrs,
+          ...(await attrsFromDetector(hostDetector)),
+          ...(await attrsFromDetector(osDetector)),
+          ...(await attrsFromDetector(processDetector)),
+          ...(await attrsFromDetector(serviceInstanceIdDetector)),
+        };
+        for (const k of Object.keys(expected)) {
+          if (k === 'host.name' || k.startsWith('process.command')) {
+            delete expected[k];
+          }
+        }
+        assert.ok(!('host.name' in resource.attributes));
+        assert.ok(!('process.command' in resource.attributes));
+        assert.ok(!('process.command_args' in resource.attributes));
+        assert.ok('process.pid' in resource.attributes);
+        assert.ok('host.arch' in resource.attributes);
+        assert.deepEqual(resource.attributes, expected);
+      });
+
+      it('included keeps only matching detected attributes', async function () {
+        const resource = createResourceFromConfig(reg, {
+          'detection/development': {
+            detectors: [{ host: null }, { process: null }],
+            attributes: { included: ['os.*', 'process.pid'] },
+          },
+        });
+        await resource.waitForAsyncAttributes?.();
+
+        assert.deepEqual(resource.attributes, {
+          ...defaultResAttrs,
+          ...(await attrsFromDetector(osDetector)),
+          'process.pid': process.pid,
+        });
+      });
+
+      it('excluded wins over included', async function () {
+        const resource = createResourceFromConfig(reg, {
+          'detection/development': {
+            detectors: [{ process: null }],
+            attributes: {
+              included: ['process.*'],
+              excluded: ['process.pid'],
+            },
+          },
+        });
+        await resource.waitForAsyncAttributes?.();
+
+        assert.ok(!('process.pid' in resource.attributes));
+        assert.ok('process.runtime.name' in resource.attributes);
+      });
+
+      it('does not filter resource.attributes or attributes_list', async function () {
+        const resource = createResourceFromConfig(reg, {
+          attributes: [{ name: 'host.name', value: 'from-config' }],
+          attributes_list: 'process.pid=1234',
+          'detection/development': {
+            detectors: [{ host: null }, { process: null }],
+            attributes: { excluded: ['host.*', 'process.*'] },
+          },
+        });
+        await resource.waitForAsyncAttributes?.();
+
+        assert.strictEqual(resource.attributes['host.name'], 'from-config');
+        assert.strictEqual(resource.attributes['process.pid'], '1234');
+        assert.ok(!('host.arch' in resource.attributes));
+        assert.ok(!('process.command' in resource.attributes));
+      });
+
+      it('does not warn about unused config', async function () {
+        const warn = sinon.spy(diag, 'warn');
+        createResourceFromConfig(reg, {
+          'detection/development': {
+            detectors: [{ host: null }],
+            attributes: { excluded: ['host.name'] },
+          },
+        });
+        sinon.assert.notCalled(warn);
+      });
+
+      it('processes fixtures/resource-detection-attributes.yaml correctly', async function () {
+        const config = parseConfigFile(
+          'test/fixtures/resource-detection-attributes.yaml'
+        );
+        const resource = createResourceFromConfig(reg, config.resource);
+        await resource.waitForAsyncAttributes?.();
+
+        assert.ok(!('host.name' in resource.attributes));
+        assert.ok(!('process.command' in resource.attributes));
+        assert.ok(!('process.command_line' in resource.attributes));
+        assert.ok('host.arch' in resource.attributes);
+        assert.ok('process.pid' in resource.attributes);
+        assert.ok('service.instance.id' in resource.attributes);
+      });
+    });
+
     it('processes fixtures/resources.yaml correctly', async function () {
       const config = parseConfigFile('test/fixtures/resources.yaml');
       const resource = createResourceFromConfig(reg, config.resource);
