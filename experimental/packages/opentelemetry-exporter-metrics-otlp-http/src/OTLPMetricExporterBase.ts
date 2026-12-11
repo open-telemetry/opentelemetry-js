@@ -102,10 +102,48 @@ const DEFAULT_AGGREGATION = Object.freeze({
   type: AggregationType.DEFAULT,
 });
 
+const EXPONENTIAL_HISTOGRAM_AGGREGATION = Object.freeze({
+  type: AggregationType.EXPONENTIAL_HISTOGRAM,
+});
+
+const DefaultAggregationSelector: AggregationSelector = () =>
+  DEFAULT_AGGREGATION;
+
+const ExponentialHistogramAggregationSelector: AggregationSelector = (
+  instrumentType: InstrumentType
+) =>
+  instrumentType === InstrumentType.HISTOGRAM
+    ? EXPONENTIAL_HISTOGRAM_AGGREGATION
+    : DEFAULT_AGGREGATION;
+
+function chooseAggregationSelectorFromEnvironment(): AggregationSelector {
+  const configuredAggregation = (
+    getStringFromEnv(
+      'OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION'
+    ) ?? 'explicit_bucket_histogram'
+  ).toLowerCase();
+
+  if (configuredAggregation === 'explicit_bucket_histogram') {
+    // The default aggregation for histograms is the explicit bucket histogram.
+    return DefaultAggregationSelector;
+  }
+  if (configuredAggregation === 'base2_exponential_bucket_histogram') {
+    return ExponentialHistogramAggregationSelector;
+  }
+
+  diag.warn(
+    `OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION is set to '${configuredAggregation}', but only 'explicit_bucket_histogram' and 'base2_exponential_bucket_histogram' are allowed. Using default ('explicit_bucket_histogram') instead.`
+  );
+  return DefaultAggregationSelector;
+}
+
 function chooseAggregationSelector(
   config: OTLPMetricExporterOptions | undefined
 ): AggregationSelector {
-  return config?.aggregationPreference ?? (() => DEFAULT_AGGREGATION);
+  // Directly passed preference has priority.
+  return (
+    config?.aggregationPreference ?? chooseAggregationSelectorFromEnvironment()
+  );
 }
 
 export class OTLPMetricExporterBase
