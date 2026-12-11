@@ -12,9 +12,10 @@ import type {
 } from '@opentelemetry/api';
 import * as assert from 'assert';
 import * as sinon from 'sinon';
-import type { Instrumentation } from '../../src';
+import type { Instrumentation, InstrumentationConfig } from '../../src';
 import { InstrumentationBase, registerInstrumentations } from '../../src';
 import type { Logger, LoggerOptions, LoggerProvider } from '@opentelemetry/api';
+import { diag } from '@opentelemetry/api';
 import type {
   ConfigProperties,
   ConfigProvider,
@@ -39,14 +40,18 @@ class DummyLoggerProvider implements LoggerProvider {
 }
 
 class DummyConfigProvider implements ConfigProvider {
+  private _own: Record<string, ConfigProperties>;
+  constructor(own: Record<string, ConfigProperties> = {}) {
+    this._own = own;
+  }
   getInstrumentationConfig(name: string): ConfigProperties {
-    throw new Error('not implemented');
+    return this._own[name] ?? {};
   }
   getGeneralInstrumentationConfig(): ConfigProperties {
-    throw new Error('not implemented');
+    return {};
   }
   getInstrumentationConfigRoot(): ConfigProperties {
-    throw new Error('not implemented');
+    return { js: this._own };
   }
 }
 
@@ -154,6 +159,99 @@ describe('autoLoader', function () {
         assert.strictEqual(setConfigProviderSpy.callCount, 1);
         assert.ok(setConfigProviderSpy.lastCall.args[0] === configProvider);
         assert.strictEqual(setConfigProviderSpy.lastCall.args.length, 1);
+      });
+    });
+
+    describe('declarative enabled', function () {
+      let warnings: string[];
+
+      beforeEach(() => {
+        warnings = [];
+        sinon.stub(diag, 'warn').callsFake((m: string) => {
+          warnings.push(m);
+        });
+      });
+
+      function register(
+        own: ConfigProperties | undefined,
+        config: InstrumentationConfig = {}
+      ) {
+        const instrumentation = new FooInstrumentation('foo', '1', config);
+        const enableSpy = sinon.spy(instrumentation, 'enable');
+        const disableSpy = sinon.spy(instrumentation, 'disable');
+        unload = registerInstrumentations({
+          instrumentations: [instrumentation],
+          configProvider: new DummyConfigProvider(own ? { foo: own } : {}),
+        });
+        return { enableSpy, disableSpy };
+      }
+
+      it('disables when the file sets enabled: false', function () {
+        const { enableSpy, disableSpy } = register({ enabled: false });
+        assert.strictEqual(disableSpy.callCount, 1);
+        assert.strictEqual(enableSpy.callCount, 0);
+        assert.deepStrictEqual(warnings, []);
+      });
+
+      it('enables over in-code enabled: false when the file sets enabled: true', function () {
+        const { enableSpy, disableSpy } = register(
+          { enabled: true },
+          { enabled: false }
+        );
+        assert.strictEqual(enableSpy.callCount, 1);
+        assert.strictEqual(disableSpy.callCount, 0);
+      });
+
+      it('does not enable twice when the file sets enabled: true', function () {
+        const { enableSpy, disableSpy } = register({ enabled: true });
+        assert.strictEqual(enableSpy.callCount, 0);
+        assert.strictEqual(disableSpy.callCount, 0);
+      });
+
+      it('keeps in-code behavior when enabled is unset', function () {
+        const { enableSpy, disableSpy } = register(undefined, {
+          enabled: false,
+        });
+        assert.strictEqual(enableSpy.callCount, 1);
+        assert.strictEqual(disableSpy.callCount, 0);
+        assert.deepStrictEqual(warnings, []);
+      });
+
+      it('treats enabled: null as unset, without warning', function () {
+        const { enableSpy, disableSpy } = register({ enabled: null });
+        assert.strictEqual(enableSpy.callCount, 0);
+        assert.strictEqual(disableSpy.callCount, 0);
+        assert.deepStrictEqual(warnings, []);
+      });
+
+      it('warns and keeps in-code behavior on a wrong type', function () {
+        const { enableSpy, disableSpy } = register(
+          { enabled: 'false' },
+          { enabled: false }
+        );
+        assert.strictEqual(enableSpy.callCount, 1);
+        assert.strictEqual(disableSpy.callCount, 0);
+        assert.strictEqual(warnings.length, 1);
+        assert.match(
+          warnings[0],
+          /instrumentation\/development\.js\.foo\.enabled.*expected "boolean", got "string"/
+        );
+      });
+
+      it('warns and keeps in-code behavior when the provider throws', function () {
+        const instrumentation = new FooInstrumentation('foo', '1', {});
+        const disableSpy = sinon.spy(instrumentation, 'disable');
+        const configProvider = new DummyConfigProvider();
+        sinon
+          .stub(configProvider, 'getInstrumentationConfig')
+          .throws(new Error('boom'));
+        unload = registerInstrumentations({
+          instrumentations: [instrumentation],
+          configProvider,
+        });
+        assert.strictEqual(disableSpy.callCount, 0);
+        assert.strictEqual(warnings.length, 1);
+        assert.match(warnings[0], /boom/);
       });
     });
   });

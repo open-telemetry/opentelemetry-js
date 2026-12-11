@@ -11,6 +11,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :rocket: Features
 
+* feat(instrumentation): `registerInstrumentations()` applies `instrumentation/development.js.<name>.enabled` from declarative config to every instrumentation, overriding the in-code `enabled` option [#7441](https://github.com/open-telemetry/opentelemetry-js/pull/7441) @mwear
+
 ### :bug: Bug Fixes
 
 * fix(sdk-node): wait for every provider before `NodeSDK.shutdown()` and the `shutdown()` returned by `startNodeSdk()` settle, instead of settling at the first rejection [#7421](https://github.com/open-telemetry/opentelemetry-js/pull/7421) @overbalance

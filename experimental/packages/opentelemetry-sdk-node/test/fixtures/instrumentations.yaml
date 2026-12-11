@@ -9,3 +9,5 @@ instrumentation/development:
   js:
     "@otel/with-config":
       server_name: from-file
+    "@otel/disabled-by-file":
+      enabled: false
