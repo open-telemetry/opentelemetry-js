@@ -290,7 +290,10 @@ function httpTlsOptionsFromConfig(
   return httpTlsOptions;
 }
 
-function grpcCredentialsFromConfig(tls?: GrpcTlsConfigModel) {
+function grpcCredentialsFromConfig(
+  tls: GrpcTlsConfigModel | undefined,
+  endpoint: string | null | undefined
+) {
   if (!tls) {
     return undefined;
   }
@@ -302,8 +305,16 @@ function grpcCredentialsFromConfig(tls?: GrpcTlsConfigModel) {
     'key_file',
   ]);
 
-  if (tls?.insecure) {
+  // Per the GrpcTls schema, `insecure` is "Only applicable when .endpoint is
+  // provided without http or https scheme".
+  const httpsEndpoint = /^https:\/\//i.test(endpoint?.trim() ?? '');
+  if (tls.insecure && !httpsEndpoint) {
     return createInsecureCredentials();
+  }
+  if (tls.insecure && httpsEndpoint) {
+    diag.warn(
+      'Config: tls.insecure is ignored because the endpoint uses the https scheme; TLS will be used'
+    );
   }
 
   const rootCert = tls.ca_file
@@ -315,7 +326,10 @@ function grpcCredentialsFromConfig(tls?: GrpcTlsConfigModel) {
   const certChain = tls.cert_file
     ? loadTlsConfigFile(tls.cert_file, 'cert_file')
     : undefined;
-  if (rootCert || privateKey || certChain) {
+  // Return explicit TLS credentials when any file was provided or when
+  // `insecure` was ignored above, so the fallback chain in
+  // otlp-grpc-configuration.ts cannot substitute plaintext.
+  if (rootCert || privateKey || certChain || tls.insecure) {
     return createSslCredentials(rootCert, privateKey, certChain);
   }
 
@@ -624,12 +638,14 @@ function createOtlpGrpcLogRecordExporterFromConfig(
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
-    url: props?.endpoint ?? undefined,
+    // OtlpGrpcExporter schema default; inlined so declarative mode does
+    // not fall back to OTEL_EXPORTER_OTLP_*_ENDPOINT env vars.
+    url: props?.endpoint ?? 'http://localhost:4317',
     timeoutMillis: validateExportTimeoutConfig(
       props?.timeout,
       'OtlpGrpcExporter.timeout'
     ),
-    credentials: grpcCredentialsFromConfig(props?.tls),
+    credentials: grpcCredentialsFromConfig(props?.tls, props?.endpoint),
     metadata: getGrpcMetadataFromHeaders(props?.headers, props?.headers_list),
   });
 }
@@ -883,12 +899,12 @@ function createOtlpGrpcMetricExporterFromConfig(
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
-    url: props?.endpoint ?? undefined,
+    url: props?.endpoint ?? 'http://localhost:4317',
     timeoutMillis: validateExportTimeoutConfig(
       props?.timeout,
       'PushMetricExporter.timeout'
     ),
-    credentials: grpcCredentialsFromConfig(props?.tls),
+    credentials: grpcCredentialsFromConfig(props?.tls, props?.endpoint),
     metadata: getGrpcMetadataFromHeaders(props?.headers, props?.headers_list),
     temporalityPreference: aggregationTemporalityPreferenceFromConfig(
       props?.temporality_preference
@@ -1335,12 +1351,12 @@ function createOtlpGrpcSpanExporterFromConfig(
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
-    url: props?.endpoint ?? undefined,
+    url: props?.endpoint ?? 'http://localhost:4317',
     timeoutMillis: validateExportTimeoutConfig(
       props?.timeout,
       'OtlpGrpcExporter.timeout'
     ),
-    credentials: grpcCredentialsFromConfig(props?.tls),
+    credentials: grpcCredentialsFromConfig(props?.tls, props?.endpoint),
     metadata: getGrpcMetadataFromHeaders(props?.headers, props?.headers_list),
   });
 }

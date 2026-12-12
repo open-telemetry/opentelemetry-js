@@ -199,6 +199,99 @@ describe('create-from-config', () => {
     }
   });
 
+  describe('otlp_grpc tls.insecure vs endpoint scheme', function () {
+    const resource = resourceFromAttributes({});
+
+    const createExporters: Record<
+      string,
+      (otlp_grpc: {
+        endpoint?: string;
+        tls?: { insecure?: boolean; ca_file?: string };
+      }) => any
+    > = {
+      log: otlp_grpc => createLogRecordExporterFromConfig(reg, { otlp_grpc }),
+      metric: otlp_grpc =>
+        createPushMetricExporterFromConfig(reg, { otlp_grpc }),
+      trace: otlp_grpc =>
+        (
+          createTracerProviderFromConfig(reg, resource, {
+            processors: [{ simple: { exporter: { otlp_grpc } } }],
+          }) as any
+        )._activeSpanProcessor._spanProcessors[0]._exporter,
+    };
+
+    // The schema says tls.insecure is "Only applicable when .endpoint is
+    // provided without http or https scheme"; an https:// endpoint must
+    // keep TLS.
+    const schemeCorpus: {
+      endpoint: string | undefined;
+      expectSecure: boolean;
+    }[] = [
+      { endpoint: undefined, expectSecure: false },
+      { endpoint: 'localhost:4317', expectSecure: false },
+      { endpoint: 'http://localhost:4317', expectSecure: false },
+      { endpoint: 'https://localhost:4317', expectSecure: true },
+      { endpoint: ' HTTPS://localhost:4317', expectSecure: true },
+    ];
+
+    afterEach(function () {
+      sinon.restore();
+    });
+
+    for (const [signal, createExporter] of Object.entries(createExporters)) {
+      for (const item of schemeCorpus) {
+        it(`${signal} OTLP gRPC: insecure:true with endpoint ${JSON.stringify(item.endpoint)} -> _isSecure()=${item.expectSecure}`, function () {
+          const warnStub = sinon.stub(diag, 'warn');
+          const exporter = createExporter({
+            endpoint: item.endpoint,
+            tls: { insecure: true },
+          });
+
+          const credentials =
+            exporter._delegate._transport._parameters.credentials();
+          assert.strictEqual(credentials._isSecure(), item.expectSecure);
+          if (item.expectSecure) {
+            sinon.assert.calledOnceWithMatch(
+              warnStub,
+              sinon.match(/tls\.insecure is ignored/)
+            );
+          } else {
+            sinon.assert.notCalled(warnStub);
+          }
+        });
+      }
+
+      it(`${signal} OTLP gRPC: insecure:true with https endpoint still loads tls.ca_file`, function () {
+        sinon.stub(diag, 'warn');
+        assert.throws(
+          () =>
+            createExporter({
+              endpoint: 'https://localhost:4317',
+              tls: { insecure: true, ca_file: '/no-such-file.pem' },
+            }),
+          /could not load "tls\.ca_file" from config:.*no such file/
+        );
+      });
+
+      it(`${signal} OTLP gRPC: omitted endpoint does not fall back to OTEL_EXPORTER_OTLP_ENDPOINT`, function () {
+        const originalEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+        process.env.OTEL_EXPORTER_OTLP_ENDPOINT =
+          'https://wrong-host.example:9999';
+        try {
+          const exporter = createExporter({ tls: { insecure: true } });
+          const address = exporter._delegate._transport._parameters.address;
+          assert.strictEqual(address, 'localhost:4317');
+        } finally {
+          if (originalEndpoint === undefined) {
+            delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+          } else {
+            process.env.OTEL_EXPORTER_OTLP_ENDPOINT = originalEndpoint;
+          }
+        }
+      });
+    }
+  });
+
   describe('createPropagatorFromConfig', function () {
     it('single propagator still uses CompositePropagator', function () {
       const propagator = createPropagatorFromConfig(reg, {
