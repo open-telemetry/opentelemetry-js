@@ -222,7 +222,7 @@ describe('create-from-config', () => {
 
     // The schema says tls.insecure is "Only applicable when .endpoint is
     // provided without http or https scheme"; an https:// endpoint must
-    // keep TLS, matching the env-var path.
+    // keep TLS.
     const schemeCorpus: {
       endpoint: string | undefined;
       expectSecure: boolean;

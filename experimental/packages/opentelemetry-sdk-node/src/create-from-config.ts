@@ -306,8 +306,7 @@ function grpcCredentialsFromConfig(
   ]);
 
   // Per the GrpcTls schema, `insecure` is "Only applicable when .endpoint is
-  // provided without http or https scheme". The env-var path has the same
-  // rule: an https:// endpoint takes precedence over the insecure setting.
+  // provided without http or https scheme".
   const httpsEndpoint = /^https:\/\//i.test(endpoint?.trim() ?? '');
   if (tls.insecure && !httpsEndpoint) {
     return createInsecureCredentials();
