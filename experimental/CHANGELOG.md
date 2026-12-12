@@ -15,8 +15,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 * fix(sdk-node): wait for every provider before `NodeSDK.shutdown()` and the `shutdown()` returned by `startNodeSdk()` settle, instead of settling at the first rejection [#7421](https://github.com/open-telemetry/opentelemetry-js/pull/7421) @overbalance
 * fix(otlp-grpc-exporter-base): skip headers from `OTEL_EXPORTER_OTLP_*HEADERS` that gRPC metadata rejects instead of throwing when the exporter is created [#7422](https://github.com/open-telemetry/opentelemetry-js/pull/7422) @vignesh2027
-* fix(sdk-node): in declarative configuration, `otlp_grpc.tls.insecure` is now ignored (with a `diag.warn`) when the exporter endpoint uses the `https://` scheme, matching the schema and the env-var path [#TODO](https://github.com/open-telemetry/opentelemetry-js/pull/TODO) @maryliag
-* fix(sdk-node): in declarative configuration, an omitted `otlp_grpc` exporter endpoint now defaults to `http://localhost:4317` instead of falling back to `OTEL_EXPORTER_OTLP_*_ENDPOINT` environment variables [#TODO](https://github.com/open-telemetry/opentelemetry-js/pull/TODO) @maryliag
+* fix(sdk-node): in declarative configuration, `otlp_grpc.tls.insecure` is now ignored (with a `diag.warn`) when the exporter endpoint uses the `https://` scheme, matching the schema and the env-var path [#7467](https://github.com/open-telemetry/opentelemetry-js/pull/7467) @maryliag
+* fix(sdk-node): in declarative configuration, an omitted `otlp_grpc` exporter endpoint now defaults to `http://localhost:4317` instead of falling back to `OTEL_EXPORTER_OTLP_*_ENDPOINT` environment variables [#7467](https://github.com/open-telemetry/opentelemetry-js/pull/7467) @maryliag
 
 ### :books: Documentation
 
