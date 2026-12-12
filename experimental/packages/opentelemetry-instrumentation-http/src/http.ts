@@ -566,28 +566,29 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
     original: (event: string, ...args: unknown[]) => boolean
   ) {
     const instrumentation = this;
-    return function incomingRequest(
-      this: unknown,
-      event: string,
-      ...args: unknown[]
-    ): boolean {
+    return function incomingRequest(this: unknown, event: string): boolean {
       // Only traces request events
       if (event !== 'request') {
-        return original.apply(this, [event, ...args]);
+        return original.apply(
+          this,
+          arguments as unknown as [string, ...unknown[]]
+        );
       }
 
-      const request = args[0] as http.IncomingMessage;
-      const response = args[1] as http.ServerResponse & { socket: Socket };
+      const request = arguments[1] as http.IncomingMessage;
+      const response = arguments[2] as http.ServerResponse & { socket: Socket };
       const method = request.method || 'GET';
 
       instrumentation._diag.debug(
         `${component} instrumentation incomingRequest`
       );
 
+      const ignoreIncomingRequestHook =
+        instrumentation.getConfig().ignoreIncomingRequestHook;
       if (
+        ignoreIncomingRequestHook &&
         safeExecuteInTheMiddle(
-          () =>
-            instrumentation.getConfig().ignoreIncomingRequestHook?.(request),
+          () => ignoreIncomingRequestHook(request),
           (e: unknown) => {
             if (e != null) {
               instrumentation._diag.error(
@@ -599,10 +600,11 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
           true
         )
       ) {
+        const argsRef = arguments as unknown as [string, ...unknown[]];
         return context.with(suppressTracing(context.active()), () => {
           context.bind(context.active(), request);
           context.bind(context.active(), response);
-          return original.apply(this, [event, ...args]);
+          return original.apply(this, argsRef);
         });
       }
 
@@ -695,8 +697,9 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
             );
           });
 
+          const emitArgs = arguments as unknown as [string, ...unknown[]];
           return safeExecuteInTheMiddle(
-            () => original.apply(this, [event, ...args]),
+            () => original.apply(this, emitArgs),
             error => {
               if (error) {
                 instrumentation._onServerResponseError(
@@ -738,12 +741,12 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
         extraOptions
       );
 
+      const ignoreOutgoingRequestHook =
+        instrumentation.getConfig().ignoreOutgoingRequestHook;
       if (
+        ignoreOutgoingRequestHook &&
         safeExecuteInTheMiddle(
-          () =>
-            instrumentation
-              .getConfig()
-              .ignoreOutgoingRequestHook?.(optionsParsed),
+          () => ignoreOutgoingRequestHook(optionsParsed),
           (e: unknown) => {
             if (e != null) {
               instrumentation._diag.error(
