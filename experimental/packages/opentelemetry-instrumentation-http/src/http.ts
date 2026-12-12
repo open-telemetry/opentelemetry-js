@@ -79,8 +79,6 @@ import { DEFAULT_QUERY_STRINGS_TO_REDACT } from './internal-types';
  * `node:http` and `node:https` instrumentation for OpenTelemetry
  */
 export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentationConfig> {
-  /** keep track on spans not ended */
-  private readonly _spanNotEnded: WeakSet<Span> = new WeakSet<Span>();
   private _headerCapture;
   private _httpPatched: boolean = false;
   private _httpsPatched: boolean = false;
@@ -671,12 +669,14 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
             instrumentation._callResponseHook(span, response);
           }
 
-          // After 'error', no further events other than 'close' should be emitted.
-          let hasError = false;
+          // Guard against ending the span more than once across 'close',
+          // 'error', and synchronous throws from the request listener.
+          let spanEnded = false;
           response.on('close', () => {
-            if (hasError) {
+            if (spanEnded) {
               return;
             }
+            spanEnded = true;
             instrumentation._onServerResponseFinish(
               request,
               response,
@@ -686,7 +686,10 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
             );
           });
           response.on(errorMonitor, (err: Err) => {
-            hasError = true;
+            if (spanEnded) {
+              return;
+            }
+            spanEnded = true;
             instrumentation._onServerResponseError(
               span,
               metricAttributes,
@@ -699,12 +702,15 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
             () => original.apply(this, [event, ...args]),
             error => {
               if (error) {
-                instrumentation._onServerResponseError(
-                  span,
-                  metricAttributes,
-                  startTime,
-                  error
-                );
+                if (!spanEnded) {
+                  spanEnded = true;
+                  instrumentation._onServerResponseError(
+                    span,
+                    metricAttributes,
+                    startTime,
+                    error
+                  );
+                }
                 throw error;
               }
             }
@@ -961,7 +967,6 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
     } else {
       span = this.tracer.startSpan(name, options, ctx);
     }
-    this._spanNotEnded.add(span);
     return span;
   }
 
@@ -971,12 +976,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
     startTime: HrTime,
     metricAttributes: Attributes
   ) {
-    if (!this._spanNotEnded.has(span)) {
-      return;
-    }
-
     span.end();
-    this._spanNotEnded.delete(span);
 
     // Record metrics
     const duration = hrTimeToMilliseconds(hrTimeDuration(startTime, hrTime()));
