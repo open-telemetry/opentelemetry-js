@@ -25,6 +25,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :house: Internal
 
+* perf(instrumentation-grpc): optimize server RPC hot path [#7471](https://github.com/open-telemetry/opentelemetry-js/pull/7471) @daniellockyer
 * perf(instrumentation-http): replace `_spanNotEnded` `WeakSet` with local `spanEnded` flag [#7469](https://github.com/open-telemetry/opentelemetry-js/pull/7469) @daniellockyer
 * perf(instrumentation-http): use `performance.now()` instead of `hrTime()` for metric duration [#7470](https://github.com/open-telemetry/opentelemetry-js/pull/7470) @daniellockyer
 * chore(otlp-exporter-base, otlp-grpc-exporter-base, exporter-prometheus, instrumentation-http): keep `/// <reference types="node" />` in emitted declarations on TypeScript 5.5+ [#7419](https://github.com/open-telemetry/opentelemetry-js/pull/7419) @overbalance
