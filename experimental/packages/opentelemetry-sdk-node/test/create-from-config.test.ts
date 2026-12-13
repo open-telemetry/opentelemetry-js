@@ -1047,6 +1047,146 @@ describe('create-from-config', () => {
       );
     });
 
+    it('view_matching_mode/development composable merges matching views', async function () {
+      const warnSpy = sinon.spy(diag, 'warn');
+      let provider: MeterProvider | undefined;
+      try {
+        const meter_provider: MeterProviderConfigModel = {
+          readers: [{ periodic: { exporter: { console: null } } }],
+          'view_matching_mode/development': 'composable',
+          views: [
+            {
+              selector: { instrument_name: 'my_counter' },
+              stream: {
+                description: 'composed description',
+                attribute_keys: {
+                  included: ['a', 'b'],
+                },
+              },
+            },
+            {
+              selector: { instrument_name: '*' },
+              stream: {
+                attribute_keys: {
+                  excluded: ['b'],
+                },
+                aggregation_cardinality_limit: 2,
+              },
+            },
+          ],
+        };
+        provider = createMeterProviderFromConfig(reg, resource, meter_provider);
+
+        assert.ok(provider instanceof MeterProvider);
+        assert.strictEqual(warnSpy.callCount, 0);
+
+        const meter = provider.getMeter('test-meter');
+        const counter = meter.createCounter('my_counter');
+        counter.add(4, { a: '1', b: '2', c: '3' });
+        counter.add(2, { a: '2', b: '2', c: '3' });
+        counter.add(3, { a: '3', b: '2', c: '3' });
+
+        const collector = (provider as any)._sharedState.metricCollectors[0];
+        const { resourceMetrics, errors } = await collector.collect();
+        assert.strictEqual(errors.length, 0);
+        assert.strictEqual(resourceMetrics.scopeMetrics.length, 1);
+        assert.strictEqual(resourceMetrics.scopeMetrics[0].metrics.length, 1);
+        const metric = resourceMetrics.scopeMetrics[0].metrics[0];
+        assert.strictEqual(metric.descriptor.name, 'my_counter');
+        assert.strictEqual(
+          metric.descriptor.description,
+          'composed description'
+        );
+        assert.strictEqual(metric.dataPoints.length, 2);
+        assert.deepStrictEqual(metric.dataPoints[0].attributes, { a: '1' });
+        assert.strictEqual(metric.dataPoints[0].value, 4);
+        assert.deepStrictEqual(metric.dataPoints[1].attributes, {
+          'otel.metric.overflow': true,
+        });
+        assert.strictEqual(metric.dataPoints[1].value, 5);
+      } finally {
+        await provider?.shutdown();
+        warnSpy.restore();
+      }
+    });
+
+    it('view_matching_mode/development composable allows explicit empty description to clear earlier description', async function () {
+      let provider: MeterProvider | undefined;
+      try {
+        provider = createMeterProviderFromConfig(reg, resource, {
+          readers: [{ periodic: { exporter: { console: null } } }],
+          'view_matching_mode/development': 'composable',
+          views: [
+            {
+              selector: { instrument_name: 'my_counter' },
+              stream: { description: 'initial description' },
+            },
+            {
+              selector: { instrument_name: '*' },
+              stream: { description: '' },
+            },
+          ],
+        });
+
+        const meter = provider.getMeter('test-meter');
+        meter.createCounter('my_counter', { description: 'original' }).add(1);
+
+        const collector = (provider as any)._sharedState.metricCollectors[0];
+        const { resourceMetrics, errors } = await collector.collect();
+        assert.strictEqual(errors.length, 0);
+        assert.strictEqual(resourceMetrics.scopeMetrics[0].metrics.length, 1);
+        assert.strictEqual(
+          resourceMetrics.scopeMetrics[0].metrics[0].descriptor.description,
+          ''
+        );
+      } finally {
+        await provider?.shutdown();
+      }
+    });
+
+    it('view_matching_mode/development independent and null keep matching views separate without warning', async function () {
+      const warnSpy = sinon.spy(diag, 'warn');
+      let independentProvider: MeterProvider | undefined;
+      let nullProvider: MeterProvider | undefined;
+      try {
+        const views = [
+          {
+            selector: { instrument_name: 'my_counter' },
+            stream: { name: 'renamed_counter' },
+          },
+          {
+            selector: { instrument_name: '*' },
+            stream: { description: 'wildcard view' },
+          },
+        ];
+        independentProvider = createMeterProviderFromConfig(reg, resource, {
+          readers: [{ periodic: { exporter: { console: null } } }],
+          'view_matching_mode/development': 'independent',
+          views,
+        });
+        nullProvider = createMeterProviderFromConfig(reg, resource, {
+          readers: [{ periodic: { exporter: { console: null } } }],
+          'view_matching_mode/development': null,
+          views,
+        });
+        assert.ok(independentProvider instanceof MeterProvider);
+        assert.ok(nullProvider instanceof MeterProvider);
+        assert.strictEqual(warnSpy.callCount, 0);
+
+        for (const provider of [independentProvider, nullProvider]) {
+          provider.getMeter('test-meter').createCounter('my_counter').add(1);
+          const collector = (provider as any)._sharedState.metricCollectors[0];
+          const { resourceMetrics, errors } = await collector.collect();
+          assert.strictEqual(errors.length, 0);
+          assert.strictEqual(resourceMetrics.scopeMetrics[0].metrics.length, 2);
+        }
+      } finally {
+        await independentProvider?.shutdown();
+        await nullProvider?.shutdown();
+        warnSpy.restore();
+      }
+    });
+
     describe('throws for various unsupported or invalid meter_provider config cases', function () {
       const corpus: {
         testName: string;
@@ -1199,6 +1339,15 @@ describe('create-from-config', () => {
           assertThrowsError:
             /unknown MetricProducer name in configuration: "some_unknown_producer"/,
         },
+        {
+          testName: 'unknown view_matching_mode/development',
+          meter_provider: {
+            readers: [{ periodic: { exporter: { otlp_http: null } } }],
+            'view_matching_mode/development': 'merge_all' as any,
+          },
+          assertThrowsError:
+            /unknown view_matching_mode\/development in configuration: "merge_all"/,
+        },
       ];
 
       for (const item of corpus) {
@@ -1208,6 +1357,27 @@ describe('create-from-config', () => {
           }, item.assertThrowsError);
         });
       }
+
+      it('fails fast on unknown view_matching_mode/development before creating readers', function () {
+        const exporterFactory = sinon.spy(() => new ConsoleMetricExporter());
+        const customReg = mergeComponentProviderRegistries(
+          getBuiltinComponentProviderRegistry(),
+          [
+            {
+              PushMetricExporter: {
+                spy_exporter: exporterFactory,
+              },
+            },
+          ]
+        );
+        assert.throws(() => {
+          createMeterProviderFromConfig(customReg, resource, {
+            readers: [{ periodic: { exporter: { spy_exporter: null } } }],
+            'view_matching_mode/development': 'merge_all' as any,
+          });
+        }, /unknown view_matching_mode\/development in configuration: "merge_all"/);
+        assert.strictEqual(exporterFactory.callCount, 0);
+      });
     });
   });
 

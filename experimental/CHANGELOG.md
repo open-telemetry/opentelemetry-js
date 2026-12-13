@@ -11,6 +11,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :rocket: Features
 
+* feat(sdk-node): add `idGenerator` option to `startNodeSdk()` [#7461](https://github.com/open-telemetry/opentelemetry-js/pull/7461) @sautrikroy17
+
 ### :bug: Bug Fixes
 
 * fix(instrumentation-http): omit unsent server response status codes and record premature closure errors on spans and duration metrics [#7406](https://github.com/open-telemetry/opentelemetry-js/pull/7406) @benjibunbun
@@ -20,8 +22,11 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :books: Documentation
 
+* docs(sdk-node): document span-limit environment variable replacements and deprecated fallbacks [#7260](https://github.com/open-telemetry/opentelemetry-js/pull/7260) @adityareddy-dev
+
 ### :house: Internal
 
+* perf(instrumentation-http): use `performance.now()` instead of `hrTime()` for metric duration [#7470](https://github.com/open-telemetry/opentelemetry-js/pull/7470) @daniellockyer
 * chore(otlp-exporter-base, otlp-grpc-exporter-base, exporter-prometheus, instrumentation-http): keep `/// <reference types="node" />` in emitted declarations on TypeScript 5.5+ [#7419](https://github.com/open-telemetry/opentelemetry-js/pull/7419) @overbalance
 * test(instrumentation-fetch): await `assertJSONBody` in `measureRequestSize` tests [#7427](https://github.com/open-telemetry/opentelemetry-js/pull/7427) @overbalance
 
@@ -34,6 +39,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :rocket: Features
 
+* feat(sdk-node): wire up `meter_provider.view_matching_mode/development` in declarative config [#7413](https://github.com/open-telemetry/opentelemetry-js/pull/7413) @dashpole
 * feat(sdk-node): a `customizeConfig` option to `startNodeSdk()` [#7375](https://github.com/open-telemetry/opentelemetry-js/pull/7375) @trentm
 * feat(sdk-node): support passing in custom component providers [#7352](https://github.com/open-telemetry/opentelemetry-js/pull/7352) @trentm
 * feat(sdk-config): export all generated schema types [#7351](https://github.com/open-telemetry/opentelemetry-js/pull/7351) @trentm
@@ -48,6 +54,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :bug: Bug Fixes
 
+* fix(exporter-prometheus): support IPv6 addresses such as `::` as `host`; requests no longer fail with `400 Bad Request` [#7368](https://github.com/open-telemetry/opentelemetry-js/pull/7368) @barnes-c
 * fix(exporter-trace-otlp-http, exporter-logs-otlp-http, exporter-metrics-otlp-http): use the `otlp_http_json_*_exporter` `otel.component.type` values for JSON exporters ([#7286](https://github.com/open-telemetry/opentelemetry-js/pull/7286)) @shehjaddev
 * fix(sampler-composite): only accept lowercase hex digits in the `th` and `rv` values of the `ot` tracestate entry, so uppercase digits and whitespace no longer parse to a shifted threshold or random value [#7376](https://github.com/open-telemetry/opentelemetry-js/issues/7376) @akkupratap323
 
