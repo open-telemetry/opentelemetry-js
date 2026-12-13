@@ -259,6 +259,24 @@ export abstract class MetricReader implements IMetricReader {
   }
 
   /**
+   * Whether shutdown has been initiated.
+   *
+   * @protected
+   */
+  protected get _isShutdown(): boolean {
+    return this._shutdownOnce.isCalled;
+  }
+
+  /**
+   * Promise for the shared shutdown operation once shutdown has been initiated.
+   *
+   * @protected
+   */
+  protected get _shutdownPromise(): Promise<void> {
+    return this._shutdownOnce.promise;
+  }
+
+  /**
    * Collect metrics during the final shutdown flush initiated by {@link shutdown()}.
    * Rejects unless shutdown is currently in progress.
    *

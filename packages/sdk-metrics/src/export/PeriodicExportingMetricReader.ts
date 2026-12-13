@@ -259,6 +259,13 @@ export class PeriodicExportingMetricReader extends MetricReader {
     // Wait for any in-progress export to finish first so that we never run
     // collect + export concurrently with it.
     await this._awaitOngoingExport();
+    // If shutdown began while waiting, join the shared shutdown operation so
+    // we don't call public collect() or race exporter.forceFlush() with
+    // exporter.shutdown().
+    if (this._isShutdown) {
+      await this._shutdownPromise;
+      return;
+    }
     // forceFlush SHOULD collect and export the latest metrics. If a concurrent
     // caller already started a fresh export while we were waiting above, await
     // that one instead of starting yet another collect + export cycle;
@@ -267,6 +274,10 @@ export class PeriodicExportingMetricReader extends MetricReader {
       await this._awaitOngoingExport();
     } else {
       await this._runOnce();
+    }
+    if (this._isShutdown) {
+      await this._shutdownPromise;
+      return;
     }
     await this._exporter.forceFlush();
   }
@@ -296,8 +307,31 @@ export class PeriodicExportingMetricReader extends MetricReader {
       await this._awaitOngoingExport();
     }
     await this._runOnce(true);
-    await this._exporter.forceFlush();
-    await this._exporter.shutdown();
+
+    // Always attempt exporter.shutdown() even if exporter.forceFlush() fails.
+    // Match settleAll()'s policy: reject with the first failure and report any
+    // subsequent failure to the global error handler.
+    let firstError: unknown;
+    let hasError = false;
+    try {
+      await this._exporter.forceFlush();
+    } catch (err) {
+      firstError = err;
+      hasError = true;
+    }
+    try {
+      await this._exporter.shutdown();
+    } catch (err) {
+      if (hasError) {
+        globalErrorHandler(err);
+      } else {
+        firstError = err;
+        hasError = true;
+      }
+    }
+    if (hasError) {
+      throw firstError;
+    }
   }
 }
 
