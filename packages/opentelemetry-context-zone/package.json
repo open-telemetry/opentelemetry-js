@@ -51,8 +51,7 @@
     "access": "public"
   },
   "devDependencies": {
-    "@opentelemetry/api": ">=1.0.0 <1.11.0",
-    "typescript": "5.2.2"
+    "@opentelemetry/api": ">=1.0.0 <1.11.0"
   },
   "peerDependencies": {
     "@opentelemetry/api": ">=1.0.0 <1.11.0"
