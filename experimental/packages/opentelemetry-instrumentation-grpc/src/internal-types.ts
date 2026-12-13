@@ -23,8 +23,8 @@ export type metadataCaptureType = {
     captureResponseMetadata: (span: Span, metadata: Metadata) => void;
   };
   server: {
-    captureRequestMetadata: (span: Span, metadata: Metadata) => void;
-    captureResponseMetadata: (span: Span, metadata: Metadata) => void;
+    captureRequestMetadata?: (span: Span, metadata: Metadata) => void;
+    captureResponseMetadata?: (span: Span, metadata: Metadata) => void;
   };
 };
 

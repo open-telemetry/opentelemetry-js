@@ -30,7 +30,7 @@ import type {
 } from './internal-types';
 import { type GrpcInstrumentationConfig } from './types';
 
-import type { SpanOptions, Span } from '@opentelemetry/api';
+import type { SpanOptions, Span, TextMapGetter } from '@opentelemetry/api';
 import {
   context,
   propagation,
@@ -74,6 +74,24 @@ import {
 } from './utils';
 import { AttributeValues } from './enums/AttributeValues';
 import { VERSION } from './version';
+
+const SERVER_SPAN_OPTIONS: SpanOptions = { kind: SpanKind.SERVER };
+
+const metadataGetter: TextMapGetter<Metadata> = {
+  get: (carrier, key) => {
+    const values = carrier.get(key);
+    const len = values.length;
+    if (len === 0) {
+      return undefined;
+    }
+    if (len === 1) {
+      const val = values[0];
+      return typeof val === 'string' ? val : String(val);
+    }
+    return values.map(String);
+  },
+  keys: carrier => Object.keys(carrier.getMap()),
+};
 
 export class GrpcInstrumentation extends InstrumentationBase<GrpcInstrumentationConfig> {
   private _metadataCapture: metadataCaptureType;
@@ -226,59 +244,57 @@ export class GrpcInstrumentation extends InstrumentationBase<GrpcInstrumentation
               }
 
               const spanName = `grpc.${name.replace('/', '')}`;
-              const spanOptions: SpanOptions = {
-                kind: SpanKind.SERVER,
-              };
 
-              instrumentation._diag.debug(
-                `patch func: ${JSON.stringify(spanOptions)}`
+              instrumentation._diag.debug('patch func:', SERVER_SPAN_OPTIONS);
+
+              const extractedContext = propagation.extract(
+                ROOT_CONTEXT,
+                call.metadata,
+                metadataGetter
               );
 
-              context.with(
-                propagation.extract(ROOT_CONTEXT, call.metadata, {
-                  get: (carrier, key) => carrier.get(key).map(String),
-                  keys: carrier => Object.keys(carrier.getMap()),
-                }),
-                () => {
-                  const { service, method } = _extractMethodAndService(name);
+              const { service, method } = _extractMethodAndService(name);
 
-                  const span = instrumentation.tracer
-                    .startSpan(spanName, spanOptions)
-                    .setAttributes({
-                      [ATTR_RPC_SYSTEM]: AttributeValues.RPC_SYSTEM,
-                      [ATTR_RPC_METHOD]: method,
-                      [ATTR_RPC_SERVICE]: service,
-                    });
+              const span = instrumentation.tracer
+                .startSpan(spanName, SERVER_SPAN_OPTIONS, extractedContext)
+                .setAttributes({
+                  [ATTR_RPC_SYSTEM]: AttributeValues.RPC_SYSTEM,
+                  [ATTR_RPC_METHOD]: method,
+                  [ATTR_RPC_SERVICE]: service,
+                });
 
-                  instrumentation._metadataCapture.server.captureRequestMetadata(
-                    span,
-                    call.metadata
-                  );
+              const serverMetadataCapture =
+                instrumentation._metadataCapture.server;
+              if (serverMetadataCapture.captureRequestMetadata) {
+                serverMetadataCapture.captureRequestMetadata(
+                  span,
+                  call.metadata
+                );
+              }
 
-                  instrumentation._wrap(
-                    call,
-                    'sendMetadata',
-                    originalSendMetadata => (responseMetadata: Metadata) => {
-                      instrumentation._metadataCapture.server.captureResponseMetadata(
-                        span,
-                        responseMetadata
-                      );
-                      originalSendMetadata.call(call, responseMetadata);
-                    }
-                  );
+              if (
+                serverMetadataCapture.captureResponseMetadata &&
+                typeof call.sendMetadata === 'function'
+              ) {
+                const captureResponseMetadata =
+                  serverMetadataCapture.captureResponseMetadata;
+                const originalSendMetadata = call.sendMetadata;
+                call.sendMetadata = (responseMetadata: Metadata) => {
+                  captureResponseMetadata(span, responseMetadata);
+                  originalSendMetadata.call(call, responseMetadata);
+                };
+              }
 
-                  context.with(trace.setSpan(context.active(), span), () => {
-                    handleServerFunction.call(
-                      self,
-                      span,
-                      type,
-                      originalFunc,
-                      call,
-                      callback
-                    );
-                  });
-                }
-              );
+              context.with(trace.setSpan(extractedContext, span), () => {
+                handleServerFunction.call(
+                  self,
+                  span,
+                  type,
+                  originalFunc,
+                  call,
+                  callback
+                );
+              });
             };
           }
         );
@@ -533,6 +549,10 @@ export class GrpcInstrumentation extends InstrumentationBase<GrpcInstrumentation
 
   private _createMetadataCapture(): metadataCaptureType {
     const config = this.getConfig();
+    const serverRequestMetadata =
+      config.metadataToSpanAttributes?.server?.requestMetadata;
+    const serverResponseMetadata =
+      config.metadataToSpanAttributes?.server?.responseMetadata;
 
     return {
       client: {
@@ -546,14 +566,12 @@ export class GrpcInstrumentation extends InstrumentationBase<GrpcInstrumentation
         ),
       },
       server: {
-        captureRequestMetadata: metadataCapture(
-          'request',
-          config.metadataToSpanAttributes?.server?.requestMetadata ?? []
-        ),
-        captureResponseMetadata: metadataCapture(
-          'response',
-          config.metadataToSpanAttributes?.server?.responseMetadata ?? []
-        ),
+        captureRequestMetadata: serverRequestMetadata?.length
+          ? metadataCapture('request', serverRequestMetadata)
+          : undefined,
+        captureResponseMetadata: serverResponseMetadata?.length
+          ? metadataCapture('response', serverResponseMetadata)
+          : undefined,
       },
     };
   }
