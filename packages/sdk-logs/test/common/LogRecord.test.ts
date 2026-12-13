@@ -198,6 +198,34 @@ describe('LogRecord', () => {
       assert.strictEqual(logRecord.attributes[ATTR_EXCEPTION_MESSAGE], '42');
     });
 
+    it('should set exception.message for symbol exceptions', () => {
+      const logRecordData: logsAPI.LogRecord = {
+        exception: Symbol('<timeout>'),
+      };
+      const { logRecord } = setup(undefined, logRecordData);
+
+      assert.strictEqual(
+        logRecord.attributes[ATTR_EXCEPTION_MESSAGE],
+        'Symbol(<timeout>)'
+      );
+    });
+
+    it('should warn without throwing for an object with no prototype', () => {
+      const warnSpy = sinon.stub(diag, 'warn');
+      const exception = Object.create(null);
+      const logRecordData: logsAPI.LogRecord = { exception };
+
+      try {
+        setup(undefined, logRecordData);
+
+        assert.ok(
+          warnSpy.calledOnceWith('Failed to record an exception', exception)
+        );
+      } finally {
+        warnSpy.restore();
+      }
+    });
+
     it('should warn when exception has no useful fields', () => {
       const warnSpy = sinon.stub(diag, 'warn');
       const logRecordData: logsAPI.LogRecord = {

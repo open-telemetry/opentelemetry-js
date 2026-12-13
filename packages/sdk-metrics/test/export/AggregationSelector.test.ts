@@ -4,7 +4,6 @@
  */
 
 import * as assert from 'assert';
-import type { AggregationTemporalitySelector } from '../../src/export/AggregationSelector';
 import {
   CumulativeTemporalitySelector,
   DeltaTemporalitySelector,
@@ -27,22 +26,13 @@ const allInstrumentTypes = [
   InstrumentType.OBSERVABLE_GAUGE,
 ];
 
-function temporalityOf(
-  selector: AggregationTemporalitySelector,
-  instrumentType: InstrumentType
-): string {
-  return selector(instrumentType) === AggregationTemporality.DELTA
-    ? 'delta'
-    : 'cumulative';
-}
-
 describe('AggregationSelector', () => {
   describe('CumulativeTemporalitySelector', () => {
     it('selects cumulative for every instrument type', () => {
       for (const instrumentType of allInstrumentTypes) {
         assert.strictEqual(
-          temporalityOf(CumulativeTemporalitySelector, instrumentType),
-          'cumulative',
+          CumulativeTemporalitySelector(instrumentType),
+          AggregationTemporality.CUMULATIVE,
           `unexpected temporality for ${instrumentType}`
         );
       }
@@ -51,18 +41,21 @@ describe('AggregationSelector', () => {
 
   describe('DeltaTemporalitySelector', () => {
     it('selects delta except for up-down counters', () => {
-      const expected = new Map<InstrumentType, string>([
-        [InstrumentType.COUNTER, 'delta'],
-        [InstrumentType.OBSERVABLE_COUNTER, 'delta'],
-        [InstrumentType.GAUGE, 'delta'],
-        [InstrumentType.HISTOGRAM, 'delta'],
-        [InstrumentType.OBSERVABLE_GAUGE, 'delta'],
-        [InstrumentType.UP_DOWN_COUNTER, 'cumulative'],
-        [InstrumentType.OBSERVABLE_UP_DOWN_COUNTER, 'cumulative'],
+      const expected = new Map<InstrumentType, AggregationTemporality>([
+        [InstrumentType.COUNTER, AggregationTemporality.DELTA],
+        [InstrumentType.OBSERVABLE_COUNTER, AggregationTemporality.DELTA],
+        [InstrumentType.GAUGE, AggregationTemporality.DELTA],
+        [InstrumentType.HISTOGRAM, AggregationTemporality.DELTA],
+        [InstrumentType.OBSERVABLE_GAUGE, AggregationTemporality.DELTA],
+        [InstrumentType.UP_DOWN_COUNTER, AggregationTemporality.CUMULATIVE],
+        [
+          InstrumentType.OBSERVABLE_UP_DOWN_COUNTER,
+          AggregationTemporality.CUMULATIVE,
+        ],
       ]);
       for (const [instrumentType, temporality] of expected) {
         assert.strictEqual(
-          temporalityOf(DeltaTemporalitySelector, instrumentType),
+          DeltaTemporalitySelector(instrumentType),
           temporality,
           `unexpected temporality for ${instrumentType}`
         );
@@ -72,18 +65,21 @@ describe('AggregationSelector', () => {
 
   describe('LowMemoryTemporalitySelector', () => {
     it('selects delta only for counters and histograms', () => {
-      const expected = new Map<InstrumentType, string>([
-        [InstrumentType.COUNTER, 'delta'],
-        [InstrumentType.HISTOGRAM, 'delta'],
-        [InstrumentType.GAUGE, 'cumulative'],
-        [InstrumentType.OBSERVABLE_COUNTER, 'cumulative'],
-        [InstrumentType.OBSERVABLE_GAUGE, 'cumulative'],
-        [InstrumentType.UP_DOWN_COUNTER, 'cumulative'],
-        [InstrumentType.OBSERVABLE_UP_DOWN_COUNTER, 'cumulative'],
+      const expected = new Map<InstrumentType, AggregationTemporality>([
+        [InstrumentType.COUNTER, AggregationTemporality.DELTA],
+        [InstrumentType.HISTOGRAM, AggregationTemporality.DELTA],
+        [InstrumentType.GAUGE, AggregationTemporality.CUMULATIVE],
+        [InstrumentType.OBSERVABLE_COUNTER, AggregationTemporality.CUMULATIVE],
+        [InstrumentType.OBSERVABLE_GAUGE, AggregationTemporality.CUMULATIVE],
+        [InstrumentType.UP_DOWN_COUNTER, AggregationTemporality.CUMULATIVE],
+        [
+          InstrumentType.OBSERVABLE_UP_DOWN_COUNTER,
+          AggregationTemporality.CUMULATIVE,
+        ],
       ]);
       for (const [instrumentType, temporality] of expected) {
         assert.strictEqual(
-          temporalityOf(LowMemoryTemporalitySelector, instrumentType),
+          LowMemoryTemporalitySelector(instrumentType),
           temporality,
           `unexpected temporality for ${instrumentType}`
         );

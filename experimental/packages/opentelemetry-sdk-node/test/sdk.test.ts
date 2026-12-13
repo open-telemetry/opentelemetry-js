@@ -12,6 +12,7 @@ import {
   logs,
   metrics,
   DiagConsoleLogger,
+  createNoopMeter,
 } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { W3CTraceContextPropagator } from '@opentelemetry/core';
@@ -65,9 +66,14 @@ import { OTLPTraceExporter as OTLPProtoTraceExporter } from '@opentelemetry/expo
 import { OTLPTraceExporter as OTLPGrpcTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc';
 import { ZipkinExporter } from '@opentelemetry/exporter-zipkin';
 
-import { NOOP_COUNTER_METRIC } from '../../../../api/src/metrics/NoopMeter';
 import { ATTR_HOST_NAME, ATTR_PROCESS_PID } from '../src/semconv';
-import { NOOP_HISTOGRAM_METRIC } from '../../../../api/src/metrics/NoopMeter';
+
+// The noop meter hands out shared singleton instruments, so these can be used
+// to check whether a self-observability metric is a noop without reaching into
+// the API's internals.
+const noopMeter = createNoopMeter();
+const NOOP_COUNTER_METRIC = noopMeter.createCounter('noop');
+const NOOP_HISTOGRAM_METRIC = noopMeter.createHistogram('noop');
 
 function assertDefaultContextManagerRegistered() {
   assert.ok(
@@ -108,7 +114,7 @@ describe('NodeSDK', () => {
     setGlobalLoggerProviderSpy = Sinon.spy(logs, 'setGlobalLoggerProvider');
 
     // need to set these to none, since the default value is 'otlp'. Tests either
-    // provide exporters programatically or reset to an appropriate value.
+    // provide exporters programmatically or reset to an appropriate value.
     process.env.OTEL_TRACES_EXPORTER = 'none';
     process.env.OTEL_LOGS_EXPORTER = 'none';
     process.env.OTEL_METRICS_EXPORTER = 'none';
@@ -731,6 +737,39 @@ describe('NodeSDK', () => {
 
     await sdk.shutdown();
     delete process.env.OTEL_TRACES_EXPORTER;
+  });
+
+  describe('shutdown', () => {
+    it('should wait for every provider before rejecting', async () => {
+      const failure = new Error('final export failed');
+      let meterProviderFinished = false;
+      Sinon.stub(TracerProvider.prototype, 'shutdown').rejects(failure);
+      Sinon.stub(MeterProvider.prototype, 'shutdown').callsFake(
+        () =>
+          new Promise<void>(resolve =>
+            setTimeout(() => {
+              meterProviderFinished = true;
+              resolve();
+            }, 10)
+          )
+      );
+      const sdk = new NodeSDK({
+        spanProcessors: [new NoopSpanProcessor()],
+        metricReaders: [
+          new PeriodicExportingMetricReader({
+            exporter: new ConsoleMetricExporter(),
+          }),
+        ],
+        autoDetectResources: false,
+      });
+      sdk.start();
+
+      await assert.rejects(sdk.shutdown(), error => {
+        assert.strictEqual(error, failure);
+        assert.strictEqual(meterProviderFinished, true);
+        return true;
+      });
+    });
   });
 
   describe('detectResources', async () => {

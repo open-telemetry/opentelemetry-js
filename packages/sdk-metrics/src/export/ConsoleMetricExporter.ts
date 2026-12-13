@@ -32,8 +32,7 @@ export interface ConsoleMetricExporterOptions {
    * preference means cumulative.
    */
   temporalityPreference?:
-    | AggregationTemporalityPreference
-    | AggregationTemporality;
+    AggregationTemporalityPreference | AggregationTemporality;
   /**
    * Aggregation selector, as used by declarative configuration's
    * `default_histogram_aggregation`. An unspecified preference leaves every

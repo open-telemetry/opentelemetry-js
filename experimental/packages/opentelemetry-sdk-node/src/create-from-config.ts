@@ -31,6 +31,7 @@ import {
   AlwaysOnSampler,
   BatchSpanProcessor,
   ConsoleSpanExporter,
+  createAlwaysRecordSampler,
   ParentBasedSampler,
   RandomIdGenerator,
   SimpleSpanProcessor,
@@ -71,6 +72,7 @@ import {
 import { AggregationTemporalityPreference } from '@opentelemetry/exporter-metrics-otlp-http';
 import type {
   AggregationConfigModel,
+  AlwaysRecordSamplerConfigModel,
   AttributeLimitsConfigModel,
   Base2ExponentialBucketHistogramAggregationConfigModel,
   BatchLogRecordProcessorConfigModel,
@@ -112,12 +114,12 @@ import type {
   TraceIdRatioBasedSamplerConfigModel,
   TracerProviderConfigModel,
   ViewConfigModel,
-} from '@opentelemetry/configuration';
+} from '@opentelemetry/sdk-config';
 import {
   mergeHeadersConfig,
   mergePropagatorCompositeConfig,
   mergeResourceAttributesConfig,
-} from '@opentelemetry/configuration';
+} from '@opentelemetry/sdk-config';
 import type {
   LogRecordExporter,
   LogRecordProcessor,
@@ -781,8 +783,7 @@ function aggregationTemporalityPreferenceFromConfig(
  */
 function aggregationSelectorFromConfig(
   default_histogram_aggregation:
-    | ExporterDefaultHistogramAggregationConfigModel
-    | undefined
+    ExporterDefaultHistogramAggregationConfigModel | undefined
 ): AggregationSelector | undefined {
   if (default_histogram_aggregation == null) {
     return undefined;
@@ -1200,7 +1201,7 @@ function createViewOptionsFromConfig(view: ViewConfigModel): ViewOptions {
   if (view.stream.name) {
     viewOptions.name = view.stream.name;
   }
-  if (view.stream.description) {
+  if (view.stream.description != null) {
     viewOptions.description = view.stream.description;
   }
   if (view.stream.aggregation) {
@@ -1263,19 +1264,36 @@ export function createMeterProviderFromConfig(
   resource: Resource,
   meter_provider: MeterProviderConfigModel
 ): MeterProvider {
-  const readers = meter_provider.readers.map(reader =>
-    createMetricReaderFromConfig(reg, reader)
-  );
+  const viewMatchingMode =
+    meter_provider['view_matching_mode/development'] ?? undefined;
+  if (
+    viewMatchingMode !== undefined &&
+    viewMatchingMode !== 'independent' &&
+    viewMatchingMode !== 'composable'
+  ) {
+    throw new Error(
+      `unknown view_matching_mode/development in configuration: "${String(viewMatchingMode)}"`
+    );
+  }
   const views = meter_provider.views?.map(createViewOptionsFromConfig);
 
   // TODO(5147): exemplar_filter when sdk-metrics package supports it
   // TODO(6952): meter_configurator/development when sdk-metrics package supports it
-  checkConfigUse('MeterProvider', meter_provider, ['readers', 'views']);
+  checkConfigUse('MeterProvider', meter_provider, [
+    'readers',
+    'views',
+    'view_matching_mode/development',
+  ]);
+
+  const readers = meter_provider.readers.map(reader =>
+    createMetricReaderFromConfig(reg, reader)
+  );
 
   return new MeterProvider({
     resource,
     readers,
     views,
+    viewMatchingMode,
     // Note: sdkMetricsEnabled not configurable via decl conf. Once SDK health metrics are stabilized, they will be on by default.
   });
 }
@@ -1417,6 +1435,17 @@ function createSpanProcessorFromConfig(
   }
 }
 
+function createAlwaysRecordSamplerFromConfig(
+  reg: ComponentProviderRegistry,
+  properties: ConfigProperties
+): Sampler {
+  checkConfigUse('AlwaysRecordSampler', properties!, ['root']);
+  const props = properties as unknown as AlwaysRecordSamplerConfigModel;
+  return createAlwaysRecordSampler(
+    mustCreateSamplerFromConfig(reg, props.root)
+  );
+}
+
 function createTraceIdRatioBasedSamplerFromConfig(
   _reg: ComponentProviderRegistry,
   properties: ConfigProperties
@@ -1473,6 +1502,13 @@ export function createSamplerFromConfig(
   if (!samplerConfig) {
     return undefined;
   }
+  return mustCreateSamplerFromConfig(reg, samplerConfig);
+}
+
+function mustCreateSamplerFromConfig(
+  reg: ComponentProviderRegistry,
+  samplerConfig: SamplerConfigModel
+): Sampler {
   const [name, properties] = mustSingleEntry(samplerConfig, 'Sampler');
   const provider = reg['Sampler']?.[name];
   if (provider) {
@@ -1568,13 +1604,9 @@ export function getBuiltinComponentProviderRegistry(): ComponentProviderRegistry
     Sampler: {
       always_off: () => new AlwaysOffSampler(),
       always_on: () => new AlwaysOnSampler(),
+      always_record: createAlwaysRecordSamplerFromConfig,
       trace_id_ratio_based: createTraceIdRatioBasedSamplerFromConfig,
       parent_based: createParentBasedSamplerFromConfig,
-      // TODO: always_record, once there is a release of opentelemetry-configuration with https://github.com/open-telemetry/opentelemetry-configuration/pull/698
-      // case 'always_record': {
-      //   const props = properties as AlwaysRecordConfigModel;
-      //   return createAlwaysRecordSampler(createSamplerFromConfig(reg, props.root));
-      // }
       // TODO(6961): composite/development
       // TODO(6541): probability/development (via composite support for?)
       // TODO(later): Consider supporting jaeger_remote/development if requested by a user. Only consider `sampler-jaeger-remote` package after axios dep is dropped in #6963.
