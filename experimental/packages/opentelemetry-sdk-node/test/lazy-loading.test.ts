@@ -5,11 +5,13 @@
 
 import * as assert from 'assert';
 import { execFileSync } from 'child_process';
+import * as fs from 'fs';
 import * as path from 'path';
+import { pathToFileURL } from 'url';
 
 const distIndex = path.resolve(__dirname, '../dist/index.cjs');
-const distIndexMjsUrl =
-  'file://' + path.resolve(__dirname, '../dist/index.mjs');
+const distIndexMjs = path.resolve(__dirname, '../dist/index.mjs');
+const distIndexMjsUrl = pathToFileURL(distIndexMjs).href;
 
 function getCleanEnv(otelEnv: Record<string, string> = {}): NodeJS.ProcessEnv {
   const env = { ...process.env };
@@ -19,17 +21,6 @@ function getCleanEnv(otelEnv: Record<string, string> = {}): NodeJS.ProcessEnv {
     }
   }
   return { ...env, ...otelEnv };
-}
-
-function runAndCheckModules(
-  script: string,
-  otelEnv: Record<string, string> = {}
-): string[] {
-  const out = execFileSync(process.execPath, ['-e', script], {
-    env: getCleanEnv(otelEnv),
-    encoding: 'utf8',
-  });
-  return JSON.parse(out);
 }
 
 // Prints the package names of the CommonJS modules in require.cache. In an
@@ -56,6 +47,17 @@ const PRINT_REQUIRED_PACKAGE_NAMES = `
   process.stdout.write(JSON.stringify([...names].sort()));
 `;
 
+function runCjsAndListRequiredPackages(
+  script: string,
+  otelEnv: Record<string, string> = {}
+): string[] {
+  const out = execFileSync(process.execPath, ['-e', script], {
+    env: getCleanEnv(otelEnv),
+    encoding: 'utf8',
+  });
+  return JSON.parse(out);
+}
+
 function runEsmAndListRequiredPackages(script: string): string[] {
   const out = execFileSync(
     process.execPath,
@@ -65,30 +67,41 @@ function runEsmAndListRequiredPackages(script: string): string[] {
   return JSON.parse(out);
 }
 
-const UNUSED_DEFAULT_MODULES = [
-  'sdk-config',
-  'node_modules/yaml',
-  'exporter-zipkin',
-  'exporter-prometheus',
-  'propagator-b3',
-  'exporter-trace-otlp-grpc',
-  'exporter-metrics-otlp-grpc',
-  'exporter-logs-otlp-grpc',
-  'otlp-grpc-exporter-base',
-  'exporter-trace-otlp-http',
-  'exporter-logs-otlp-http',
+const UNUSED_DEFAULT_PACKAGES = [
+  '@opentelemetry/sdk-config',
+  'yaml',
+  '@opentelemetry/exporter-zipkin',
+  '@opentelemetry/exporter-prometheus',
+  '@opentelemetry/propagator-b3',
+  '@opentelemetry/exporter-trace-otlp-grpc',
+  '@opentelemetry/exporter-metrics-otlp-grpc',
+  '@opentelemetry/exporter-logs-otlp-grpc',
+  '@opentelemetry/otlp-grpc-exporter-base',
+  '@opentelemetry/exporter-trace-otlp-http',
+  '@opentelemetry/exporter-logs-otlp-http',
 ];
 
-describe('sdk-node lazy loading', () => {
+describe('sdk-node lazy loading', function () {
+  // Spawning child Node processes can exceed Mocha's 2s default in CI, especially on Windows.
+  this.timeout(30000);
+
+  before(() => {
+    assert.ok(
+      fs.existsSync(distIndex) && fs.existsSync(distIndexMjs),
+      'dist/ build artifacts are missing; run `npm run compile` before running lazy-loading tests'
+    );
+  });
+
   it('does not load sdk-config or any optional exporters when processors are empty', () => {
     const forbidden = [
-      ...UNUSED_DEFAULT_MODULES,
-      'exporter-metrics-otlp-http',
-      'exporter-trace-otlp-proto',
-      'exporter-metrics-otlp-proto',
-      'exporter-logs-otlp-proto',
+      ...UNUSED_DEFAULT_PACKAGES,
+      '@opentelemetry/otlp-exporter-base',
+      '@opentelemetry/exporter-metrics-otlp-http',
+      '@opentelemetry/exporter-trace-otlp-proto',
+      '@opentelemetry/exporter-metrics-otlp-proto',
+      '@opentelemetry/exporter-logs-otlp-proto',
     ];
-    const loaded = runAndCheckModules(`
+    const loaded = runCjsAndListRequiredPackages(`
       const { NodeSDK } = require(${JSON.stringify(distIndex)});
       const sdk = new NodeSDK({
         spanProcessors: [],
@@ -97,61 +110,54 @@ describe('sdk-node lazy loading', () => {
         autoDetectResources: false,
       });
       sdk.start();
-      const cache = Object.keys(require.cache);
-      const found = ${JSON.stringify(forbidden)}.filter(name =>
-        cache.some(f => f.includes(name))
-      );
-      process.stdout.write(JSON.stringify(found));
+      ${PRINT_REQUIRED_PACKAGE_NAMES}
       void sdk.shutdown();
     `);
-    assert.deepStrictEqual(loaded, []);
+    assert.deepStrictEqual(
+      forbidden.filter(name => loaded.includes(name)),
+      []
+    );
   });
 
   it('does not load sdk-config or unused exporters under default NodeSDK http/protobuf config', () => {
-    const loaded = runAndCheckModules(`
+    const loaded = runCjsAndListRequiredPackages(`
       const { NodeSDK } = require(${JSON.stringify(distIndex)});
       const sdk = new NodeSDK({ autoDetectResources: false });
       sdk.start();
-      const cache = Object.keys(require.cache);
-      const found = ${JSON.stringify(UNUSED_DEFAULT_MODULES)}.filter(name =>
-        cache.some(f => f.includes(name))
-      );
-      process.stdout.write(JSON.stringify(found));
+      ${PRINT_REQUIRED_PACKAGE_NAMES}
       void sdk.shutdown();
     `);
-    assert.deepStrictEqual(loaded, []);
+    assert.deepStrictEqual(
+      UNUSED_DEFAULT_PACKAGES.filter(name => loaded.includes(name)),
+      []
+    );
   });
 
   it('does not load sdk-config or unused exporters when using startNodeSdk() with env config', () => {
-    const loaded = runAndCheckModules(`
+    const loaded = runCjsAndListRequiredPackages(`
       const { startNodeSdk } = require(${JSON.stringify(distIndex)});
       const sdk = startNodeSdk({ resourceDetectors: [] });
-      const cache = Object.keys(require.cache);
-      const found = ${JSON.stringify(UNUSED_DEFAULT_MODULES)}.filter(name =>
-        cache.some(f => f.includes(name))
-      );
-      process.stdout.write(JSON.stringify(found));
+      ${PRINT_REQUIRED_PACKAGE_NAMES}
       void sdk.shutdown();
     `);
-    assert.deepStrictEqual(loaded, []);
+    assert.deepStrictEqual(
+      UNUSED_DEFAULT_PACKAGES.filter(name => loaded.includes(name)),
+      []
+    );
   });
 
   it('loads an optional exporter or propagator once it is selected', () => {
     const selected = [
-      'propagator-b3',
-      'exporter-zipkin',
-      'exporter-trace-otlp-grpc',
+      '@opentelemetry/propagator-b3',
+      '@opentelemetry/exporter-zipkin',
+      '@opentelemetry/exporter-trace-otlp-grpc',
     ];
-    const loaded = runAndCheckModules(
+    const loaded = runCjsAndListRequiredPackages(
       `
       const { NodeSDK } = require(${JSON.stringify(distIndex)});
       const sdk = new NodeSDK({ autoDetectResources: false });
       sdk.start();
-      const cache = Object.keys(require.cache);
-      const found = ${JSON.stringify(selected)}.filter(name =>
-        cache.some(f => f.includes(name))
-      );
-      process.stdout.write(JSON.stringify(found));
+      ${PRINT_REQUIRED_PACKAGE_NAMES}
       void sdk.shutdown();
     `,
       {
@@ -160,7 +166,10 @@ describe('sdk-node lazy loading', () => {
         OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: 'grpc',
       }
     );
-    assert.deepStrictEqual(loaded, selected);
+    assert.deepStrictEqual(
+      selected.filter(name => loaded.includes(name)),
+      selected
+    );
   });
 
   // The ESM build resolves #deps to static imports. Loading through require()

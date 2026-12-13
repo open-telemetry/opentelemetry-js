@@ -24,6 +24,7 @@ describe('#deps variants', () => {
       const fromLazy = lazyDeps[name]() as unknown as Record<string, unknown>;
       const fromEager = eagerDeps[name]() as unknown as Record<string, unknown>;
       for (const member of Object.keys(fromEager)) {
+        assert.notStrictEqual(fromEager[member], undefined, member);
         assert.strictEqual(fromEager[member], fromLazy[member], member);
       }
     });
