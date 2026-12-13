@@ -5,7 +5,7 @@
 
 import * as assert from 'assert';
 import { diag } from '@opentelemetry/api';
-import type { HistogramMetricData, DataPoint } from '../src';
+import type { HistogramMetricData, DataPoint, ViewMatchingMode } from '../src';
 import { MeterProvider, InstrumentType, DataPointType } from '../src';
 import {
   assertScopeMetrics,
@@ -21,7 +21,10 @@ import {
 import { TestMetricReader } from './export/TestMetricReader';
 import * as sinon from 'sinon';
 import { Meter } from '../src/Meter';
-import { createAllowListAttributesProcessor } from '../src/view/AttributesProcessor';
+import {
+  createAllowListAttributesProcessor,
+  createDenyListAttributesProcessor,
+} from '../src/view/AttributesProcessor';
 import { AggregationType } from '../src/view/AggregationOption';
 import {
   defaultResource,
@@ -927,6 +930,420 @@ describe('MeterProvider', () => {
       await meterProvider.forceFlush();
       assert.strictEqual(reader1ForceFlushSpy.callCount, 2);
       assert.strictEqual(reader2ForceFlushSpy.callCount, 2);
+    });
+  });
+
+  describe('viewMatchingMode', () => {
+    it('should warn and fall back to independent mode when given an unsupported value', async () => {
+      const warnSpy = sinon.spy(diag, 'warn');
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({
+        resource: testResource,
+        readers: [reader],
+        viewMatchingMode: 'unsupported' as unknown as ViewMatchingMode,
+        views: [
+          {
+            instrumentName: 'http.client.request.duration',
+            name: 'http.client.latency',
+            aggregation: { type: AggregationType.SUM },
+          },
+          {
+            instrumentName: '*',
+            attributesProcessors: [
+              createDenyListAttributesProcessor(['http.response.status_code']),
+            ],
+          },
+        ],
+      });
+
+      assert.ok(
+        warnSpy.calledWithMatch(
+          'Unsupported viewMatchingMode "unsupported", falling back to "independent"'
+        )
+      );
+
+      const meter = meterProvider.getMeter('otelhttp');
+      const hist = meter.createHistogram('http.client.request.duration');
+      hist.record(42, {
+        'http.request.method': 'GET',
+        'http.response.status_code': 200,
+      });
+
+      const { resourceMetrics, errors } = await reader.collect();
+      assert.strictEqual(errors.length, 0);
+      // In independent mode, two separate streams are produced.
+      assert.strictEqual(resourceMetrics.scopeMetrics[0].metrics.length, 2);
+    });
+
+    it('should compose rename, aggregation, description, and attribute filtering into one stream', async () => {
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({
+        resource: testResource,
+        readers: [reader],
+        viewMatchingMode: 'composable',
+        views: [
+          {
+            meterName: 'otelhttp',
+            instrumentName: 'http.client.request.duration',
+            name: 'http.client.latency',
+            description: 'Client request latency sum',
+            aggregation: { type: AggregationType.SUM },
+          },
+          {
+            meterName: 'otelhttp',
+            attributesProcessors: [
+              createDenyListAttributesProcessor(['http.response.status_code']),
+            ],
+          },
+        ],
+      });
+
+      const meter = meterProvider.getMeter('otelhttp');
+      const hist = meter.createHistogram('http.client.request.duration');
+      hist.record(42, {
+        'http.request.method': 'GET',
+        'http.response.status_code': 200,
+      });
+
+      const { resourceMetrics, errors } = await reader.collect();
+      assert.strictEqual(errors.length, 0);
+      assert.strictEqual(resourceMetrics.scopeMetrics.length, 1);
+      assert.strictEqual(resourceMetrics.scopeMetrics[0].metrics.length, 1);
+
+      const metric = resourceMetrics.scopeMetrics[0].metrics[0];
+      assertMetricData(metric, DataPointType.SUM, {
+        name: 'http.client.latency',
+        description: 'Client request latency sum',
+        type: InstrumentType.HISTOGRAM,
+      });
+      assert.strictEqual(metric.dataPoints.length, 1);
+      assertPartialDeepStrictEqual(metric.dataPoints[0], {
+        attributes: { 'http.request.method': 'GET' },
+        value: 42,
+      });
+    });
+
+    it('should compose attribute filters using logical AND across views', async () => {
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({
+        resource: testResource,
+        readers: [reader],
+        viewMatchingMode: 'composable',
+        views: [
+          {
+            instrumentName: 'test-counter',
+            attributesProcessors: [
+              createAllowListAttributesProcessor(['a', 'b', 'c']),
+            ],
+          },
+          {
+            instrumentName: '*',
+            attributesProcessors: [
+              createAllowListAttributesProcessor(['b', 'c', 'd']),
+            ],
+          },
+          {
+            instrumentName: '*',
+            attributesProcessors: [createDenyListAttributesProcessor(['c'])],
+          },
+        ],
+      });
+
+      const meter = meterProvider.getMeter('test');
+      const counter = meter.createCounter('test-counter');
+      counter.add(5, { a: '1', b: '2', c: '3', d: '4', e: '5' });
+
+      const { resourceMetrics, errors } = await reader.collect();
+      assert.strictEqual(errors.length, 0);
+      assert.strictEqual(resourceMetrics.scopeMetrics[0].metrics.length, 1);
+      assertPartialDeepStrictEqual(
+        resourceMetrics.scopeMetrics[0].metrics[0].dataPoints[0],
+        {
+          attributes: { b: '2' },
+          value: 5,
+        }
+      );
+    });
+
+    it('should honor advice.explicitBucketBoundaries when no view overrides aggregation or last explicit aggregation is DEFAULT', async () => {
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({
+        resource: testResource,
+        readers: [reader],
+        viewMatchingMode: 'composable',
+        views: [
+          {
+            instrumentName: 'advised-hist-default',
+            aggregation: {
+              type: AggregationType.EXPLICIT_BUCKET_HISTOGRAM,
+              options: { boundaries: [1, 2] },
+            },
+          },
+          {
+            instrumentName: 'advised-hist-default',
+            aggregation: { type: AggregationType.DEFAULT },
+          },
+          {
+            instrumentName: 'advised-hist-override',
+            aggregation: {
+              type: AggregationType.EXPLICIT_BUCKET_HISTOGRAM,
+              options: { boundaries: [100, 200] },
+            },
+          },
+          {
+            instrumentName: '*',
+            attributesProcessors: [createDenyListAttributesProcessor(['drop'])],
+          },
+        ],
+      });
+
+      const meter = meterProvider.getMeter('test');
+      const histDefault = meter.createHistogram('advised-hist-default', {
+        advice: { explicitBucketBoundaries: [10, 20, 30] },
+      });
+      const histOverride = meter.createHistogram('advised-hist-override', {
+        advice: { explicitBucketBoundaries: [10, 20, 30] },
+      });
+
+      histDefault.record(15, { keep: '1', drop: '2' });
+      histOverride.record(150, { keep: '1', drop: '2' });
+
+      const { resourceMetrics, errors } = await reader.collect();
+      assert.strictEqual(errors.length, 0);
+      const metrics = resourceMetrics.scopeMetrics[0].metrics;
+      assert.strictEqual(metrics.length, 2);
+
+      const defaultMetric = metrics.find(
+        m => m.descriptor.name === 'advised-hist-default'
+      ) as HistogramMetricData;
+      const overrideMetric = metrics.find(
+        m => m.descriptor.name === 'advised-hist-override'
+      ) as HistogramMetricData;
+
+      assert.deepStrictEqual(
+        defaultMetric.dataPoints[0].value.buckets.boundaries,
+        [10, 20, 30]
+      );
+      assert.deepStrictEqual(defaultMetric.dataPoints[0].attributes, {
+        keep: '1',
+      });
+      assert.deepStrictEqual(
+        overrideMetric.dataPoints[0].value.buckets.boundaries,
+        [100, 200]
+      );
+      assert.deepStrictEqual(overrideMetric.dataPoints[0].attributes, {
+        keep: '1',
+      });
+    });
+
+    it('should allow specific view to re-enable metric after global DROP view', async () => {
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({
+        resource: testResource,
+        readers: [reader],
+        viewMatchingMode: 'composable',
+        views: [
+          {
+            instrumentName: '*',
+            aggregation: { type: AggregationType.DROP },
+          },
+          {
+            instrumentName: 'kept-counter',
+            aggregation: { type: AggregationType.DEFAULT },
+          },
+        ],
+      });
+
+      const meter = meterProvider.getMeter('test');
+      meter.createCounter('dropped-counter').add(1);
+      meter.createCounter('kept-counter').add(3);
+
+      const { resourceMetrics, errors } = await reader.collect();
+      assert.strictEqual(errors.length, 0);
+      assert.strictEqual(resourceMetrics.scopeMetrics.length, 1);
+      assert.strictEqual(resourceMetrics.scopeMetrics[0].metrics.length, 1);
+      assert.strictEqual(
+        resourceMetrics.scopeMetrics[0].metrics[0].descriptor.name,
+        'kept-counter'
+      );
+      assert.strictEqual(
+        resourceMetrics.scopeMetrics[0].metrics[0].dataPoints[0].value,
+        3
+      );
+    });
+
+    it('should apply last-wins aggregationCardinalityLimit across composed views', async () => {
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({
+        resource: testResource,
+        readers: [reader],
+        viewMatchingMode: 'composable',
+        views: [
+          {
+            instrumentName: 'limited-counter',
+            aggregationCardinalityLimit: 10,
+          },
+          {
+            instrumentName: '*',
+            aggregationCardinalityLimit: 2,
+          },
+          {
+            instrumentName: '*',
+            description: 'does not clear cardinality limit',
+          },
+        ],
+      });
+
+      const meter = meterProvider.getMeter('test');
+      const counter = meter.createCounter('limited-counter');
+      counter.add(1, { k: '1' });
+      counter.add(1, { k: '2' });
+      counter.add(1, { k: '3' });
+
+      const { resourceMetrics, errors } = await reader.collect();
+      assert.strictEqual(errors.length, 0);
+      const metric = resourceMetrics.scopeMetrics[0].metrics[0];
+      assert.strictEqual(
+        metric.descriptor.description,
+        'does not clear cardinality limit'
+      );
+      assert.strictEqual(metric.dataPoints.length, 2);
+      const overflowPoint = (metric.dataPoints as DataPoint<number>[]).find(
+        dp =>
+          Object.prototype.hasOwnProperty.call(
+            dp.attributes,
+            'otel.metric.overflow'
+          )
+      );
+      assert.ok(overflowPoint);
+      assert.strictEqual(overflowPoint.value, 2);
+    });
+
+    it('should create separate streams for distinct configured names and compose unnamed views into each', async () => {
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({
+        resource: testResource,
+        readers: [reader],
+        viewMatchingMode: 'composable',
+        views: [
+          {
+            instrumentName: 'base-counter',
+            name: 'stream-a',
+            description: 'desc a',
+          },
+          {
+            instrumentName: 'base-counter',
+            name: 'stream-b',
+            description: 'desc b',
+          },
+          {
+            instrumentName: '*',
+            attributesProcessors: [createDenyListAttributesProcessor(['drop'])],
+          },
+        ],
+      });
+
+      const meter = meterProvider.getMeter('test');
+      meter.createCounter('base-counter').add(7, { keep: 'yes', drop: 'no' });
+
+      const { resourceMetrics, errors } = await reader.collect();
+      assert.strictEqual(errors.length, 0);
+      const metrics = resourceMetrics.scopeMetrics[0].metrics;
+      assert.strictEqual(metrics.length, 2);
+      assert.strictEqual(metrics[0].descriptor.name, 'stream-a');
+      assert.strictEqual(metrics[0].descriptor.description, 'desc a');
+      assert.deepStrictEqual(metrics[0].dataPoints[0].attributes, {
+        keep: 'yes',
+      });
+      assert.strictEqual(metrics[1].descriptor.name, 'stream-b');
+      assert.strictEqual(metrics[1].descriptor.description, 'desc b');
+      assert.deepStrictEqual(metrics[1].dataPoints[0].attributes, {
+        keep: 'yes',
+      });
+    });
+
+    it('should compose views for asynchronous instruments', async () => {
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({
+        resource: testResource,
+        readers: [reader],
+        viewMatchingMode: 'composable',
+        views: [
+          {
+            instrumentName: 'async-counter',
+            name: 'renamed-async-counter',
+            description: 'composed async description',
+          },
+          {
+            instrumentName: '*',
+            attributesProcessors: [
+              createAllowListAttributesProcessor(['keep']),
+            ],
+          },
+        ],
+      });
+
+      const meter = meterProvider.getMeter('test');
+      const observable = meter.createObservableCounter('async-counter');
+      observable.addCallback(result => {
+        result.observe(10, { keep: 'yes', drop: 'no' });
+      });
+
+      const { resourceMetrics, errors } = await reader.collect();
+      assert.strictEqual(errors.length, 0);
+      const metrics = resourceMetrics.scopeMetrics[0].metrics;
+      assert.strictEqual(metrics.length, 1);
+      assertMetricData(metrics[0], DataPointType.SUM, {
+        name: 'renamed-async-counter',
+        description: 'composed async description',
+        type: InstrumentType.OBSERVABLE_COUNTER,
+      });
+      assertPartialDeepStrictEqual(metrics[0].dataPoints[0], {
+        attributes: { keep: 'yes' },
+        value: 10,
+      });
+    });
+
+    it('should produce a single storage and zero warnings when an instrument is created twice in composable mode', async () => {
+      const warnSpy = sinon.spy(diag, 'warn');
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({
+        resource: testResource,
+        readers: [reader],
+        viewMatchingMode: 'composable',
+        views: [
+          {
+            instrumentName: 'dup-counter',
+            attributesProcessors: [
+              createAllowListAttributesProcessor(['k1', 'k2']),
+            ],
+          },
+          {
+            instrumentName: 'dup-counter',
+            attributesProcessors: [
+              createAllowListAttributesProcessor(['k2', 'k3']),
+            ],
+          },
+        ],
+      });
+
+      const meter = meterProvider.getMeter('test');
+      const c1 = meter.createCounter('dup-counter');
+      const c2 = meter.createCounter('dup-counter');
+      c1.add(1, { k1: 'v1', k2: 'v2', k3: 'v3' });
+      c2.add(2, { k1: 'v1', k2: 'v2', k3: 'v3' });
+
+      const { resourceMetrics, errors } = await reader.collect();
+      assert.strictEqual(errors.length, 0);
+      assert.strictEqual(warnSpy.callCount, 0);
+      assert.strictEqual(resourceMetrics.scopeMetrics[0].metrics.length, 1);
+      assertPartialDeepStrictEqual(
+        resourceMetrics.scopeMetrics[0].metrics[0].dataPoints[0],
+        {
+          attributes: { k2: 'v2' },
+          value: 3,
+        }
+      );
     });
   });
 });

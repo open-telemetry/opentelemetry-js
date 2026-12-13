@@ -15,6 +15,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :rocket: Features
 
+* feat(sdk-metrics): add experimental `viewMatchingMode` option (`'independent' | 'composable'`) to `MeterProvider` [#7413](https://github.com/open-telemetry/opentelemetry-js/pull/7413) @dashpole
+
 ### :bug: Bug Fixes
 
 * fix(propagator-b3): only extract a `b3` header that is entirely a valid single-header value, instead of matching a valid-looking substring [#7459](https://github.com/open-telemetry/opentelemetry-js/pull/7459) @ketan-2905
