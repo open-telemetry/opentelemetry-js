@@ -87,9 +87,9 @@ export const LowMemoryTemporalitySelector: AggregationTemporalitySelector = (
  * Resolve an {@link AggregationTemporalityPreference} to the concrete
  * {@link AggregationTemporalitySelector} it denotes.
  *
- * Accepts a bare {@link AggregationTemporality} as well: the two enums are
- * deliberately kept numerically aligned for `DELTA` and `CUMULATIVE`, so a
- * caller that only cares about a fixed temporality can pass it directly.
+ * Accepts bare {@link AggregationTemporality} values as aliases for the
+ * corresponding preferences, whose `DELTA` and `CUMULATIVE` values are
+ * numerically aligned. `DELTA` still selects cumulative for up-down counters.
  * Anything that is not `DELTA` or `LOWMEMORY` resolves to cumulative, matching
  * the declarative-configuration default.
  */
