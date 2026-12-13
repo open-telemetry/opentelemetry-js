@@ -4,10 +4,7 @@
  */
 
 import type { ConfigurationModel } from '@opentelemetry/sdk-config';
-import {
-  parseConfigFile,
-  createConfigProvider,
-} from '@opentelemetry/sdk-config';
+import { loadSdkConfig } from './lazy-require';
 import type { ConfigProvider } from '@opentelemetry/api-config';
 import { config as configApi } from '@opentelemetry/api-config';
 import type { ContextManager, TextMapPropagator } from '@opentelemetry/api';
@@ -200,7 +197,7 @@ function startNodeSdkFromConfig(opts: StartSdkFromConfigOptions): NodeSdk {
 
   let config: ConfigurationModel;
   try {
-    config = parseConfigFile(opts.configFile);
+    config = loadSdkConfig().parseConfigFile(opts.configFile);
     if (opts.customizeConfig) {
       opts.customizeConfig(config);
     }
@@ -293,7 +290,7 @@ function createFromConfig(
       );
     }
 
-    components.configProvider = createConfigProvider(config);
+    components.configProvider = loadSdkConfig().createConfigProvider(config);
 
     if (config.logger_provider) {
       components.loggerProvider = createLoggerProviderFromConfig(

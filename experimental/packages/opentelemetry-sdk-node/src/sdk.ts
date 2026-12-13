@@ -36,9 +36,11 @@ import {
   ConsoleLogRecordExporter,
   SimpleLogRecordProcessor,
 } from '@opentelemetry/sdk-logs';
-import { OTLPLogExporter as OTLPHttpLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
-import { OTLPLogExporter as OTLPGrpcLogExporter } from '@opentelemetry/exporter-logs-otlp-grpc';
-import { OTLPLogExporter as OTLPProtoLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
+import {
+  loadOtlpGrpcLogExporter,
+  loadOtlpHttpLogExporter,
+  loadOtlpProtoLogExporter,
+} from './lazy-require';
 import type { IMetricReader, ViewOptions } from '@opentelemetry/sdk-metrics';
 import { MeterProvider } from '@opentelemetry/sdk-metrics';
 import type { SpanProcessor } from '@opentelemetry/sdk-trace';
@@ -344,20 +346,28 @@ export class NodeSDK {
           )?.trim() || 'http/protobuf'; // Using || to also fall back on empty string
 
         switch (protocol) {
-          case 'grpc':
-            exporters.push(new OTLPGrpcLogExporter());
+          case 'grpc': {
+            const { OTLPLogExporter } = loadOtlpGrpcLogExporter();
+            exporters.push(new OTLPLogExporter());
             break;
-          case 'http/json':
-            exporters.push(new OTLPHttpLogExporter());
+          }
+          case 'http/json': {
+            const { OTLPLogExporter } = loadOtlpHttpLogExporter();
+            exporters.push(new OTLPLogExporter());
             break;
-          case 'http/protobuf':
-            exporters.push(new OTLPProtoLogExporter());
+          }
+          case 'http/protobuf': {
+            const { OTLPLogExporter } = loadOtlpProtoLogExporter();
+            exporters.push(new OTLPLogExporter());
             break;
-          default:
+          }
+          default: {
             diag.warn(
               `Unsupported OTLP logs protocol: "${protocol}". Using http/protobuf.`
             );
-            exporters.push(new OTLPProtoLogExporter());
+            const { OTLPLogExporter } = loadOtlpProtoLogExporter();
+            exporters.push(new OTLPLogExporter());
+          }
         }
       } else if (exporter === 'console') {
         exporters.push(new ConsoleLogRecordExporter());

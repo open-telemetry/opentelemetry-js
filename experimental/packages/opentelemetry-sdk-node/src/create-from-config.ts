@@ -54,22 +54,23 @@ import {
   serviceInstanceIdDetector,
   serviceNameEnvDetector,
 } from '@opentelemetry/resources';
-import { OTLPLogExporter as OTLPHttpLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
-import { OTLPLogExporter as OTLPGrpcLogExporter } from '@opentelemetry/exporter-logs-otlp-grpc';
-import { OTLPLogExporter as OTLPProtoLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
-import { OTLPMetricExporter as OTLPGrpcMetricExporter } from '@opentelemetry/exporter-metrics-otlp-grpc';
-import { OTLPMetricExporter as OTLPHttpMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
-import { OTLPMetricExporter as OTLPProtoMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto';
-import { OTLPTraceExporter as OTLPProtoTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
-import { OTLPTraceExporter as OTLPHttpTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
-import { OTLPTraceExporter as OTLPGrpcTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc';
-import { CompressionAlgorithm } from '@opentelemetry/otlp-exporter-base';
+import type { AggregationTemporalityPreference } from '@opentelemetry/exporter-metrics-otlp-http';
 import {
-  createEmptyMetadata,
-  createInsecureCredentials,
-  createSslCredentials,
-} from '@opentelemetry/otlp-grpc-exporter-base';
-import { AggregationTemporalityPreference } from '@opentelemetry/exporter-metrics-otlp-http';
+  loadB3Propagator,
+  loadOtlpExporterBase,
+  loadOtlpGrpcExporterBase,
+  loadOtlpGrpcLogExporter,
+  loadOtlpGrpcMetricExporter,
+  loadOtlpGrpcTraceExporter,
+  loadOtlpHttpLogExporter,
+  loadOtlpHttpMetricExporter,
+  loadOtlpHttpTraceExporter,
+  loadOtlpProtoLogExporter,
+  loadOtlpProtoMetricExporter,
+  loadOtlpProtoTraceExporter,
+  loadPrometheusExporter,
+  loadSdkConfig,
+} from './lazy-require';
 import type {
   AggregationConfigModel,
   AlwaysRecordSamplerConfigModel,
@@ -114,11 +115,6 @@ import type {
   TracerProviderConfigModel,
   ViewConfigModel,
 } from '@opentelemetry/sdk-config';
-import {
-  mergeHeadersConfig,
-  mergePropagatorCompositeConfig,
-  mergeResourceAttributesConfig,
-} from '@opentelemetry/sdk-config';
 import type {
   LogRecordExporter,
   LogRecordProcessor,
@@ -130,7 +126,6 @@ import {
   SimpleLogRecordProcessor,
   LoggerProvider,
 } from '@opentelemetry/sdk-logs';
-import { B3InjectEncoding, B3Propagator } from '@opentelemetry/propagator-b3';
 import {
   CompositePropagator,
   W3CBaggagePropagator,
@@ -154,8 +149,6 @@ import {
   MeterProvider,
   PeriodicExportingMetricReader,
 } from '@opentelemetry/sdk-metrics';
-import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
-
 import type { ComponentProviderRegistry } from './component-provider';
 
 // ---- internal utilities
@@ -164,11 +157,11 @@ function getGrpcMetadataFromHeaders(
   headers: NameStringValuePairConfigModel[] | undefined,
   headersList?: string | null
 ) {
-  const headerValues = mergeHeadersConfig(headers, headersList);
+  const headerValues = loadSdkConfig().mergeHeadersConfig(headers, headersList);
   if (!headerValues || Object.keys(headerValues).length === 0) {
     return undefined;
   }
-  const metadata = createEmptyMetadata();
+  const metadata = loadOtlpGrpcExporterBase().createEmptyMetadata();
   for (const [name, value] of Object.entries(headerValues)) {
     metadata.set(name, value);
   }
@@ -303,7 +296,7 @@ function grpcCredentialsFromConfig(tls?: GrpcTlsConfigModel) {
   ]);
 
   if (tls?.insecure) {
-    return createInsecureCredentials();
+    return loadOtlpGrpcExporterBase().createInsecureCredentials();
   }
 
   const rootCert = tls.ca_file
@@ -316,7 +309,11 @@ function grpcCredentialsFromConfig(tls?: GrpcTlsConfigModel) {
     ? loadTlsConfigFile(tls.cert_file, 'cert_file')
     : undefined;
   if (rootCert || privateKey || certChain) {
-    return createSslCredentials(rootCert, privateKey, certChain);
+    return loadOtlpGrpcExporterBase().createSslCredentials(
+      rootCert,
+      privateKey,
+      certChain
+    );
   }
 
   return undefined;
@@ -356,7 +353,7 @@ export function createPropagatorFromConfig(
   reg: ComponentProviderRegistry,
   propagatorConfig: PropagatorConfigModel
 ): TextMapPropagator | undefined {
-  const configComposite = mergePropagatorCompositeConfig(
+  const configComposite = loadSdkConfig().mergePropagatorCompositeConfig(
     propagatorConfig.composite,
     propagatorConfig.composite_list
   );
@@ -516,7 +513,7 @@ export function createResourceFromConfig(
     }
   }
 
-  const configAttrs = mergeResourceAttributesConfig(
+  const configAttrs = loadSdkConfig().mergeResourceAttributesConfig(
     resourceConfig.attributes,
     resourceConfig.attributes_list
   );
@@ -580,13 +577,17 @@ function createHttpLogRecordExporterFromConfig(
     'encoding',
   ]);
   const props = properties as OtlpHttpExporterConfigModel;
+  const { CompressionAlgorithm } = loadOtlpExporterBase();
   const commonOpts = {
     compression:
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
     url: props?.endpoint ?? undefined,
-    headers: mergeHeadersConfig(props?.headers, props?.headers_list),
+    headers: loadSdkConfig().mergeHeadersConfig(
+      props?.headers,
+      props?.headers_list
+    ),
     timeoutMillis: validateExportTimeoutConfig(
       props?.timeout,
       'OtlpHttpExporter.timeout'
@@ -595,10 +596,14 @@ function createHttpLogRecordExporterFromConfig(
   };
   const encoding = props?.encoding ?? 'protobuf';
   switch (encoding) {
-    case 'json':
-      return new OTLPHttpLogExporter(commonOpts);
-    case 'protobuf':
-      return new OTLPProtoLogExporter(commonOpts);
+    case 'json': {
+      const { OTLPLogExporter } = loadOtlpHttpLogExporter();
+      return new OTLPLogExporter(commonOpts);
+    }
+    case 'protobuf': {
+      const { OTLPLogExporter } = loadOtlpProtoLogExporter();
+      return new OTLPLogExporter(commonOpts);
+    }
     default:
       throw new Error(
         `unknown OtlpHttpExporter encoding in configuration: "${encoding}"`
@@ -619,7 +624,9 @@ function createOtlpGrpcLogRecordExporterFromConfig(
     'headers_list',
   ]);
   const props = properties as OtlpGrpcExporterConfigModel;
-  return new OTLPGrpcLogExporter({
+  const { CompressionAlgorithm } = loadOtlpExporterBase();
+  const { OTLPLogExporter } = loadOtlpGrpcLogExporter();
+  return new OTLPLogExporter({
     compression:
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
@@ -760,6 +767,7 @@ function aggregationTemporalityPreferenceFromConfig(
   if (temporality_preference == null) {
     return undefined;
   }
+  const { AggregationTemporalityPreference } = loadOtlpHttpMetricExporter();
   switch (temporality_preference) {
     case 'delta':
       return AggregationTemporalityPreference.DELTA;
@@ -831,13 +839,17 @@ function createHttpMetricExporterFromConfig(
     'encoding',
   ]);
   const props = properties as OtlpHttpMetricExporterConfigModel;
+  const { CompressionAlgorithm } = loadOtlpExporterBase();
   const commonOpts = {
     compression:
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
     url: props?.endpoint ?? undefined,
-    headers: mergeHeadersConfig(props?.headers, props?.headers_list),
+    headers: loadSdkConfig().mergeHeadersConfig(
+      props?.headers,
+      props?.headers_list
+    ),
     timeoutMillis: validateExportTimeoutConfig(
       props?.timeout,
       'PushMetricExporter.timeout'
@@ -852,10 +864,14 @@ function createHttpMetricExporterFromConfig(
   };
   const encoding = props?.encoding ?? 'protobuf';
   switch (encoding) {
-    case 'json':
-      return new OTLPHttpMetricExporter(commonOpts);
-    case 'protobuf':
-      return new OTLPProtoMetricExporter(commonOpts);
+    case 'json': {
+      const { OTLPMetricExporter } = loadOtlpHttpMetricExporter();
+      return new OTLPMetricExporter(commonOpts);
+    }
+    case 'protobuf': {
+      const { OTLPMetricExporter } = loadOtlpProtoMetricExporter();
+      return new OTLPMetricExporter(commonOpts);
+    }
     default:
       throw new Error(
         `unknown OtlpHttpMetricExporter encoding in configuration: "${encoding}"`
@@ -878,7 +894,9 @@ function createOtlpGrpcMetricExporterFromConfig(
     'default_histogram_aggregation',
   ]);
   const props = properties as OtlpGrpcMetricExporterConfigModel;
-  return new OTLPGrpcMetricExporter({
+  const { CompressionAlgorithm } = loadOtlpExporterBase();
+  const { OTLPMetricExporter } = loadOtlpGrpcMetricExporter();
+  return new OTLPMetricExporter({
     compression:
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
@@ -1008,6 +1026,7 @@ function createPullMetricReaderFromConfig(
 
       const props =
         properties as ExperimentalPrometheusMetricExporterConfigModel;
+      const { PrometheusExporter } = loadPrometheusExporter();
       return new PrometheusExporter({
         // TODO(6605): default host to `undefined` when PrometheusExporter defaults to 'localhost'
         host: props?.host ?? 'localhost',
@@ -1308,13 +1327,17 @@ function createHttpSpanExporterFromConfig(
     'encoding',
   ]);
   const props = properties as unknown as OtlpHttpExporterConfigModel;
+  const { CompressionAlgorithm } = loadOtlpExporterBase();
   const commonOpts = {
     compression:
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
     url: props?.endpoint ?? undefined,
-    headers: mergeHeadersConfig(props?.headers, props?.headers_list),
+    headers: loadSdkConfig().mergeHeadersConfig(
+      props?.headers,
+      props?.headers_list
+    ),
     timeoutMillis: validateExportTimeoutConfig(
       props?.timeout,
       'OtlpHttpExporter.timeout'
@@ -1323,10 +1346,14 @@ function createHttpSpanExporterFromConfig(
   };
   const encoding = props?.encoding ?? 'protobuf';
   switch (encoding) {
-    case 'json':
-      return new OTLPHttpTraceExporter(commonOpts);
-    case 'protobuf':
-      return new OTLPProtoTraceExporter(commonOpts);
+    case 'json': {
+      const { OTLPTraceExporter } = loadOtlpHttpTraceExporter();
+      return new OTLPTraceExporter(commonOpts);
+    }
+    case 'protobuf': {
+      const { OTLPTraceExporter } = loadOtlpProtoTraceExporter();
+      return new OTLPTraceExporter(commonOpts);
+    }
     default:
       throw new Error(
         `unknown OtlpHttpExporter encoding in configuration: "${encoding}"`
@@ -1347,7 +1374,9 @@ function createOtlpGrpcSpanExporterFromConfig(
     'headers_list',
   ]);
   const props = properties as unknown as OtlpGrpcExporterConfigModel;
-  return new OTLPGrpcTraceExporter({
+  const { CompressionAlgorithm } = loadOtlpExporterBase();
+  const { OTLPTraceExporter } = loadOtlpGrpcTraceExporter();
+  return new OTLPTraceExporter({
     compression:
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
@@ -1576,9 +1605,13 @@ export function getBuiltinComponentProviderRegistry(): ComponentProviderRegistry
     TextMapPropagator: {
       tracecontext: () => new W3CTraceContextPropagator(),
       baggage: () => new W3CBaggagePropagator(),
-      b3: () => new B3Propagator(),
-      b3multi: () =>
-        new B3Propagator({ injectEncoding: B3InjectEncoding.MULTI_HEADER }),
+      b3: () => new (loadB3Propagator().B3Propagator)(),
+      b3multi: () => {
+        const { B3Propagator, B3InjectEncoding } = loadB3Propagator();
+        return new B3Propagator({
+          injectEncoding: B3InjectEncoding.MULTI_HEADER,
+        });
+      },
     },
     SpanExporter: {
       console: createConsoleSpanExporterFromConfig,

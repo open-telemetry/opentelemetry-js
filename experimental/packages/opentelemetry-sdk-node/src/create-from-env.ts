@@ -30,9 +30,15 @@ import type {
   SpanProcessor,
 } from '@opentelemetry/sdk-trace';
 import { ConsoleSpanExporter, TracerProvider } from '@opentelemetry/sdk-trace';
-import { OTLPTraceExporter as OTLPProtoTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
-import { OTLPTraceExporter as OTLPHttpTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
-import { OTLPTraceExporter as OTLPGrpcTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc';
+import {
+  loadB3Propagator,
+  loadOtlpGrpcLogExporter,
+  loadOtlpGrpcTraceExporter,
+  loadOtlpHttpLogExporter,
+  loadOtlpHttpTraceExporter,
+  loadOtlpProtoLogExporter,
+  loadOtlpProtoTraceExporter,
+} from './lazy-require';
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import {
   AlwaysOffSampler,
@@ -41,7 +47,6 @@ import {
   SimpleSpanProcessor,
   TraceIdRatioBasedSampler,
 } from '@opentelemetry/sdk-trace';
-import { B3InjectEncoding, B3Propagator } from '@opentelemetry/propagator-b3';
 import type {
   LogRecordProcessor,
   LogRecordLimits,
@@ -51,9 +56,6 @@ import {
   LoggerProvider,
   SimpleLogRecordProcessor,
 } from '@opentelemetry/sdk-logs';
-import { OTLPLogExporter as OTLPHttpLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
-import { OTLPLogExporter as OTLPGrpcLogExporter } from '@opentelemetry/exporter-logs-otlp-grpc';
-import { OTLPLogExporter as OTLPProtoLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import type { IMetricReader } from '@opentelemetry/sdk-metrics';
 import { MeterProvider } from '@opentelemetry/sdk-metrics';
 import type { ResourceDetector, Resource } from '@opentelemetry/resources';
@@ -99,10 +101,15 @@ function createPropagatorFromEnv(): TextMapPropagator | null {
   const propagatorFactory = new Map<string, () => TextMapPropagator>([
     ['tracecontext', () => new W3CTraceContextPropagator()],
     ['baggage', () => new W3CBaggagePropagator()],
-    ['b3', () => new B3Propagator()],
+    ['b3', () => new (loadB3Propagator().B3Propagator)()],
     [
       'b3multi',
-      () => new B3Propagator({ injectEncoding: B3InjectEncoding.MULTI_HEADER }),
+      () => {
+        const { B3Propagator, B3InjectEncoding } = loadB3Propagator();
+        return new B3Propagator({
+          injectEncoding: B3InjectEncoding.MULTI_HEADER,
+        });
+      },
     ],
   ]);
 
@@ -371,20 +378,28 @@ function createSpanProcessorsFromEnv(
             getStringFromEnv('OTEL_EXPORTER_OTLP_PROTOCOL')
           )?.trim() || 'http/protobuf';
         switch (protocol) {
-          case 'grpc':
-            exporters.push(new OTLPGrpcTraceExporter());
+          case 'grpc': {
+            const { OTLPTraceExporter } = loadOtlpGrpcTraceExporter();
+            exporters.push(new OTLPTraceExporter());
             break;
-          case 'http/json':
-            exporters.push(new OTLPHttpTraceExporter());
+          }
+          case 'http/json': {
+            const { OTLPTraceExporter } = loadOtlpHttpTraceExporter();
+            exporters.push(new OTLPTraceExporter());
             break;
-          case 'http/protobuf':
-            exporters.push(new OTLPProtoTraceExporter());
+          }
+          case 'http/protobuf': {
+            const { OTLPTraceExporter } = loadOtlpProtoTraceExporter();
+            exporters.push(new OTLPTraceExporter());
             break;
-          default:
+          }
+          default: {
             diag.warn(
               `Unsupported OTLP traces protocol: "${protocol}". Using http/protobuf.`
             );
-            exporters.push(new OTLPProtoTraceExporter());
+            const { OTLPTraceExporter } = loadOtlpProtoTraceExporter();
+            exporters.push(new OTLPTraceExporter());
+          }
         }
         break;
       }
@@ -477,20 +492,28 @@ function createLogRecordProcessorsFromEnv(
             getStringFromEnv('OTEL_EXPORTER_OTLP_PROTOCOL')
           )?.trim() || 'http/protobuf'; // Using || to also fall back on empty string
         switch (protocol) {
-          case 'grpc':
-            exporters.push(new OTLPGrpcLogExporter());
+          case 'grpc': {
+            const { OTLPLogExporter } = loadOtlpGrpcLogExporter();
+            exporters.push(new OTLPLogExporter());
             break;
-          case 'http/json':
-            exporters.push(new OTLPHttpLogExporter());
+          }
+          case 'http/json': {
+            const { OTLPLogExporter } = loadOtlpHttpLogExporter();
+            exporters.push(new OTLPLogExporter());
             break;
-          case 'http/protobuf':
-            exporters.push(new OTLPProtoLogExporter());
+          }
+          case 'http/protobuf': {
+            const { OTLPLogExporter } = loadOtlpProtoLogExporter();
+            exporters.push(new OTLPLogExporter());
             break;
-          default:
+          }
+          default: {
             diag.warn(
               `Unsupported OTLP logs protocol: "${protocol}". Using http/protobuf.`
             );
-            exporters.push(new OTLPProtoLogExporter());
+            const { OTLPLogExporter } = loadOtlpProtoLogExporter();
+            exporters.push(new OTLPLogExporter());
+          }
         }
         break;
       }

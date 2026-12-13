@@ -17,10 +17,17 @@ import {
   W3CBaggagePropagator,
   W3CTraceContextPropagator,
 } from '@opentelemetry/core';
-import { OTLPTraceExporter as OTLPProtoTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
-import { OTLPTraceExporter as OTLPHttpTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
-import { OTLPTraceExporter as OTLPGrpcTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc';
-import { ZipkinExporter } from '@opentelemetry/exporter-zipkin';
+import {
+  loadB3Propagator,
+  loadOtlpGrpcMetricExporter,
+  loadOtlpGrpcTraceExporter,
+  loadOtlpHttpMetricExporter,
+  loadOtlpHttpTraceExporter,
+  loadOtlpProtoMetricExporter,
+  loadOtlpProtoTraceExporter,
+  loadPrometheusExporter,
+  loadZipkinExporter,
+} from './lazy-require';
 import type { ResourceDetector } from '@opentelemetry/resources';
 import {
   envDetector,
@@ -34,7 +41,6 @@ import {
   ConsoleSpanExporter,
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace';
-import { B3InjectEncoding, B3Propagator } from '@opentelemetry/propagator-b3';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import type { ConfigurationModel } from '@opentelemetry/sdk-config';
 import type {
@@ -45,10 +51,6 @@ import {
   ConsoleMetricExporter,
   PeriodicExportingMetricReader,
 } from '@opentelemetry/sdk-metrics';
-import { OTLPMetricExporter as OTLPGrpcMetricExporter } from '@opentelemetry/exporter-metrics-otlp-grpc';
-import { OTLPMetricExporter as OTLPHttpMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
-import { OTLPMetricExporter as OTLPProtoMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto';
-import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
 import type {
   BatchLogRecordProcessorOptions,
   LogRecordExporter,
@@ -108,17 +110,25 @@ function getOtlpExporterFromEnv(): SpanExporter {
   const protocol = getOtlpProtocolFromEnv();
 
   switch (protocol) {
-    case 'grpc':
-      return new OTLPGrpcTraceExporter();
-    case 'http/json':
-      return new OTLPHttpTraceExporter();
-    case 'http/protobuf':
-      return new OTLPProtoTraceExporter();
-    default:
+    case 'grpc': {
+      const { OTLPTraceExporter } = loadOtlpGrpcTraceExporter();
+      return new OTLPTraceExporter();
+    }
+    case 'http/json': {
+      const { OTLPTraceExporter } = loadOtlpHttpTraceExporter();
+      return new OTLPTraceExporter();
+    }
+    case 'http/protobuf': {
+      const { OTLPTraceExporter } = loadOtlpProtoTraceExporter();
+      return new OTLPTraceExporter();
+    }
+    default: {
       diag.warn(
         `Unsupported OTLP traces protocol: ${protocol}. Using http/protobuf.`
       );
-      return new OTLPProtoTraceExporter();
+      const { OTLPTraceExporter } = loadOtlpProtoTraceExporter();
+      return new OTLPTraceExporter();
+    }
   }
 }
 
@@ -127,7 +137,7 @@ export function getSpanProcessorsFromEnv(
 ): SpanProcessor[] {
   const exportersMap = new Map<string, () => SpanExporter>([
     ['otlp', () => getOtlpExporterFromEnv()],
-    ['zipkin', () => new ZipkinExporter()],
+    ['zipkin', () => new (loadZipkinExporter().ZipkinExporter)()],
     ['console', () => new ConsoleSpanExporter()],
   ]);
   const exporters: SpanExporter[] = [];
@@ -206,10 +216,15 @@ export function getPropagatorFromEnv(): TextMapPropagator | null | undefined {
   const propagatorsFactory = new Map<string, () => TextMapPropagator>([
     ['tracecontext', () => new W3CTraceContextPropagator()],
     ['baggage', () => new W3CBaggagePropagator()],
-    ['b3', () => new B3Propagator()],
+    ['b3', () => new (loadB3Propagator().B3Propagator)()],
     [
       'b3multi',
-      () => new B3Propagator({ injectEncoding: B3InjectEncoding.MULTI_HEADER }),
+      () => {
+        const { B3Propagator, B3InjectEncoding } = loadB3Propagator();
+        return new B3Propagator({
+          injectEncoding: B3InjectEncoding.MULTI_HEADER,
+        });
+      },
     ],
   ]);
 
@@ -372,18 +387,25 @@ export function getOtlpMetricExporterFromEnv(): PushMetricExporter {
     )?.trim() || 'http/protobuf'; // Using || to also fall back on empty string
 
   switch (protocol) {
-    case 'grpc':
-      return new OTLPGrpcMetricExporter();
-    case 'http/json':
-      return new OTLPHttpMetricExporter();
-    case 'http/protobuf':
-      return new OTLPProtoMetricExporter();
+    case 'grpc': {
+      const { OTLPMetricExporter } = loadOtlpGrpcMetricExporter();
+      return new OTLPMetricExporter();
+    }
+    case 'http/json': {
+      const { OTLPMetricExporter } = loadOtlpHttpMetricExporter();
+      return new OTLPMetricExporter();
+    }
+    case 'http/protobuf': {
+      const { OTLPMetricExporter } = loadOtlpProtoMetricExporter();
+      return new OTLPMetricExporter();
+    }
   }
 
   diag.warn(
     `Unsupported OTLP metrics protocol: "${protocol}". Using http/protobuf.`
   );
-  return new OTLPProtoMetricExporter();
+  const { OTLPMetricExporter } = loadOtlpProtoMetricExporter();
+  return new OTLPMetricExporter();
 }
 
 /**
@@ -420,6 +442,7 @@ export function getMetricReadersFromEnv(): IMetricReader[] {
         })
       );
     } else if (exporter === 'prometheus') {
+      const { PrometheusExporter } = loadPrometheusExporter();
       metricReaders.push(
         new PrometheusExporter({
           host: getStringFromEnv('OTEL_EXPORTER_PROMETHEUS_HOST'),
