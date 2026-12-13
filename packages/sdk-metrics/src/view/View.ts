@@ -153,9 +153,23 @@ function validateViewOptions(viewOptions: ViewOptions) {
 }
 
 /**
+ * Resolved metric stream configuration produced by a {@link View} or a
+ * composition of multiple matching views.
+ *
+ * @internal
+ */
+export interface ResolvedView {
+  readonly name?: string;
+  readonly description?: string;
+  readonly aggregation: Aggregation;
+  readonly attributesProcessor: IAttributesProcessor;
+  readonly aggregationCardinalityLimit?: number;
+}
+
+/**
  * Can be passed to a {@link MeterProvider} to select instruments and alter their metric stream.
  */
-export class View {
+export class View implements ResolvedView {
   readonly name?: string;
   readonly description?: string;
   readonly aggregation: Aggregation;
@@ -163,6 +177,10 @@ export class View {
   readonly instrumentSelector: InstrumentSelector;
   readonly meterSelector: MeterSelector;
   readonly aggregationCardinalityLimit?: number;
+  /** @internal */
+  readonly hasExplicitAggregation: boolean;
+  /** @internal */
+  readonly attributesProcessors?: IAttributesProcessor[];
 
   /**
    * Create a new {@link View} instance.
@@ -225,15 +243,16 @@ export class View {
 
     // Create multi-processor if attributesProcessors are defined.
     if (viewOptions.attributesProcessors != null) {
-      this.attributesProcessor = createMultiAttributesProcessor(
-        viewOptions.attributesProcessors
-      );
+      const processors = viewOptions.attributesProcessors.slice();
+      this.attributesProcessors = processors;
+      this.attributesProcessor = createMultiAttributesProcessor(processors);
     } else {
       this.attributesProcessor = createNoopAttributesProcessor();
     }
 
     this.name = viewOptions.name;
     this.description = viewOptions.description;
+    this.hasExplicitAggregation = viewOptions.aggregation != null;
     this.aggregation = toAggregation(
       viewOptions.aggregation ?? { type: AggregationType.DEFAULT }
     );
