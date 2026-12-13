@@ -140,6 +140,8 @@ export interface IMetricReader {
 export abstract class MetricReader implements IMetricReader {
   // Tracks the shutdown state.
   private _shutdownOnce: BindOnceFuture<void>;
+  // Tracks whether onShutdown() is currently executing the authorized shutdown sequence.
+  private _shutdownInProgress = false;
   // Additional MetricProducers which will be combined with the SDK's output
   private _metricProducers: MetricProducer[];
   // MetricProducer used by this instance which produces metrics from the SDK
@@ -165,7 +167,16 @@ export abstract class MetricReader implements IMetricReader {
       this._otelComponentType,
       api.createNoopMeter()
     );
-    this._shutdownOnce = new BindOnceFuture(this.onShutdown, this);
+    this._shutdownOnce = new BindOnceFuture(this._shutdown, this);
+  }
+
+  private async _shutdown(): Promise<void> {
+    this._shutdownInProgress = true;
+    try {
+      await this.onShutdown();
+    } finally {
+      this._shutdownInProgress = false;
+    }
   }
 
   setMetricProducer(metricProducer: MetricProducer) {
@@ -244,10 +255,42 @@ export abstract class MetricReader implements IMetricReader {
       throw new Error('MetricReader is shutdown');
     }
 
+    return this._collect(this._sdkMetricProducer, options);
+  }
+
+  /**
+   * Collect metrics during the final shutdown flush initiated by {@link shutdown()}.
+   * Rejects unless shutdown is currently in progress.
+   *
+   * @protected
+   */
+  protected async _collectOnShutdown(
+    options?: CollectionOptions
+  ): Promise<CollectionResult> {
+    if (!this._shutdownInProgress) {
+      if (this._shutdownOnce.isCalled) {
+        throw new Error('MetricReader is shutdown');
+      }
+      throw new Error(
+        'MetricReader._collectOnShutdown can only be called during shutdown'
+      );
+    }
+
+    if (this._sdkMetricProducer === undefined) {
+      throw new Error('MetricReader is not bound to a MetricProducer');
+    }
+
+    return this._collect(this._sdkMetricProducer, options);
+  }
+
+  private async _collect(
+    sdkMetricProducer: MetricProducer,
+    options?: CollectionOptions
+  ): Promise<CollectionResult> {
     const startTime = hrTime();
     const [sdkCollectionResults, ...additionalCollectionResults] =
       await Promise.all([
-        this._sdkMetricProducer.collect({
+        sdkMetricProducer.collect({
           timeoutMillis: options?.timeoutMillis,
         }),
         ...this._metricProducers.map(producer =>

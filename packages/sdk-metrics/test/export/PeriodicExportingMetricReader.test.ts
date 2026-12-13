@@ -12,7 +12,12 @@ import type {
   MetricProducer,
   PushMetricExporter,
 } from '../../src';
-import { AggregationType, InstrumentType, MeterProvider } from '../../src';
+import {
+  AggregationType,
+  InMemoryMetricExporter,
+  InstrumentType,
+  MeterProvider,
+} from '../../src';
 import type {
   ResourceMetrics,
   ScopeMetrics,
@@ -1027,6 +1032,347 @@ describe('PeriodicExportingMetricReader', () => {
       });
 
       await assert.rejects(() => reader.shutdown(), /Error during forceFlush/);
+    });
+
+    it('should collect and export pending metrics before shutting down the exporter', async () => {
+      const events: string[] = [];
+      const exporter = new InMemoryMetricExporter(
+        AggregationTemporality.CUMULATIVE
+      );
+      const origExport = exporter.export.bind(exporter);
+      sinon.stub(exporter, 'export').callsFake((metrics, cb) => {
+        events.push('export');
+        origExport(metrics, cb);
+      });
+      const origForceFlush = exporter.forceFlush.bind(exporter);
+      sinon.stub(exporter, 'forceFlush').callsFake(() => {
+        events.push('forceFlush');
+        return origForceFlush();
+      });
+      const origShutdown = exporter.shutdown.bind(exporter);
+      sinon.stub(exporter, 'shutdown').callsFake(() => {
+        events.push('shutdown');
+        return origShutdown();
+      });
+
+      const reader = new PeriodicExportingMetricReader({
+        exporter,
+        exportIntervalMillis: MAX_32_BIT_INT,
+        exportTimeoutMillis: 1000,
+      });
+      const meterProvider = new MeterProvider({
+        readers: [reader],
+      });
+
+      const counter = meterProvider
+        .getMeter('test-meter')
+        .createCounter('pending_counter');
+      counter.add(42, { env: 'prod' });
+
+      // No scheduled export should have fired yet.
+      assert.strictEqual(exporter.getMetrics().length, 0);
+
+      await meterProvider.shutdown();
+
+      // Pending metrics must be exported BEFORE exporter.shutdown().
+      assert.deepStrictEqual(events, ['export', 'forceFlush', 'shutdown']);
+      const exported = exporter.getMetrics();
+      assert.strictEqual(exported.length, 1);
+      assert.strictEqual(exported[0].scopeMetrics.length, 1);
+      assert.strictEqual(
+        exported[0].scopeMetrics[0].metrics[0].descriptor.name,
+        'pending_counter'
+      );
+      assert.strictEqual(
+        exported[0].scopeMetrics[0].metrics[0].dataPoints[0].value,
+        42
+      );
+      assert.deepStrictEqual(
+        exported[0].scopeMetrics[0].metrics[0].dataPoints[0].attributes,
+        { env: 'prod' }
+      );
+
+      // Public collect() must remain unusable after shutdown.
+      await assert.rejects(() => reader.collect(), /MetricReader is shutdown/);
+    });
+
+    it('should export pending metrics once across concurrent shutdown calls with independent timeouts', async () => {
+      let releaseExport!: () => void;
+      const exportGate = new Promise<void>(resolve => {
+        releaseExport = resolve;
+      });
+      let exportStarted!: () => void;
+      const exportStartedPromise = new Promise<void>(resolve => {
+        exportStarted = resolve;
+      });
+
+      const events: string[] = [];
+      const exportedBatches: ResourceMetrics[] = [];
+      const exporter: PushMetricExporter = {
+        export(metrics, resultCallback) {
+          events.push('export');
+          exportedBatches.push(metrics);
+          exportStarted();
+          void exportGate.then(() => {
+            resultCallback({ code: ExportResultCode.SUCCESS });
+          });
+        },
+        async forceFlush() {
+          events.push('forceFlush');
+        },
+        async shutdown() {
+          events.push('shutdown');
+        },
+      };
+
+      const reader = new PeriodicExportingMetricReader({
+        exporter,
+        exportIntervalMillis: MAX_32_BIT_INT,
+        exportTimeoutMillis: 1000,
+      });
+      const meterProvider = new MeterProvider({
+        readers: [reader],
+      });
+
+      meterProvider.getMeter('test-meter').createCounter('c').add(15);
+
+      const s1 = reader.shutdown({ timeoutMillis: 20 });
+      const s2 = reader.shutdown();
+
+      await exportStartedPromise;
+      // Public collect must already reject while shutdown export is in progress.
+      await assert.rejects(() => reader.collect(), /MetricReader is shutdown/);
+
+      // Caller 1 times out independently without reopening the reader.
+      await assert.rejects(s1, TimeoutError);
+      await assert.rejects(() => reader.collect(), /MetricReader is shutdown/);
+
+      // Unblock export so Caller 2 completes.
+      releaseExport();
+      await s2;
+
+      assert.deepStrictEqual(events, ['export', 'forceFlush', 'shutdown']);
+      assert.strictEqual(exportedBatches.length, 1);
+      assert.strictEqual(
+        exportedBatches[0].scopeMetrics[0].metrics[0].dataPoints[0].value,
+        15
+      );
+      await assert.rejects(() => reader.collect(), /MetricReader is shutdown/);
+    });
+
+    it('should await ongoing export and export newly recorded pending metrics sequentially on shutdown', async () => {
+      let releaseFirstExport!: () => void;
+      const firstExportGate = new Promise<void>(resolve => {
+        releaseFirstExport = resolve;
+      });
+      let firstExportStarted!: () => void;
+      const firstExportStartedPromise = new Promise<void>(resolve => {
+        firstExportStarted = resolve;
+      });
+
+      let concurrentCalls = 0;
+      let maxConcurrentCalls = 0;
+      const events: string[] = [];
+      const exportedBatches: ResourceMetrics[] = [];
+
+      const exporter: PushMetricExporter = {
+        selectAggregationTemporality: () => AggregationTemporality.DELTA,
+        export(metrics, resultCallback) {
+          concurrentCalls++;
+          maxConcurrentCalls = Math.max(maxConcurrentCalls, concurrentCalls);
+          events.push(`export-${exportedBatches.length + 1}`);
+          exportedBatches.push(metrics);
+
+          if (exportedBatches.length === 1) {
+            firstExportStarted();
+            void firstExportGate.then(() => {
+              concurrentCalls--;
+              resultCallback({ code: ExportResultCode.SUCCESS });
+            });
+          } else {
+            concurrentCalls--;
+            queueMicrotask(() =>
+              resultCallback({ code: ExportResultCode.SUCCESS })
+            );
+          }
+        },
+        async forceFlush() {
+          events.push('forceFlush');
+        },
+        async shutdown() {
+          events.push('shutdown');
+        },
+      };
+
+      const reader = new PeriodicExportingMetricReader({
+        exporter,
+        exportIntervalMillis: MAX_32_BIT_INT,
+        exportTimeoutMillis: 1000,
+      });
+      const meterProvider = new MeterProvider({
+        readers: [reader],
+      });
+      const counter = meterProvider
+        .getMeter('test-meter')
+        .createCounter('delta_counter');
+
+      counter.add(10);
+      const flushPromise = reader.forceFlush();
+      await firstExportStartedPromise;
+
+      // Record a new measurement while the first export is still active.
+      counter.add(25);
+      // Also start a queued pre-shutdown forceFlush before initiating shutdown
+      // to verify shutdown still exports pending metrics afterward.
+      const queuedFlushPromise = reader.forceFlush();
+
+      const shutdownPromise = meterProvider.shutdown();
+
+      // Public collect must reject immediately once shutdown starts.
+      await assert.rejects(() => reader.collect(), /MetricReader is shutdown/);
+
+      // Unblock first export; both flushes and shutdown should settle cleanly.
+      releaseFirstExport();
+      await Promise.all([flushPromise, queuedFlushPromise, shutdownPromise]);
+
+      assert.strictEqual(maxConcurrentCalls, 1);
+      assert.strictEqual(exportedBatches.length, 2);
+      assert.strictEqual(
+        exportedBatches[0].scopeMetrics[0].metrics[0].dataPoints[0].value,
+        10
+      );
+      assert.strictEqual(
+        exportedBatches[1].scopeMetrics[0].metrics[0].dataPoints[0].value,
+        25
+      );
+      assert.strictEqual(events[0], 'export-1');
+      assert.strictEqual(events[events.length - 1], 'shutdown');
+      assert.ok(events.indexOf('export-2') < events.indexOf('shutdown'));
+    });
+
+    it('should still shut down exporter and stay closed if final shutdown export fails', async () => {
+      const events: string[] = [];
+      const errorHandlerStub = sinon.stub();
+      setGlobalErrorHandler(errorHandlerStub);
+
+      try {
+        const exporter: PushMetricExporter = {
+          export(_metrics, resultCallback) {
+            events.push('export');
+            resultCallback({
+              code: ExportResultCode.FAILED,
+              error: new Error('export failed during shutdown'),
+            });
+          },
+          async forceFlush() {
+            events.push('forceFlush');
+          },
+          async shutdown() {
+            events.push('shutdown');
+          },
+        };
+
+        const reader = new PeriodicExportingMetricReader({
+          exporter,
+          exportIntervalMillis: MAX_32_BIT_INT,
+          exportTimeoutMillis: 1000,
+        });
+        const meterProvider = new MeterProvider({
+          readers: [reader],
+        });
+        meterProvider
+          .getMeter('test-meter')
+          .createCounter('fail_counter')
+          .add(1);
+
+        await meterProvider.shutdown();
+
+        assert.deepStrictEqual(events, ['export', 'forceFlush', 'shutdown']);
+        sinon.assert.calledOnce(errorHandlerStub);
+        assert.match(
+          (errorHandlerStub.firstCall.args[0] as Error).message,
+          /export failed during shutdown/
+        );
+        await assert.rejects(
+          () => reader.collect(),
+          /MetricReader is shutdown/
+        );
+      } finally {
+        setGlobalErrorHandler(() => {});
+      }
+    });
+
+    it('should not run scheduled periodic exports after shutdown begins', async () => {
+      const clock = sinon.useFakeTimers();
+      try {
+        const exporter = new InMemoryMetricExporter(
+          AggregationTemporality.CUMULATIVE
+        );
+        const exportSpy = sinon.spy(exporter, 'export');
+        const reader = new PeriodicExportingMetricReader({
+          exporter,
+          exportIntervalMillis: 100,
+          exportTimeoutMillis: 50,
+        });
+        const meterProvider = new MeterProvider({
+          readers: [reader],
+        });
+        meterProvider
+          .getMeter('test-meter')
+          .createCounter('scheduled_counter')
+          .add(5);
+
+        const shutdownPromise = meterProvider.shutdown();
+        // InMemoryMetricExporter uses setTimeout(..., 0) to invoke resultCallback.
+        await clock.tickAsync(0);
+        await shutdownPromise;
+
+        assert.strictEqual(exportSpy.callCount, 1);
+
+        await clock.tickAsync(500);
+        assert.strictEqual(exportSpy.callCount, 1);
+      } finally {
+        clock.restore();
+      }
+    });
+
+    it('should include additional metricProducers in final shutdown export', async () => {
+      const additionalProducer = new TestMetricProducer({
+        resourceMetrics: {
+          resource: testResource,
+          scopeMetrics,
+        },
+        errors: [],
+      });
+      const exporter = new InMemoryMetricExporter(
+        AggregationTemporality.CUMULATIVE
+      );
+      const reader = new PeriodicExportingMetricReader({
+        exporter,
+        exportIntervalMillis: MAX_32_BIT_INT,
+        exportTimeoutMillis: 1000,
+        metricProducers: [additionalProducer],
+      });
+      const meterProvider = new MeterProvider({
+        resource: testResource,
+        readers: [reader],
+      });
+      meterProvider.getMeter('sdk-meter').createCounter('sdk_counter').add(7);
+
+      await meterProvider.shutdown();
+
+      const exported = exporter.getMetrics();
+      assert.strictEqual(exported.length, 1);
+      const scopeNames = exported[0].scopeMetrics.map(s => s.scope.name);
+      assert.deepStrictEqual(scopeNames, ['sdk-meter', 'test']);
+      assert.strictEqual(
+        exported[0].scopeMetrics[0].metrics[0].dataPoints[0].value,
+        7
+      );
+      assert.strictEqual(
+        exported[0].scopeMetrics[1].metrics[0].dataPoints[0].value,
+        1
+      );
     });
 
     describe('maxExportBatchSize', () => {

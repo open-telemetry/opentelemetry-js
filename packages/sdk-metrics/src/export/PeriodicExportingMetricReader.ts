@@ -154,15 +154,15 @@ export class PeriodicExportingMetricReader extends MetricReader {
     this._maxExportBatchSize = maxExportBatchSize;
   }
 
-  private async _runOnce(): Promise<void> {
+  private async _runOnce(collectDuringShutdown = false): Promise<void> {
     try {
-      await this._doRun();
+      await this._doRun(collectDuringShutdown);
     } catch (err) {
       globalErrorHandler(err);
     }
   }
 
-  private async _doRun(): Promise<void> {
+  private async _doRun(collectDuringShutdown = false): Promise<void> {
     if (this._ongoingExportPromise) {
       api.diag.debug(
         'PeriodicExportingMetricReader: export already in progress, skipping'
@@ -171,9 +171,12 @@ export class PeriodicExportingMetricReader extends MetricReader {
     }
 
     const currentRun = async () => {
-      const { resourceMetrics, errors } = await this.collect({
+      const collectOptions = {
         timeoutMillis: this._exportTimeout,
-      });
+      };
+      const { resourceMetrics, errors } = await (collectDuringShutdown
+        ? this._collectOnShutdown(collectOptions)
+        : this.collect(collectOptions));
 
       if (errors.length > 0) {
         api.diag.error(
@@ -289,7 +292,11 @@ export class PeriodicExportingMetricReader extends MetricReader {
     if (this._interval) {
       clearInterval(this._interval);
     }
-    await this.onForceFlush();
+    while (this._ongoingExportPromise) {
+      await this._awaitOngoingExport();
+    }
+    await this._runOnce(true);
+    await this._exporter.forceFlush();
     await this._exporter.shutdown();
   }
 }

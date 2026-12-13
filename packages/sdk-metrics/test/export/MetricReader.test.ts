@@ -488,5 +488,92 @@ describe('MetricReader', () => {
       );
       diagWarnSpy.restore();
     });
+
+    it('should allow _collectOnShutdown only while shutdown is in progress', async () => {
+      const collectGate = new Deferred<void>();
+      let shutdownCollectionCount = 0;
+
+      class ShutdownFlushingMetricReader extends TestMetricReader {
+        async callCollectOnShutdown() {
+          return this._collectOnShutdown();
+        }
+
+        protected override async onShutdown(): Promise<void> {
+          await collectGate.promise;
+          const result = await this._collectOnShutdown();
+          shutdownCollectionCount = result.resourceMetrics.scopeMetrics.length;
+        }
+      }
+
+      const additionalProducer = new TestMetricProducer({
+        resourceMetrics: {
+          resource: testResource,
+          scopeMetrics: testScopeMetrics,
+        },
+      });
+      const reader = new ShutdownFlushingMetricReader({
+        metricProducers: [additionalProducer],
+      });
+      const meterProvider = new MeterProvider({
+        resource: testResource,
+        readers: [reader],
+      });
+      meterProvider.getMeter('test-meter').createCounter('c').add(3);
+
+      // Calling _collectOnShutdown before shutdown begins must be rejected.
+      await assert.rejects(
+        () => reader.callCollectOnShutdown(),
+        /MetricReader._collectOnShutdown can only be called during shutdown/
+      );
+
+      const shutdownPromise = reader.shutdown();
+
+      // Concurrent public collect() and forceFlush() must still fail/warn immediately.
+      await assert.rejects(() => reader.collect(), /MetricReader is shutdown/);
+
+      collectGate.resolve();
+      await shutdownPromise;
+
+      assert.strictEqual(shutdownCollectionCount, 2);
+
+      // Calling _collectOnShutdown after shutdown finishes must be rejected.
+      await assert.rejects(
+        () => reader.callCollectOnShutdown(),
+        /MetricReader is shutdown/
+      );
+      await assert.rejects(() => reader.collect(), /MetricReader is shutdown/);
+    });
+
+    it('should reject _collectOnShutdown after shutdown even when caller timed out', async () => {
+      const shutdownGate = new Deferred<void>();
+
+      class SlowShutdownMetricReader extends TestMetricReader {
+        async callCollectOnShutdown() {
+          return this._collectOnShutdown();
+        }
+
+        protected override async onShutdown(): Promise<void> {
+          await shutdownGate.promise;
+        }
+      }
+
+      const reader = new SlowShutdownMetricReader();
+      reader.setMetricProducer(new TestMetricProducer());
+
+      await assert.rejects(
+        () => reader.shutdown({ timeoutMillis: 10 }),
+        /Operation timed out/
+      );
+
+      shutdownGate.resolve();
+      // Subsequent shutdown waits for the completed work without invoking onShutdown again.
+      await reader.shutdown();
+
+      await assert.rejects(
+        () => reader.callCollectOnShutdown(),
+        /MetricReader is shutdown/
+      );
+      await assert.rejects(() => reader.collect(), /MetricReader is shutdown/);
+    });
   });
 });
