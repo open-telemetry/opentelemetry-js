@@ -4,7 +4,7 @@
  */
 
 import type { ConfigurationModel } from '@opentelemetry/sdk-config';
-import { loadSdkConfig } from './lazy-require';
+import { loadSdkConfig } from '#deps';
 import type { ConfigProvider } from '@opentelemetry/api-config';
 import { config as configApi } from '@opentelemetry/api-config';
 import type { ContextManager, TextMapPropagator } from '@opentelemetry/api';

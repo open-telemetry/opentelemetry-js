@@ -27,7 +27,7 @@ import {
   loadOtlpProtoTraceExporter,
   loadPrometheusExporter,
   loadZipkinExporter,
-} from './lazy-require';
+} from '#deps';
 import type { ResourceDetector } from '@opentelemetry/resources';
 import {
   envDetector,

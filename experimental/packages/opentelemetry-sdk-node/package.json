@@ -4,6 +4,13 @@
   "description": "OpenTelemetry SDK for Node.js",
   "main": "./dist/index.cjs",
   "types": "./dist/index.d.cts",
+  "imports": {
+    "#deps": {
+      "otel": "./src/deps/lazy.ts",
+      "require": "./dist/deps/lazy.cjs",
+      "default": "./dist/deps/eager.mjs"
+    }
+  },
   "exports": {
     ".": {
       "require": {

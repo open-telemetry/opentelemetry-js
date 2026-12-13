@@ -70,7 +70,7 @@ import {
   loadOtlpProtoTraceExporter,
   loadPrometheusExporter,
   loadSdkConfig,
-} from './lazy-require';
+} from '#deps';
 import type {
   AggregationConfigModel,
   AlwaysRecordSamplerConfigModel,

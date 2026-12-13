@@ -40,7 +40,7 @@ import {
   loadOtlpGrpcLogExporter,
   loadOtlpHttpLogExporter,
   loadOtlpProtoLogExporter,
-} from './lazy-require';
+} from '#deps';
 import type { IMetricReader, ViewOptions } from '@opentelemetry/sdk-metrics';
 import { MeterProvider } from '@opentelemetry/sdk-metrics';
 import type { SpanProcessor } from '@opentelemetry/sdk-trace';

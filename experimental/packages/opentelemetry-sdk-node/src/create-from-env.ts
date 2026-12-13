@@ -38,7 +38,7 @@ import {
   loadOtlpHttpTraceExporter,
   loadOtlpProtoLogExporter,
   loadOtlpProtoTraceExporter,
-} from './lazy-require';
+} from '#deps';
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import {
   AlwaysOffSampler,
