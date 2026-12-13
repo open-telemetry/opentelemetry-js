@@ -11,8 +11,13 @@ import {
   assertScopeMetrics,
   assertMetricData,
   assertPartialDeepStrictEqual,
+  isSettledAfterTick,
   testResource,
 } from './util';
+import {
+  loggingErrorHandler,
+  setGlobalErrorHandler,
+} from '@opentelemetry/core';
 import { TestMetricReader } from './export/TestMetricReader';
 import * as sinon from 'sinon';
 import { Meter } from '../src/Meter';
@@ -823,6 +828,71 @@ describe('MeterProvider', () => {
         timeoutMillis: 1234,
       });
     });
+  });
+
+  describe('when a metric reader fails', () => {
+    let reported: unknown[];
+    beforeEach(() => {
+      reported = [];
+      setGlobalErrorHandler(error => reported.push(error));
+    });
+    afterEach(() => {
+      setGlobalErrorHandler(loggingErrorHandler());
+    });
+
+    for (const method of ['shutdown', 'forceFlush'] as const) {
+      describe(method, () => {
+        it('should wait for every metric reader before rejecting', async () => {
+          const failure = new Error('failed');
+          let releaseSlow = () => {};
+          const reader1 = new TestMetricReader();
+          const reader2 = new TestMetricReader();
+          sinon.stub(reader1, method).rejects(failure);
+          sinon.stub(reader2, method).callsFake(
+            () =>
+              new Promise<void>(resolve => {
+                releaseSlow = resolve;
+              })
+          );
+          const meterProvider = new MeterProvider({
+            resource: testResource,
+            readers: [reader1, reader2],
+          });
+
+          const result = meterProvider[method]();
+
+          assert.strictEqual(await isSettledAfterTick(result), false);
+          releaseSlow();
+          await assert.rejects(result, error => error === failure);
+        });
+
+        it('should reject with the first failure in reader order and report the others', async () => {
+          const first = new Error('first');
+          const second = new Error('second');
+          const reader1 = new TestMetricReader();
+          const reader2 = new TestMetricReader();
+          sinon
+            .stub(reader1, method)
+            .callsFake(
+              () =>
+                new Promise<void>((_resolve, reject) =>
+                  setTimeout(() => reject(first))
+                )
+            );
+          sinon.stub(reader2, method).rejects(second);
+          const meterProvider = new MeterProvider({
+            resource: testResource,
+            readers: [reader1, reader2],
+          });
+
+          await assert.rejects(
+            meterProvider[method](),
+            error => error === first
+          );
+          assert.deepStrictEqual(reported, [second]);
+        });
+      });
+    }
   });
 
   describe('forceFlush', () => {
