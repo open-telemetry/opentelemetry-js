@@ -665,21 +665,46 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
           context.bind(context.active(), response);
 
           const socket = request.socket;
-          if (instrumentation.getConfig().requestHook) {
-            instrumentation._callRequestHook(span, request);
-          }
-          if (instrumentation.getConfig().responseHook) {
-            instrumentation._callResponseHook(span, response);
-          }
-
           // After 'error', no further events other than 'close' should be emitted.
           let hasError = false;
           let responseFinished = false;
-          // Node.js 22 can emit 'finish' after a failed write. Observe completion
-          // before other finish listeners can change the socket.
-          response.prependOnceListener('finish', () => {
-            responseFinished = !response.destroyed && !socket?.errored;
-          });
+          const captureResponseCompletion = () => {
+            responseFinished ||= !response.destroyed && !socket?.errored;
+          };
+          // Node.js 22 can emit 'finish' after a failed write. Capture the state
+          // before application listeners can change it, even prepended listeners.
+          const originalEmit = response.emit;
+          response.emit = function (
+            this: http.ServerResponse,
+            responseEvent: string | symbol,
+            ...responseArgs: unknown[]
+          ) {
+            if (responseEvent === 'finish') {
+              captureResponseCompletion();
+            }
+            return originalEmit.apply(this, [responseEvent, ...responseArgs]);
+          };
+          // Newer Node.js versions call end callbacks before emitting 'finish'.
+          const originalEnd = response.end;
+          response.end = function (
+            this: http.ServerResponse,
+            ...endArgs: unknown[]
+          ) {
+            const callbackIndex = endArgs.length - 1;
+            const callback = endArgs[callbackIndex];
+            if (typeof callback === 'function') {
+              endArgs[callbackIndex] = function (
+                this: unknown,
+                ...callbackArgs: unknown[]
+              ) {
+                if (!callbackArgs[0]) {
+                  captureResponseCompletion();
+                }
+                return Reflect.apply(callback, this, callbackArgs);
+              };
+            }
+            return Reflect.apply(originalEnd, this, endArgs);
+          };
           response.on('close', () => {
             if (hasError) {
               return;
@@ -702,6 +727,13 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
               err
             );
           });
+
+          if (instrumentation.getConfig().requestHook) {
+            instrumentation._callRequestHook(span, request);
+          }
+          if (instrumentation.getConfig().responseHook) {
+            instrumentation._callResponseHook(span, response);
+          }
 
           return safeExecuteInTheMiddle(
             () => original.apply(this, [event, ...args]),

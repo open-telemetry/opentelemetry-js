@@ -9,10 +9,33 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :boom: Breaking Changes
 
+### :rocket: Features
+
+### :bug: Bug Fixes
+
+* fix(instrumentation-http): omit unsent server response status codes and record premature closure errors on spans and duration metrics [#7406](https://github.com/open-telemetry/opentelemetry-js/pull/7406) @benjibunbun
+* fix(sdk-node): warn when deprecated span attribute limit environment variables are set [#7439](https://github.com/open-telemetry/opentelemetry-js/issues/7439) @LarryHu0217
+* fix(sdk-node): wait for every provider before `NodeSDK.shutdown()` and the `shutdown()` returned by `startNodeSdk()` settle, instead of settling at the first rejection [#7421](https://github.com/open-telemetry/opentelemetry-js/pull/7421) @overbalance
+* fix(otlp-grpc-exporter-base): skip headers from `OTEL_EXPORTER_OTLP_*HEADERS` that gRPC metadata rejects instead of throwing when the exporter is created [#7422](https://github.com/open-telemetry/opentelemetry-js/pull/7422) @vignesh2027
+
+### :books: Documentation
+
+### :house: Internal
+
+* chore(otlp-exporter-base, otlp-grpc-exporter-base, exporter-prometheus, instrumentation-http): keep `/// <reference types="node" />` in emitted declarations on TypeScript 5.5+ [#7419](https://github.com/open-telemetry/opentelemetry-js/pull/7419) @overbalance
+* test(instrumentation-fetch): await `assertJSONBody` in `measureRequestSize` tests [#7427](https://github.com/open-telemetry/opentelemetry-js/pull/7427) @overbalance
+
+## 0.302.0
+
+### :boom: Breaking Changes
+
 * chore(configuration, sdk-config)!: rename the `@opentelemetry/configuration` package to `@opentelemetry/sdk-config` [#7284](https://github.com/open-telemetry/opentelemetry-js/issues/7284) @trentm
+* fix(sampler-composite)!: update to 'SamplingIntent#adjustedCountReliable' and drop traceId from `getSamplingIntent` per spec change [#7365](https://github.com/open-telemetry/opentelemetry-js/pull/7365) @trentm
 
 ### :rocket: Features
 
+* feat(sdk-node): a `customizeConfig` option to `startNodeSdk()` [#7375](https://github.com/open-telemetry/opentelemetry-js/pull/7375) @trentm
+* feat(sdk-node): support passing in custom component providers [#7352](https://github.com/open-telemetry/opentelemetry-js/pull/7352) @trentm
 * feat(sdk-config): export all generated schema types [#7351](https://github.com/open-telemetry/opentelemetry-js/pull/7351) @trentm
 * feat(sdk-node): wire up `always_record` in declarative config to create an AlwaysRecord sampler [#7322](https://github.com/open-telemetry/opentelemetry-js/pull/7322) @trentm
 * feat(sdk-config): add support for parsing `file_format: "1.2"` declarative config files
@@ -25,11 +48,13 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :bug: Bug Fixes
 
-* fix(instrumentation-http): omit unsent server response status codes and record premature closure errors on spans and duration metrics [#7290](https://github.com/open-telemetry/opentelemetry-js/issues/7290) @benjibunbun
 * fix(exporter-trace-otlp-http, exporter-logs-otlp-http, exporter-metrics-otlp-http): use the `otlp_http_json_*_exporter` `otel.component.type` values for JSON exporters ([#7286](https://github.com/open-telemetry/opentelemetry-js/pull/7286)) @shehjaddev
+* fix(sampler-composite): only accept lowercase hex digits in the `th` and `rv` values of the `ot` tracestate entry, so uppercase digits and whitespace no longer parse to a shifted threshold or random value [#7376](https://github.com/open-telemetry/opentelemetry-js/issues/7376) @akkupratap323
 
 ### :books: Documentation
 
+* docs(sdk-node): document usage of `startNodeSdk()` [#7412](https://github.com/open-telemetry/opentelemetry-js/pull/7412) @trentm
+  * This is an alternative to, and eventual replacement of, `new NodeSDK()` that supports declarative config and cleans up some of the programmatic config options.
 * docs(instrumentation): say on `InstrumentationBase#_enabled` that browser subclasses set it themselves, since every platform gets the Node.js typings [#7389](https://github.com/open-telemetry/opentelemetry-js/pull/7389) @overbalance
 
 ### :house: Internal
@@ -43,6 +68,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 * refactor(otlp-transformer): decode hex IDs directly into the protobuf buffer [#7369](https://github.com/open-telemetry/opentelemetry-js/pull/7369) @legendecas
 * perf(otlp-transformer): check and copy short ASCII strings in one pass in `ProtobufWriter#writeString` [#7385](https://github.com/open-telemetry/opentelemetry-js/pull/7385) @daniellockyer
 * perf(otlp-transformer): add a fast path for single-byte varints in `ProtobufWriter#writeVarint` [#7387](https://github.com/open-telemetry/opentelemetry-js/pull/7387) @daniellockyer
+* perf(otlp-transformer): decode hex IDs with a lookup table [#7386](https://github.com/open-telemetry/opentelemetry-js/pull/7386) @daniellockyer
 
 ## 0.301.2
 

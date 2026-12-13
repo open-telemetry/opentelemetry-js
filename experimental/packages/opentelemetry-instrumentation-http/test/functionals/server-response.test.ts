@@ -24,11 +24,17 @@ import {
 import * as assert from 'assert';
 import { readFileSync } from 'fs';
 import * as net from 'net';
+import * as sinon from 'sinon';
 import * as tls from 'tls';
 import { HttpInstrumentation } from '../../src/http';
 import { TestMetricReader } from '../utils/TestMetricReader';
 
-const instrumentation = new HttpInstrumentation();
+class TestHttpInstrumentation extends HttpInstrumentation {
+  wrap = this._wrap;
+  unwrap = this._unwrap;
+}
+
+const instrumentation = new TestHttpInstrumentation();
 instrumentation.enable();
 instrumentation.disable();
 
@@ -90,6 +96,7 @@ for (const protocol of ['http', 'https']) {
       socket?.destroy();
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));
+      sinon.restore();
       instrumentation.disable();
       await tracerProvider.shutdown();
       await meterProvider.shutdown();
@@ -117,9 +124,17 @@ for (const protocol of ['http', 'https']) {
         socket =
           protocol === 'http'
             ? net.connect(options)
-            : tls.connect({ ...options, rejectUnauthorized: false });
+            : tls.connect({
+                ...options,
+                ca: readFileSync('test/fixtures/server-cert.pem'),
+                servername: 'ca',
+                rejectUnauthorized: true,
+              });
         socket.once('error', reject);
         socket.once(protocol === 'http' ? 'connect' : 'secureConnect', () => {
+          if (socket instanceof tls.TLSSocket) {
+            assert.strictEqual(socket.authorized, true);
+          }
           socket.write(
             `${method} /upload HTTP/1.1\r\nHost: localhost\r\nContent-Length: 10\r\nConnection: close\r\n\r\n${body}`
           );
@@ -193,16 +208,36 @@ for (const protocol of ['http', 'https']) {
       });
     }
 
-    it('records a premature close after end() while data is still buffered', async () => {
-      const response = await request((request, response) => {
-        request.resume();
-        socket.once('data', () => socket.destroy());
-        response.end(Buffer.alloc(8 * 1024 * 1024));
+    for (const clearSocket of [false, true]) {
+      it(`records a failed buffered write${clearSocket ? ' with a cleared request socket' : ''}`, async () => {
+        let writeFailed = false;
+        const failWrite = (callback: (error?: Error | null) => void) => {
+          setImmediate(() => {
+            writeFailed = true;
+            callback(new Error('write failed'));
+          });
+        };
+        const response = await request((request, response) => {
+          request.resume();
+          sinon
+            .stub(request.socket, '_write')
+            .callsFake((_data, _encoding, cb) => {
+              failWrite(cb);
+            });
+          sinon.stub(request.socket, '_writev').callsFake((_data, cb) => {
+            failWrite(cb);
+          });
+          response.end('hello', () => {});
+          if (clearSocket) {
+            Object.defineProperty(request, 'socket', { value: null });
+          }
+        }, 'helloworld');
+        assert.strictEqual(writeFailed, true);
+        assert.strictEqual(response.headersSent, true);
+        assert.strictEqual(response.writableEnded, true);
+        await assertTelemetry(200, 'ERR_STREAM_PREMATURE_CLOSE');
       });
-      assert.strictEqual(response.headersSent, true);
-      assert.strictEqual(response.writableEnded, true);
-      await assertTelemetry(200, 'ERR_STREAM_PREMATURE_CLOSE');
-    });
+    }
 
     it('preserves completion when the socket fails after finish', async () => {
       const failure = new Error('later socket failure');
@@ -212,6 +247,83 @@ for (const protocol of ['http', 'https']) {
         response.end();
       }, 'helloworld');
       assert.strictEqual(response.writableFinished, true);
+      await assertTelemetry(200);
+    });
+
+    it('preserves completion when a prepended finish listener destroys the socket', async () => {
+      const response = await request((request, response) => {
+        request.resume();
+        response.prependOnceListener('finish', () =>
+          request.socket.destroy(new Error('cleanup'))
+        );
+        response.end();
+      }, 'helloworld');
+      assert.strictEqual(response.writableFinished, true);
+      await assertTelemetry(200);
+    });
+
+    it('preserves completion when the end callback destroys the socket', async () => {
+      const response = await request((request, response) => {
+        request.resume();
+        response.end('ok', 'utf8', () =>
+          request.socket.destroy(new Error('cleanup'))
+        );
+      }, 'helloworld');
+      assert.strictEqual(response.writableFinished, true);
+      await assertTelemetry(200);
+    });
+
+    for (const method of ['emit', 'end'] as const) {
+      it(`preserves an existing response ${method} wrapper`, async () => {
+        const prototype = http.ServerResponse.prototype;
+        const wrapper = sinon.spy(prototype[method]);
+        instrumentation.wrap(
+          prototype,
+          method,
+          () => wrapper as http.ServerResponse[typeof method]
+        );
+        try {
+          const response = await request((request, response) => {
+            request.resume();
+            response.end();
+          }, 'helloworld');
+          assert.strictEqual(prototype[method], wrapper);
+          sinon.assert.calledOn(wrapper, response);
+          await assertTelemetry(200);
+        } finally {
+          instrumentation.unwrap(prototype, method);
+        }
+      });
+    }
+
+    it('preserves errors passed to the end callback', async () => {
+      let callbackError: NodeJS.ErrnoException | undefined;
+      let emittedError: Error | undefined;
+      await request((request, response) => {
+        request.resume();
+        response.on('error', error => {
+          emittedError = error;
+        });
+        response.end('ok');
+        response.end('again', (error?: NodeJS.ErrnoException) => {
+          callbackError = error;
+        });
+      }, 'helloworld');
+      assert.strictEqual(callbackError?.code, 'ERR_STREAM_WRITE_AFTER_END');
+      assert.strictEqual(callbackError, emittedError);
+    });
+
+    it('preserves completion from a response hook', async () => {
+      instrumentation.setConfig({
+        ...instrumentation.getConfig(),
+        responseHook: (_span, response) => {
+          assert.ok(response instanceof http.ServerResponse);
+          const transport = response.socket;
+          assert.ok(transport);
+          response.end(() => transport.destroy(new Error('cleanup')));
+        },
+      });
+      await request(request => request.resume(), 'helloworld');
       await assertTelemetry(200);
     });
 
@@ -225,19 +337,6 @@ for (const protocol of ['http', 'https']) {
       }, 'helloworld');
       assert.strictEqual(response.writableFinished, true);
       await assertTelemetry(200);
-    });
-
-    it('records a failed buffered write when the request socket is cleared', async () => {
-      const response = await request((request, response) => {
-        request.resume();
-        request.on('end', () => {
-          socket.once('data', () => socket.destroy());
-          response.end(Buffer.alloc(8 * 1024 * 1024));
-          Object.defineProperty(request, 'socket', { value: null });
-        });
-      }, 'helloworld');
-      assert.strictEqual(response.writableEnded, true);
-      await assertTelemetry(200, 'ERR_STREAM_PREMATURE_CLOSE');
     });
 
     it('records server destruction while an ended response is still buffered', async () => {
