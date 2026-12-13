@@ -100,6 +100,14 @@ describe('http.Server.prototype.emit when https inherits it', () => {
         true,
         'patching https must not unwrap http.Server.prototype.emit'
       );
+      assert.strictEqual(
+        Object.prototype.propertyIsEnumerable.call(
+          InheritingServer.prototype,
+          'emit'
+        ),
+        false,
+        'wrapped emit on inheriting Server.prototype should stay non-enumerable'
+      );
 
       const httpServer = http.createServer((_request, response) => {
         response.end('ok');

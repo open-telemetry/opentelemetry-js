@@ -298,8 +298,12 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
             !Object.prototype.hasOwnProperty.call(serverPrototype, 'emit') &&
             isWrapped(emit)
           ) {
-            serverPrototype.emit =
-              emit.__original as typeof serverPrototype.emit;
+            Object.defineProperty(serverPrototype, 'emit', {
+              value: emit.__original,
+              configurable: true,
+              writable: true,
+              enumerable: false,
+            });
           }
           this._wrap(
             serverPrototype,
