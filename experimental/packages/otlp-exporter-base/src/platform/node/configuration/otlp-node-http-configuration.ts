@@ -2,6 +2,9 @@
  * Copyright The OpenTelemetry Authors
  * SPDX-License-Identifier: Apache-2.0
  */
+
+/// <reference types="node" preserve="true" />
+
 import type { OtlpHttpConfiguration } from '../../../configuration/otlp-http-configuration';
 import {
   getHttpConfigurationDefaults,

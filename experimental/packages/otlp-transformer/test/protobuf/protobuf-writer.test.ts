@@ -210,7 +210,7 @@ describe('ProtobufWriter', function () {
   });
 
   describe('writeString UTF-8', function () {
-    for (const length of [0, 1, 127, 128, 129, 4096]) {
+    for (const length of [0, 1, 126, 127, 128, 129, 4096]) {
       for (const suffix of ['', 'é世界', '🚀', '\ud800', '\udc00', '\ud800x']) {
         const value = 'a'.repeat(length) + suffix;
         it(`writes TextEncoder bytes for ${length} ASCII characters and ${JSON.stringify(suffix)}`, function () {
@@ -230,6 +230,64 @@ describe('ProtobufWriter', function () {
         });
       }
     }
+  });
+
+  describe('writeVarint', function () {
+    for (const [value, bytes] of [
+      [0, [0x00]],
+      [1, [0x01]],
+      [127, [0x7f]],
+      [128, [0x80, 0x01]],
+      [300, [0xac, 0x02]],
+      [2 ** 32 - 1, [0xff, 0xff, 0xff, 0xff, 0x0f]],
+      [-1, [0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01]],
+    ] as const) {
+      it(`writes ${value}`, function () {
+        // A zero capacity also covers growth while writing the value.
+        for (const capacity of [0, 16]) {
+          const writer = new ProtobufWriter(capacity);
+          writer.writeVarint(value);
+          assert.deepStrictEqual(writer.finish(), new Uint8Array(bytes));
+        }
+      });
+    }
+  });
+
+  describe('writeTag', function () {
+    it('writes 1-, 2- and 3-byte tags', function () {
+      for (const [fieldNumber, wireType, bytes] of [
+        [1, 0, [0x08]],
+        [2, 2, [0x12]],
+        [15, 5, [0x7d]],
+        [16, 0, [0x80, 0x01]],
+        [16, 5, [0x85, 0x01]],
+        [2047, 5, [0xfd, 0x7f]],
+        [2048, 0, [0x80, 0x80, 0x01]],
+      ] as const) {
+        const writer = new ProtobufWriter(0);
+        writer.writeTag(fieldNumber, wireType);
+        assert.deepStrictEqual(
+          writer.finish(),
+          new Uint8Array(bytes),
+          `field ${fieldNumber}, wire type ${wireType}`
+        );
+      }
+    });
+  });
+
+  describe('hexToBinary', function () {
+    it('decodes every byte value in lowercase and uppercase', function () {
+      for (let byte = 0; byte < 256; byte++) {
+        const hex = byte.toString(16).padStart(2, '0');
+        for (const input of [hex, hex.toUpperCase()]) {
+          assert.deepStrictEqual(
+            hexToBinary(input),
+            new Uint8Array([parseInt(input, 16)]),
+            input
+          );
+        }
+      }
+    });
   });
 
   describe('writeHexBytes', function () {
