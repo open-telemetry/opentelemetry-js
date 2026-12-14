@@ -622,6 +622,39 @@ describe('startNodeSdk', function () {
       await sdk.shutdown();
     });
 
+    it('should use OTLPHttpTraceExporter when http/json is set', async () => {
+      process.env.OTEL_TRACES_EXPORTER = 'otlp';
+      process.env.OTEL_EXPORTER_OTLP_TRACES_PROTOCOL = 'http/json';
+      const sdk = startNodeSdk({});
+      const listOfProcessors = getSdkSpanProcessors();
+
+      assert.strictEqual(listOfProcessors.length, 1);
+      assert.ok(listOfProcessors[0] instanceof BatchSpanProcessor);
+      assert.ok(
+        listOfProcessors[0]['_exporter'] instanceof OTLPHttpTraceExporter
+      );
+      await sdk.shutdown();
+    });
+
+    it('should fall back to http/protobuf and warn on unsupported OTLP traces protocol', async () => {
+      const warnStub = Sinon.stub(diag, 'warn');
+      process.env.OTEL_TRACES_EXPORTER = 'otlp';
+      process.env.OTEL_EXPORTER_OTLP_TRACES_PROTOCOL = 'unsupported';
+      const sdk = startNodeSdk({});
+      const listOfProcessors = getSdkSpanProcessors();
+
+      assert.strictEqual(listOfProcessors.length, 1);
+      assert.ok(listOfProcessors[0] instanceof BatchSpanProcessor);
+      assert.ok(
+        listOfProcessors[0]['_exporter'] instanceof OTLPProtoTraceExporter
+      );
+      Sinon.assert.calledWithExactly(
+        warnStub,
+        'Unsupported OTLP traces protocol: "unsupported". Using http/protobuf.'
+      );
+      await sdk.shutdown();
+    });
+
     it('should use exporter and processor from env, signal specific env for protocol takes precedence', async () => {
       process.env.OTEL_TRACES_EXPORTER = 'otlp';
       process.env.OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf';
