@@ -31,6 +31,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 ### :bug: Bug Fixes
 
 * fix(core): count every parsed entry of an incoming `baggage` header against the 180-entry and 8192-byte limits, not only the accepted ones @maryliag
+* fix(propagator-b3): keep the debug flag when a trace is re-injected in the other B3 encoding, instead of downgrading it to plain sampled [#7480](https://github.com/open-telemetry/opentelemetry-js/pull/7480) @ketan-2905
 * fix(propagator-b3): only extract a `b3` header that is entirely a valid single-header value, instead of matching a valid-looking substring [#7459](https://github.com/open-telemetry/opentelemetry-js/pull/7459) @ketan-2905
 * fix(sdk-trace, sdk-logs): don't throw when recording a Symbol exception [#7425](https://github.com/open-telemetry/opentelemetry-js/pull/7425) @akkupratap323
 * fix(sdk-trace, sdk-logs, sdk-metrics): wait for every span processor, log record processor and metric reader before `shutdown()`/`forceFlush()` settles, instead of settling at the first rejection [#7421](https://github.com/open-telemetry/opentelemetry-js/pull/7421) @overbalance
