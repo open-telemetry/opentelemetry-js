@@ -2,6 +2,9 @@
  * Copyright The OpenTelemetry Authors
  * SPDX-License-Identifier: Apache-2.0
  */
+
+/// <reference types="node" preserve="true" />
+
 import type { OtlpHttpConfiguration } from '../../../configuration/otlp-http-configuration';
 import {
   getHttpConfigurationDefaults,
@@ -37,8 +40,7 @@ export interface OtlpNodeHttpConfiguration extends OtlpHttpConfiguration {
 }
 
 function getEnvProxyAgentOptions():
-  | { proxyEnv: NodeJS.ProcessEnv }
-  | undefined {
+  { proxyEnv: NodeJS.ProcessEnv } | undefined {
   if (
     !process.env.HTTP_PROXY &&
     !process.env.http_proxy &&
