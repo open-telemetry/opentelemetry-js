@@ -1546,6 +1546,52 @@ describe('fetch', () => {
               assertHasRequestContentLength(config, 'hello=world');
             });
           });
+
+          describe('with a Request object and an init object', () => {
+            it('should measure the body size of the Request object', async () => {
+              const config = { measureRequestSize: true };
+              const { response } = await tracedFetch({
+                callback: () =>
+                  fetch(
+                    new Request('/api/echo-body.json', {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                      },
+                      body: JSON.stringify(DEFAULT_BODY),
+                    }),
+                    {}
+                  ),
+                config,
+              });
+
+              await assertJSONBody(response);
+              assertHasRequestContentLength(config);
+            });
+          });
+
+          describe('with a Request object and an init object overriding the body', () => {
+            it('should measure the body size of the init object', async () => {
+              const config = { measureRequestSize: true };
+              const { response } = await tracedFetch({
+                callback: () =>
+                  fetch(
+                    new Request('/api/echo-body.json', {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                      },
+                      body: JSON.stringify({ hello: 'request' }),
+                    }),
+                    { body: JSON.stringify(DEFAULT_BODY) }
+                  ),
+                config,
+              });
+
+              await assertJSONBody(response);
+              assertHasRequestContentLength(config);
+            });
+          });
         });
       });
     });
