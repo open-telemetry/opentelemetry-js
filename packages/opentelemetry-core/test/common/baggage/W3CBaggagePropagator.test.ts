@@ -360,6 +360,14 @@ describe('W3CBaggagePropagator', () => {
         header: 'key1:value;;key2=value2',
         baggage: undefined,
       },
+      malformedPercentEncoding: {
+        header: 'key1=%E0%A4%A,key%=value,key2=value2',
+        baggage: propagation.createBaggage({
+          key2: {
+            value: 'value2',
+          },
+        }),
+      },
       mixInvalidAndValidKeys: {
         header: 'key1:value,key2=value2',
         baggage: propagation.createBaggage({
