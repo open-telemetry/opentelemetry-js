@@ -226,7 +226,22 @@ export class PrometheusExporter extends MetricReader {
             ...errors
           );
         }
-        response.end(this._serializer.serialize(resourceMetrics));
+        // Serialization can throw (for example, a `RangeError` when the
+        // metrics text would exceed V8's maximum string length). Respond
+        // with a 500 instead of letting the rejection propagate.
+        let serialized: string;
+        try {
+          serialized = this._serializer.serialize(resourceMetrics);
+        } catch (err) {
+          diag.error(
+            'PrometheusExporter: failed to serialize metrics',
+            err
+          );
+          response.statusCode = 500;
+          response.end(`# failed to serialize metrics: ${err}`);
+          return;
+        }
+        response.end(serialized);
       },
       err => {
         response.end(`# failed to export metrics: ${err}`);

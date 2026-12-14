@@ -15,6 +15,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 * fix(sdk-node): wait for every provider before `NodeSDK.shutdown()` and the `shutdown()` returned by `startNodeSdk()` settle, instead of settling at the first rejection [#7421](https://github.com/open-telemetry/opentelemetry-js/pull/7421) @overbalance
 * fix(otlp-grpc-exporter-base): skip headers from `OTEL_EXPORTER_OTLP_*HEADERS` that gRPC metadata rejects instead of throwing when the exporter is created [#7422](https://github.com/open-telemetry/opentelemetry-js/pull/7422) @vignesh2027
+* fix(exporter-prometheus): escape attribute values in a single pass and serialize each histogram data point's attributes once per data point instead of once per line, reducing memory and CPU usage during scrapes [#TODO](https://github.com/open-telemetry/opentelemetry-js/pull/TODO) @maryliag
+* fix(exporter-prometheus): respond with a 500 when the metrics serializer throws (for example, a `RangeError` when the response would exceed V8's maximum string length), instead of leaving the error unhandled [#TODO](https://github.com/open-telemetry/opentelemetry-js/pull/TODO) @maryliag
 
 ### :books: Documentation
 
