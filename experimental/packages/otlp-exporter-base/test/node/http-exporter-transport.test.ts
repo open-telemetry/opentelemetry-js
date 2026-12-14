@@ -265,6 +265,33 @@ describe('HttpExporterTransport', function () {
       void timer.tickAsync(200);
     });
 
+    it('returns retryable when the response streams past the deadline', async function () {
+      // arrange: a server that keeps the connection active, sending a chunk far more often
+      // than the timeout, but never finishes. An inactivity timeout never fires here; the
+      // export deadline must. Real timers: Node's socket timer ignores sinon's fake clock.
+      server = http.createServer((_, res) => {
+        res.writeHead(200);
+        const interval = setInterval(() => res.write('.'), 10);
+        res.on('close', () => clearInterval(interval));
+      });
+      server.listen(8080);
+
+      const transport = createHttpExporterTransport({
+        url: 'http://localhost:8080',
+        headers: async () => ({}),
+        compression: 'none',
+        agentFactory: () => new http.Agent(),
+      });
+
+      // act
+      const result = await transport.send(sampleRequestData, 100);
+
+      // assert
+      assert.strictEqual(result.status, 'retryable');
+      assert.ok(result.error, 'Expected error object to be present');
+      assert.strictEqual(result.error.message, 'Request timed out');
+    });
+
     it('returns retryable when the connection is never established', function (done) {
       // arrange
       const timer = sinon.useFakeTimers();
