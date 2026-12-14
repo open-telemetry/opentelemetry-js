@@ -19,6 +19,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 * fix(sdk-node): warn when deprecated span attribute limit environment variables are set [#7439](https://github.com/open-telemetry/opentelemetry-js/issues/7439) @LarryHu0217
 * fix(sdk-node): wait for every provider before `NodeSDK.shutdown()` and the `shutdown()` returned by `startNodeSdk()` settle, instead of settling at the first rejection [#7421](https://github.com/open-telemetry/opentelemetry-js/pull/7421) @overbalance
 * fix(otlp-grpc-exporter-base): skip headers from `OTEL_EXPORTER_OTLP_*HEADERS` that gRPC metadata rejects instead of throwing when the exporter is created [#7422](https://github.com/open-telemetry/opentelemetry-js/pull/7422) @vignesh2027
+* fix(instrumentation-http): set client span status and error.type on response ([#7303](https://github.com/open-telemetry/opentelemetry-js/pull/7303)) @helmipradita
 
 ### :books: Documentation
 
