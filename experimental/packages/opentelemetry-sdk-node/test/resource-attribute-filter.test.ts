@@ -4,6 +4,7 @@
  */
 
 import * as assert from 'assert';
+import * as vm from 'vm';
 import type { ResourceDetector } from '@opentelemetry/resources';
 import {
   AttributeFilteringResourceDetector,
@@ -46,6 +47,20 @@ describe('createIncludeExcludeMatcher', function () {
     assert.strictEqual(m('os.type'), true);
     assert.strictEqual(m('os.tpe'), false);
     assert.strictEqual(m('os.tyype'), false);
+  });
+
+  it('treats ? as one Unicode code point', function () {
+    const m = createIncludeExcludeMatcher(['custom.?']);
+    assert.strictEqual(m('custom.a'), true);
+    assert.strictEqual(m('custom.\u{1F600}'), true);
+    assert.strictEqual(m('custom.ab'), false);
+  });
+
+  it('matches non-ASCII and hyphenated names literally', function () {
+    const m = createIncludeExcludeMatcher(['my-attr', 'caf\u00e9.*']);
+    assert.strictEqual(m('my-attr'), true);
+    assert.strictEqual(m('my_attr'), false);
+    assert.strictEqual(m('caf\u00e9.name'), true);
   });
 
   it('is case-sensitive', function () {
@@ -172,6 +187,27 @@ describe('AttributeFilteringResourceDetector', function () {
     try {
       const d = new AttributeFilteringResourceDetector(
         detectorOf({ drop: Promise.reject(new Error('boom')), keep: 1 }),
+        ['keep']
+      );
+      d.detect();
+      await new Promise(resolve => setTimeout(resolve, 10));
+      assert.deepStrictEqual(unhandled, []);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
+  it('does not leak a rejection from a dropped cross-realm promise', async function () {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (e: unknown) => unhandled.push(e);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const foreign = vm.runInNewContext(
+        "Promise.reject(new Error('boom'))"
+      ) as Promise<string>;
+      assert.strictEqual(foreign instanceof Promise, false);
+      const d = new AttributeFilteringResourceDetector(
+        detectorOf({ drop: foreign, keep: 1 }),
         ['keep']
       );
       d.detect();

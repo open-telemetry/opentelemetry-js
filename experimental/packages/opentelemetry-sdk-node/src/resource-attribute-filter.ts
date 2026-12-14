@@ -10,23 +10,27 @@ import type {
   ResourceDetector,
 } from '@opentelemetry/resources';
 
+const isPromiseLike = (val: unknown): val is PromiseLike<unknown> =>
+  val !== null &&
+  typeof val === 'object' &&
+  typeof (val as Partial<PromiseLike<unknown>>).then === 'function';
+
 /**
  * Compile a declarative config `IncludeExclude` pattern into a RegExp.
  *
- * `?` matches any single character and `*` matches any number of characters
- * (including none). Every other character is matched literally. Matching is
- * anchored and case-sensitive.
+ * `?` matches any single character (a full Unicode code point) and `*`
+ * matches any number of characters (including none). Every other character
+ * is matched literally. Matching is anchored and case-sensitive.
  */
 function globToRegExp(pattern: string): RegExp {
-  const source = pattern
-    .split('')
+  const source = Array.from(pattern)
     .map(ch => {
       if (ch === '*') return '[\\s\\S]*';
       if (ch === '?') return '[\\s\\S]';
-      return ch.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
+      return ch.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
     })
     .join('');
-  return new RegExp(`^${source}$`);
+  return new RegExp(`^${source}$`, 'u');
 }
 
 /**
@@ -83,8 +87,9 @@ export class AttributeFilteringResourceDetector implements ResourceDetector {
     for (const [name, value] of Object.entries(detected.attributes)) {
       if (this._matches(name)) {
         attributes[name] = value;
-      } else if (value instanceof Promise) {
-        value.catch(() => {});
+      } else if (isPromiseLike(value)) {
+        // Promise.resolve also assimilates promises from other realms.
+        Promise.resolve(value).catch(() => {});
       }
     }
     return { ...detected, attributes };
