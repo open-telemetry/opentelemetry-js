@@ -47,6 +47,7 @@ import type {
   Err,
   IgnoreMatcher,
   ParsedRequestOptions,
+  RawHeaderPair,
 } from './internal-types';
 import { SYNTHETIC_BOT_NAMES, SYNTHETIC_TEST_NAMES } from './internal-types';
 import {
@@ -434,10 +435,10 @@ export const extractHostnameAndPort = (
 
 export const getRawHeaderPairs = (
   headers: readonly unknown[]
-): [string, string][] | undefined => {
+): RawHeaderPair[] | undefined => {
   const nested = Array.isArray(headers[0]);
   const stride = nested ? 1 : 2;
-  const pairs: [string, string][] = [];
+  const pairs: RawHeaderPair[] = [];
 
   for (let i = 0; i < headers.length; i += stride) {
     const entry = nested ? headers[i] : [headers[i], headers[i + 1]];
@@ -445,12 +446,23 @@ export const getRawHeaderPairs = (
       return undefined;
     }
     const [name, value]: unknown[] = entry;
-    if (typeof name !== 'string' || typeof value !== 'string') {
+    if (typeof name !== 'string') {
       return undefined;
     }
     try {
       validateHeaderName(name);
-      validateHeaderValue(name, value);
+      if (typeof value === 'string' || typeof value === 'number') {
+        validateHeaderValue(name, String(value));
+      } else if (Array.isArray(value)) {
+        for (const item of value) {
+          if (typeof item !== 'string') {
+            return undefined;
+          }
+          validateHeaderValue(name, item);
+        }
+      } else {
+        return undefined;
+      }
     } catch {
       // Leave invalid headers intact so the client reports its original error.
       return undefined;
@@ -473,7 +485,7 @@ export const getOutgoingRequestAttributes = (
     hostname: string;
     port: string | number;
     hookAttributes?: Attributes;
-    rawHeaderPairs?: [string, string][];
+    rawHeaderPairs?: RawHeaderPair[];
     redactedQueryParams?: string[];
   },
   enableSyntheticSourceDetection: boolean

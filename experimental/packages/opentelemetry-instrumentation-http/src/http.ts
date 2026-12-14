@@ -776,6 +776,10 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       }
 
       const { hostname, port } = extractHostnameAndPort(optionsParsed);
+      const hookAttributes = instrumentation._callStartSpanHook(
+        optionsParsed,
+        instrumentation.getConfig().startOutgoingSpanHook
+      );
       const headers = optionsParsed.headers;
       const rawHeaderPairs = Array.isArray(headers)
         ? getRawHeaderPairs(headers)
@@ -787,10 +791,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
           port,
           hostname,
           rawHeaderPairs,
-          hookAttributes: instrumentation._callStartSpanHook(
-            optionsParsed,
-            instrumentation.getConfig().startOutgoingSpanHook
-          ),
+          hookAttributes,
           redactedQueryParams: instrumentation.getConfig().redactedQueryParams, // Added config for adding custom query strings
         },
         instrumentation.getConfig().enableSyntheticSourceDetection || false
@@ -826,6 +827,10 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       const parentContext = context.active();
       const requestContext = trace.setSpan(parentContext, span);
 
+      // Node accepts numeric and array values in raw headers at runtime.
+      const outgoingOptions: Omit<http.RequestOptions, 'headers'> & {
+        headers?: http.OutgoingHttpHeaders | readonly http.OutgoingHttpHeader[];
+      } = optionsParsed;
       if (Array.isArray(headers)) {
         if (rawHeaderPairs) {
           const injectedHeaders: Record<string, string> = {};
@@ -835,7 +840,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
           );
 
           // Pass valid pairs in Node's documented flat format.
-          optionsParsed.headers = rawHeaderPairs
+          outgoingOptions.headers = rawHeaderPairs
             .filter(([name]) => !injectedNames.has(name.toLowerCase()))
             .concat(Object.entries(injectedHeaders))
             .flat();
@@ -865,7 +870,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
               // the instrumentation.
               return original.apply(this, [options, ...args]);
             } else {
-              return original.apply(this, [optionsParsed, ...args]);
+              return original.apply(this, [outgoingOptions, ...args]);
             }
           },
           error => {
