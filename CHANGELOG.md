@@ -15,6 +15,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :rocket: Features
 
+* feat(sdk-metrics): add experimental `viewMatchingMode` option (`'independent' | 'composable'`) to `MeterProvider` [#7413](https://github.com/open-telemetry/opentelemetry-js/pull/7413) @dashpole
+
 ### :bug: Bug Fixes
 
 * fix(propagator-b3): only extract a `b3` header that is entirely a valid single-header value, instead of matching a valid-looking substring [#7459](https://github.com/open-telemetry/opentelemetry-js/pull/7459) @ketan-2905
@@ -25,6 +27,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :house: Internal
 
+* perf(context-async-hooks): skip `Object.defineProperty` when binding functions with a length of 0 or 1 [#7409](https://github.com/open-telemetry/opentelemetry-js/pull/7409) @daniellockyer
 * perf(core): skip `decodeURIComponent` for baggage keys and values without percent escapes [#7432](https://github.com/open-telemetry/opentelemetry-js/pull/7432) @daniellockyer
 
 ## 3.1.2
@@ -32,6 +35,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 ### :bug: Bug Fixes
 
 * fix(resources): don't warn on undefined resource attributes [#7308](https://github.com/open-telemetry/opentelemetry-js/pull/7308) @raphael-theriault-swi
+* fix(sdk-metrics): keep the exponential histogram scale when an interval records only zeros [#7281](https://github.com/open-telemetry/opentelemetry-js/pull/7281) @spokodev
 
 ### :books: Documentation
 
