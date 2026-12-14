@@ -79,7 +79,8 @@ class FetchTransport implements IExporterTransport {
     const suppressedContext = suppressTracing(context.active());
 
     const abortController = new AbortController();
-    const timeout = setTimeout(() => abortController.abort(), timeoutMillis);
+    const deadline = performance.now() + timeoutMillis;
+    const abortTimer = setTimeout(() => abortController.abort(), timeoutMillis);
 
     // Compressed first so that the keepalive budget counts the bytes sent.
     const compressed =
@@ -131,7 +132,7 @@ class FetchTransport implements IExporterTransport {
         pendingBodySize -= requestSize;
         pendingKeepaliveCount--;
       }
-      clearTimeout(timeout);
+      clearTimeout(abortTimer);
     };
     let drainOwnsCleanup = false;
 
@@ -141,6 +142,11 @@ class FetchTransport implements IExporterTransport {
       const headers = new Headers(await this._parameters.headers());
       if (compressed) {
         headers.set('Content-Encoding', this._compression);
+      }
+      // The timer runs as a task, so it cannot fire while compression and the
+      // headers factory settle through microtasks alone.
+      if (performance.now() >= deadline) {
+        abortController.abort();
       }
       const response = await context.with(suppressedContext, () =>
         fetchApi(url.href, {
