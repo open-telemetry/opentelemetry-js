@@ -27,6 +27,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :house: Internal
 
+* perf(sdk-trace): speed up Node.js `RandomIdGenerator` with a `Uint32Array` view and `Uint8Array#toHex` [#7354](https://github.com/open-telemetry/opentelemetry-js/pull/7354) @daniellockyer
 * perf(context-async-hooks): skip `Object.defineProperty` when binding functions with a length of 0 or 1 [#7409](https://github.com/open-telemetry/opentelemetry-js/pull/7409) @daniellockyer
 * perf(core): skip `decodeURIComponent` for baggage keys and values without percent escapes [#7432](https://github.com/open-telemetry/opentelemetry-js/pull/7432) @daniellockyer
 
