@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { Attributes } from '@opentelemetry/api';
 import * as assert from 'assert';
 import {
   AddAttributeDecision,
@@ -119,6 +120,21 @@ describe('attributes', () => {
     a15_Uint8Array: new Uint8Array([104, 101, 108, 108, 111]), // 'hello' ords
     a16_Null: null,
   };
+  // `a_MultipleRefs*` refs the same obj more than once, but is *not* a cycle.
+  const a_ObjToRef = { an: 'obj' };
+  const a_ArrayToRef = ['an', 'array'];
+  attrTypesExtended.a_MultipleRefsObj = [a_ObjToRef, a_ObjToRef];
+  attrTypesExtended.a_MultipleRefsObj2 = { a: a_ObjToRef, b: a_ObjToRef };
+  attrTypesExtended.a_MultipleRefsArray = [a_ArrayToRef, a_ArrayToRef];
+
+  // Some attribute values are *accepted* as AnyValue, but are changed by
+  // a `cleanAttributes`.
+  const attrTypesExtendedChangedByClean: any = {
+    a14_ObjWithUndefinedProps: { spam: 'eggs', anUndefined: undefined },
+  };
+  const attrTypesExtendedChangedByClean_After: any = {
+    a14_ObjWithUndefinedProps: { spam: 'eggs' },
+  };
 
   const attrTypesDroppedSilently: any = {
     a17_Undefined: undefined,
@@ -142,6 +158,7 @@ describe('attributes', () => {
   const allTheAttrTypes: any = {
     ...attrTypesSimple,
     ...attrTypesExtended,
+    ...attrTypesExtendedChangedByClean,
     ...attrTypesDroppedSilently,
     ...attrTypesDroppedWithWarning,
   };
@@ -155,6 +172,7 @@ describe('attributes', () => {
     for (const [k, v] of Object.entries({
       ...attrTypesSimple,
       ...attrTypesExtended,
+      ...attrTypesExtendedChangedByClean,
     })) {
       it(`${k} -> true`, () => {
         assert.equal(isAnyValue(v), true);
@@ -180,6 +198,7 @@ describe('attributes', () => {
 
     for (const [k, v] of Object.entries({
       ...attrTypesExtended,
+      ...attrTypesExtendedChangedByClean,
       ...attrTypesDroppedSilently,
       ...attrTypesDroppedWithWarning,
     })) {
@@ -199,6 +218,7 @@ describe('attributes', () => {
       assert.deepStrictEqual(attributes, {
         ...attrTypesSimple,
         ...attrTypesExtended,
+        ...attrTypesExtendedChangedByClean_After,
       });
       assert.equal(
         droppedAttributesCount,
@@ -302,6 +322,32 @@ describe('attributes', () => {
       });
       assert.equal(droppedAttributesCount, 0);
     });
+
+    it('applies attributeValueLengthLimit at the boundary', () => {
+      const { attributes, droppedAttributesCount } = cleanAttributes(
+        { short: 'ab', exact: 'abc', long: 'abcd', num: 123456, bool: true },
+        { attributeCountLimit: Infinity, attributeValueLengthLimit: 3 }
+      );
+
+      assert.deepStrictEqual(attributes, {
+        short: 'ab',
+        exact: 'abc',
+        long: 'abc',
+        num: 123456,
+        bool: true,
+      });
+      assert.equal(droppedAttributesCount, 0);
+    });
+
+    it('ignores a non-positive attributeValueLengthLimit', () => {
+      const { attributes, droppedAttributesCount } = cleanAttributes(
+        { str: 'abcdef' },
+        { attributeCountLimit: Infinity, attributeValueLengthLimit: 0 }
+      );
+
+      assert.deepStrictEqual(attributes, { str: 'abcdef' });
+      assert.equal(droppedAttributesCount, 0);
+    });
   });
 
   describe('cleanSimpleAttributes', () => {
@@ -315,6 +361,7 @@ describe('attributes', () => {
       assert.equal(
         droppedAttributesCount,
         Object.keys(attrTypesExtended).length +
+          Object.keys(attrTypesExtendedChangedByClean).length +
           Object.keys(attrTypesDroppedWithWarning).length
       );
     });
@@ -432,6 +479,7 @@ describe('attributes', () => {
     for (const [k, v] of Object.entries({
       ...attrTypesSimple,
       ...attrTypesExtended,
+      ...attrTypesExtendedChangedByClean,
     })) {
       it(`ADD_NEW ${k}`, () => {
         const attributes = { a: 1, b: 2 };
@@ -446,7 +494,11 @@ describe('attributes', () => {
           currentAttributesCount: Object.keys(attributes).length,
         });
 
-        assert.deepStrictEqual(attributes, { a: 1, b: 2, [k]: v });
+        const expectedV =
+          k in attrTypesExtendedChangedByClean
+            ? attrTypesExtendedChangedByClean_After[k]
+            : v;
+        assert.deepStrictEqual(attributes, { a: 1, b: 2, [k]: expectedV });
         assert.equal(decision, AddAttributeDecision.ADD_NEW);
       });
     }
@@ -466,6 +518,49 @@ describe('attributes', () => {
 
       assert.deepStrictEqual(attributes, { a: 1, b: 'eggs' });
       assert.equal(decision, AddAttributeDecision.ADD_OVERWRITE_EXISTING);
+    });
+
+    it('applies attributeValueLengthLimit to strings', () => {
+      const attributes: Attributes = {};
+      const limits = { attributeCountLimit: 10, attributeValueLengthLimit: 3 };
+      for (const [key, value] of Object.entries({
+        short: 'ab',
+        exact: 'abc',
+        long: 'abcdef',
+        num: 123456,
+        bool: true,
+      })) {
+        const decision = maybeAddAttribute({
+          key,
+          value,
+          attributes,
+          limits,
+          currentAttributesCount: Object.keys(attributes).length,
+        });
+        assert.equal(decision, AddAttributeDecision.ADD_NEW);
+      }
+
+      assert.deepStrictEqual(attributes, {
+        short: 'ab',
+        exact: 'abc',
+        long: 'abc',
+        num: 123456,
+        bool: true,
+      });
+    });
+
+    it('ignores a non-positive attributeValueLengthLimit', () => {
+      const attributes: Attributes = {};
+      const decision = maybeAddAttribute({
+        key: 'str',
+        value: 'abcdef',
+        attributes,
+        limits: { attributeCountLimit: 10, attributeValueLengthLimit: 0 },
+        currentAttributesCount: 0,
+      });
+
+      assert.deepStrictEqual(attributes, { str: 'abcdef' });
+      assert.equal(decision, AddAttributeDecision.ADD_NEW);
     });
   });
 
@@ -487,6 +582,7 @@ describe('attributes', () => {
     for (const [k, v] of Object.entries({
       ...attrTypesDroppedWithWarning,
       ...attrTypesExtended,
+      ...attrTypesExtendedChangedByClean,
     })) {
       it(`${k} -> DROP_INVALID`, () => {
         const attributes = { foo: 'bar' };

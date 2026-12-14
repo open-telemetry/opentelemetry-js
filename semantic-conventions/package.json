@@ -1,6 +1,6 @@
 {
   "name": "@opentelemetry/semantic-conventions",
-  "version": "1.43.0",
+  "version": "1.45.0",
   "description": "OpenTelemetry semantic conventions",
   "main": "./dist/index.cjs",
   "types": "./dist/index.d.cts",
@@ -58,8 +58,7 @@
     "access": "public"
   },
   "devDependencies": {
-    "@types/node": "^14.18.63",
-    "typescript": "5.2.2"
+    "@types/node": "^14.18.63"
   },
   "homepage": "https://github.com/open-telemetry/opentelemetry-js/tree/main/semantic-conventions",
   "sideEffects": false

@@ -33,6 +33,24 @@ describe('Baggage', function () {
     });
   });
 
+  describe('getAllEntries', function () {
+    it('should not allow modification of the baggage through returned entries', function () {
+      const bag = propagation.createBaggage({
+        key1: { value: 'value1' },
+        key2: { value: 'value2' },
+      });
+
+      const entries = bag.getAllEntries();
+      entries[0][0] = 'mutated';
+      entries.pop();
+
+      assert.deepStrictEqual(bag.getAllEntries(), [
+        ['key1', { value: 'value1' }],
+        ['key2', { value: 'value2' }],
+      ]);
+    });
+  });
+
   describe('get', function () {
     it('should not allow modification of returned entries', function () {
       const bag = propagation

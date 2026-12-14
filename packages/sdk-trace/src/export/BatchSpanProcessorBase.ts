@@ -17,6 +17,7 @@ import type { BatchSpanProcessorOptions } from '../types';
 import type { ReadableSpan } from './ReadableSpan';
 import type { SpanExporter } from './SpanExporter';
 import { SpanProcessorMetrics } from './SpanProcessorMetrics';
+import { settleAll } from '../settleAll';
 import { OTEL_COMPONENT_TYPE_VALUE_BATCHING_SPAN_PROCESSOR } from '../semconv';
 
 /**
@@ -25,8 +26,7 @@ import { OTEL_COMPONENT_TYPE_VALUE_BATCHING_SPAN_PROCESSOR } from '../semconv';
  */
 export abstract class BatchSpanProcessorBase<
   T extends BatchSpanProcessorOptions,
-> implements SpanProcessor
-{
+> implements SpanProcessor {
   private readonly _maxExportBatchSize: number;
   private readonly _maxQueueSize: number;
   private readonly _scheduledDelayMillis: number;
@@ -141,21 +141,14 @@ export abstract class BatchSpanProcessorBase<
    * for all other cases _flush should be used
    * */
   private _flushAll(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const promises = [];
-      // calculate number of batches
-      const count = Math.ceil(
-        this._finishedSpans.length / this._maxExportBatchSize
-      );
-      for (let i = 0, j = count; i < j; i++) {
-        promises.push(this._flushOneBatch());
-      }
-      Promise.all(promises)
-        .then(() => {
-          resolve();
-        })
-        .catch(reject);
-    });
+    const count = Math.ceil(
+      this._finishedSpans.length / this._maxExportBatchSize
+    );
+    const flushes: Array<() => Promise<void>> = [];
+    for (let i = 0; i < count; i++) {
+      flushes.push(() => this._flushOneBatch());
+    }
+    return settleAll(flushes);
   }
 
   private _flushOneBatch(): Promise<void> {
@@ -195,15 +188,18 @@ export abstract class BatchSpanProcessorBase<
             }
           });
 
-        let pendingResources: Array<Promise<void>> | null = null;
+        // Spans from the same TracerProvider usually share one Resource
+        // instance, so wait on each distinct pending resource only once.
+        let pendingResources: Set<(typeof spans)[number]['resource']> | null =
+          null;
         for (let i = 0, len = spans.length; i < len; i++) {
-          const span = spans[i];
+          const resource = spans[i].resource;
           if (
-            span.resource.asyncAttributesPending &&
-            span.resource.waitForAsyncAttributes
+            resource.asyncAttributesPending &&
+            resource.waitForAsyncAttributes
           ) {
-            pendingResources ??= [];
-            pendingResources.push(span.resource.waitForAsyncAttributes());
+            pendingResources ??= new Set();
+            pendingResources.add(resource);
           }
         }
 
@@ -211,7 +207,11 @@ export abstract class BatchSpanProcessorBase<
         if (pendingResources === null) {
           doExport();
         } else {
-          Promise.all(pendingResources).then(doExport, err => {
+          Promise.all(
+            Array.from(pendingResources, resource =>
+              resource.waitForAsyncAttributes?.()
+            )
+          ).then(doExport, err => {
             globalErrorHandler(err);
             reject(err);
           });

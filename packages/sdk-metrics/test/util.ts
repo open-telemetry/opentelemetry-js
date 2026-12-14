@@ -11,6 +11,7 @@ import type {
 } from '@opentelemetry/api';
 import { ValueType } from '@opentelemetry/api';
 import type { InstrumentationScope } from '@opentelemetry/core';
+import type { Resource } from '@opentelemetry/resources';
 import {
   defaultResource,
   resourceFromAttributes,
@@ -33,7 +34,7 @@ export type Measurement = {
   context?: Context;
 };
 
-export const testResource = defaultResource().merge(
+export const testResource: Resource = defaultResource().merge(
   resourceFromAttributes({ resourceKey: 'my-resource' })
 );
 
@@ -196,4 +197,24 @@ export class BatchObservableCallbackDelegate {
       return this._delegate?.(observableResult);
     };
   }
+}
+
+/**
+ * Whether `promise` has settled once the currently queued microtasks and
+ * timers have run.
+ */
+export async function isSettledAfterTick(
+  promise: Promise<unknown>
+): Promise<boolean> {
+  let settled = false;
+  promise.then(
+    () => {
+      settled = true;
+    },
+    () => {
+      settled = true;
+    }
+  );
+  await new Promise(resolve => setTimeout(resolve, 0));
+  return settled;
 }

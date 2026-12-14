@@ -4,3 +4,4 @@
  */
 
 require('./api-accessors');
+require('./baggage');
