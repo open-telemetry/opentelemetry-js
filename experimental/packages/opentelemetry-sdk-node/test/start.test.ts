@@ -319,8 +319,12 @@ describe('startNodeSdk', function () {
     );
 
     const tracerProvider = trace.getTracerProvider();
-    const spanProcessors = (tracerProvider as any)._delegate
-      ._activeSpanProcessor._spanProcessors as SpanProcessor[];
+    assert.strictEqual(
+      tracerProvider,
+      setGlobalTracerProviderSpy.lastCall.args[0]
+    );
+    const spanProcessors = (tracerProvider as any)._activeSpanProcessor
+      ._spanProcessors as SpanProcessor[];
     assert.strictEqual(spanProcessors.length, 4);
 
     assert.ok(spanProcessors[0] instanceof BatchSpanProcessor);
@@ -393,7 +397,7 @@ describe('startNodeSdk', function () {
 
       const tracerProvider = trace.getTracerProvider();
       // Cheat to get access to the SDK-created resource.
-      const resource = (tracerProvider as any)._delegate._resource as Resource;
+      const resource = (tracerProvider as any)._resource as Resource;
       assert.equal(resource.attributes['telemetry.distro.name'], 'mydistro');
 
       await sdk.shutdown();
@@ -560,7 +564,11 @@ describe('startNodeSdk', function () {
   describe('setup trace exporter from env', () => {
     const getSdkSpanProcessors = () => {
       const tracerProvider = trace.getTracerProvider();
-      return (tracerProvider as any)._delegate._activeSpanProcessor
+      assert.strictEqual(
+        tracerProvider,
+        setGlobalTracerProviderSpy.lastCall.args[0]
+      );
+      return (tracerProvider as any)._activeSpanProcessor
         ._spanProcessors as SpanProcessor[];
     };
 
@@ -574,6 +582,25 @@ describe('startNodeSdk', function () {
       delete process.env.OTEL_EXPORTER_OTLP_PROTOCOL;
       delete process.env.OTEL_EXPORTER_OTLP_TRACES_PROTOCOL;
       delete process.env.OTEL_TRACES_EXPORTER;
+    });
+
+    it('should use custom idGenerator when provided', async () => {
+      process.env.OTEL_TRACES_EXPORTER = 'console';
+      const customTraceId = '1234567890abcdef1234567890abcdef';
+      const customSpanId = '1234567890abcdef';
+      const sdk = startNodeSdk({
+        idGenerator: {
+          generateTraceId: () => customTraceId,
+          generateSpanId: () => customSpanId,
+        },
+      });
+
+      const span = trace.getTracer('test').startSpan('test-span');
+      assert.strictEqual(span.spanContext().traceId, customTraceId);
+      assert.strictEqual(span.spanContext().spanId, customSpanId);
+      span.end();
+
+      await sdk.shutdown();
     });
 
     it('should only create one span processor when configured using env vars and config', async () => {
