@@ -397,7 +397,7 @@ describe('startNodeSdk', function () {
 
       const tracerProvider = trace.getTracerProvider();
       // Cheat to get access to the SDK-created resource.
-      const resource = (tracerProvider as any)._delegate._resource as Resource;
+      const resource = (tracerProvider as any)._resource as Resource;
       assert.equal(resource.attributes['telemetry.distro.name'], 'mydistro');
 
       await sdk.shutdown();
