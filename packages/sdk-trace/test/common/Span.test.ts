@@ -1464,6 +1464,7 @@ describe('Span', () => {
       { foo: 'bar' },
       { stack: 'bar' },
       ['a', 'b', 'c'],
+      Object.create(null),
     ];
 
     invalidExceptions.forEach(key => {
@@ -1511,6 +1512,28 @@ describe('Span', () => {
           'exception.message': 'boom',
         });
         assert.ok(event.time[0] > 0);
+      });
+    });
+
+    describe('when exception type is "symbol"', () => {
+      it('should record an exception', () => {
+        const span = new SpanImpl({
+          scope: tracer.instrumentationScope,
+          resource: tracer['_resource'],
+          context: ROOT_CONTEXT,
+          spanContext,
+          name,
+          kind: SpanKind.CLIENT,
+          spanLimits: cheatSpanLimitsFromTracer(tracer),
+          spanProcessor: tracer['_spanProcessor'],
+        });
+        span.recordException(Symbol('<timeout>') as any);
+
+        const event = span.events[0];
+        assert.strictEqual(event.name, 'exception');
+        assert.deepStrictEqual(event.attributes, {
+          'exception.message': 'Symbol(<timeout>)',
+        });
       });
     });
 
