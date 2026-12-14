@@ -71,6 +71,11 @@ async function gunzip(body: BodyInit | null | undefined): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
+function blockMainThreadFor(millis: number): void {
+  const end = performance.now() + millis;
+  while (performance.now() < end) {}
+}
+
 // The drain settles after `send()` resolves; a macrotask turn flushes it.
 function flushBodyDrain(): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, 0));
@@ -1361,28 +1366,51 @@ describe('FetchTransport', function () {
       sinon.assert.alwaysCalledWithMatch(warn, 'gzip compression failed');
     });
 
-    it('fails when compression takes longer than the timeout', async function () {
+    it('fails without sending when compression outlasts the timeout', async function () {
       // arrange
-      // Barely compressible, so gzip takes far longer than the timeout.
-      const slowPayload = new Uint8Array(4 * 1024 * 1024); // 4MB
-      for (let i = 0; i < slowPayload.length; i += 65536) {
-        crypto.getRandomValues(slowPayload.subarray(i, i + 65536));
-      }
-      // Settles after a task, as a real request does, so a due timer runs first.
-      sinon.stub(globalThis, 'fetch').callsFake(
-        (_input, init) =>
-          new Promise((resolve, reject) => {
-            init?.signal?.addEventListener('abort', () => {
-              reject(init.signal?.reason);
-            });
-            setTimeout(() => resolve(new Response('', { status: 200 })), 0);
-          })
-      );
-      const transport = createFetchTransport(gzipTransportParameters);
       const shortTimeout = 10;
+      sinon.stub(globalThis, 'CompressionStream').value(
+        class extends TransformStream<Uint8Array, Uint8Array> {
+          constructor() {
+            super({
+              transform(chunk, controller) {
+                blockMainThreadFor(shortTimeout * 3);
+                controller.enqueue(chunk);
+              },
+            });
+          }
+        }
+      );
+      sinon.stub(globalThis, 'fetch').callsFake(async (_input, init) => {
+        init?.signal?.throwIfAborted();
+        return new Response('', { status: 200 });
+      });
+      const transport = createFetchTransport(gzipTransportParameters);
 
       // act
-      const result = await transport.send(slowPayload, shortTimeout);
+      const result = await transport.send(testPayload, shortTimeout);
+
+      // assert
+      assert.strictEqual(result.status, 'failure');
+    });
+
+    it('fails without sending when the headers factory outlasts the timeout', async function () {
+      // arrange
+      const shortTimeout = 10;
+      sinon.stub(globalThis, 'fetch').callsFake(async (_input, init) => {
+        init?.signal?.throwIfAborted();
+        return new Response('', { status: 200 });
+      });
+      const transport = createFetchTransport({
+        ...testTransportParameters,
+        headers: async () => {
+          blockMainThreadFor(shortTimeout * 3);
+          return {};
+        },
+      });
+
+      // act
+      const result = await transport.send(testPayload, shortTimeout);
 
       // assert
       assert.strictEqual(result.status, 'failure');
