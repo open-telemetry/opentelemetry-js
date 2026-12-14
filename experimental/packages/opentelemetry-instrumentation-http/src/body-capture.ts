@@ -98,6 +98,13 @@ export class BodyBuffer {
   }
 
   /**
+   * Returns whether a write at `position` would store any bytes.
+   */
+  accepts(position: number): boolean {
+    return position < this._maxSize && position <= this._length;
+  }
+
+  /**
    * Returns the captured body as a string when it is text, else bytes.
    *
    * Returns `undefined` when nothing was captured, including when the only
@@ -167,6 +174,19 @@ function chunkToBytes(
   return undefined;
 }
 
+function chunkByteLength(
+  chunk: unknown,
+  encoding: BufferEncoding | undefined
+): number | undefined {
+  if (chunk instanceof Uint8Array) {
+    return chunk.length;
+  }
+  if (typeof chunk === 'string') {
+    return Buffer.byteLength(chunk, encoding ?? 'utf8');
+  }
+  return undefined;
+}
+
 /**
  * Starts copying what the application reads from an incoming request into a
  * buffer, returning the buffer, or `undefined` if the body is not captured.
@@ -206,15 +226,20 @@ export function captureIncomingRequestBody(
       position !== undefined &&
       !response.writableFinished
     ) {
-      const bytes = chunkToBytes(
-        args[0],
-        request.readableEncoding ?? undefined
-      );
-      if (bytes === undefined) {
-        position = undefined;
+      const encoding = request.readableEncoding ?? undefined;
+      if (buffer.accepts(position)) {
+        const bytes = chunkToBytes(args[0], encoding);
+        if (bytes === undefined) {
+          position = undefined;
+        } else {
+          buffer.write(position, bytes);
+          position += bytes.length;
+        }
       } else {
-        buffer.write(position, bytes);
-        position += bytes.length;
+        // Only the position is needed, so avoid converting string chunks
+        // from setEncoding to bytes.
+        const length = chunkByteLength(args[0], encoding);
+        position = length === undefined ? undefined : position + length;
       }
     }
     return originalEmit.apply(this, [event, ...args]);
@@ -227,14 +252,14 @@ export function captureIncomingRequestBody(
     encoding?: BufferEncoding
   ): void {
     if (position !== undefined && chunk !== null) {
-      const bytes = chunkToBytes(
+      const length = chunkByteLength(
         chunk,
         encoding ?? request.readableEncoding ?? undefined
       );
-      if (bytes === undefined || bytes.length > position) {
+      if (length === undefined || length > position) {
         position = undefined;
       } else {
-        position -= bytes.length;
+        position -= length;
       }
     }
     return originalUnshift.call(this, chunk, encoding);

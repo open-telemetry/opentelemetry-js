@@ -39,6 +39,19 @@ describe('BodyBuffer', () => {
     assert.strictEqual(buffer.toAttributeValue(), 'ab');
   });
 
+  it('accepts writes only below the limit and without a gap', () => {
+    const buffer = new BodyBuffer(4, 'text/plain');
+    assert.strictEqual(buffer.accepts(0), true);
+    assert.strictEqual(buffer.accepts(1), false);
+    buffer.write(0, bytes('ab'));
+    assert.strictEqual(buffer.accepts(1), true);
+    assert.strictEqual(buffer.accepts(2), true);
+    assert.strictEqual(buffer.accepts(3), false);
+    buffer.write(2, bytes('cdef'));
+    assert.strictEqual(buffer.accepts(3), true);
+    assert.strictEqual(buffer.accepts(4), false);
+  });
+
   it('grows across many small writes', () => {
     const buffer = new BodyBuffer(1000, 'text/plain');
     for (let i = 0; i < 300; i++) {

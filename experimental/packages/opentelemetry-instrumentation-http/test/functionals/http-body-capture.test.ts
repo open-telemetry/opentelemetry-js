@@ -375,6 +375,53 @@ describe('HttpInstrumentation incoming request body capture', () => {
       assert.strictEqual(span.attributes[ATTR_HTTP_REQUEST_BODY_CONTENT], body);
     });
 
+    it('tracks string chunks past the limit with setEncoding', async () => {
+      setConfig({
+        captureIncomingRequestBody: true,
+        incomingRequestBodyMaxSize: 6,
+      });
+      handler = (request, response) => {
+        request.setEncoding('utf8');
+        let unshifted = false;
+        request.on('readable', () => {
+          if (!unshifted) {
+            // 'héllo wö' is 10 bytes, past the 6-byte limit.
+            const first = request.read(8) as string | null;
+            if (first === null) {
+              return;
+            }
+            unshifted = true;
+            // 'lo wö' is 5 characters but 6 bytes, so the position must
+            // move back by bytes to land on the 'l' at byte 4.
+            request.unshift(first.slice(3));
+          }
+          while (request.read() !== null) {
+            // Drain.
+          }
+        });
+        request.on('end', () => response.end('*'));
+      };
+      const span = await post('héllo wörld', { 'content-type': 'text/plain' });
+      assert.strictEqual(
+        span.attributes[ATTR_HTTP_REQUEST_BODY_CONTENT],
+        'héllo'
+      );
+    });
+
+    it('lets applyCustomAttributesOnSpan redact the body', async () => {
+      setConfig({
+        captureIncomingRequestBody: true,
+        applyCustomAttributesOnSpan: span => {
+          span.setAttribute(ATTR_HTTP_REQUEST_BODY_CONTENT, '[REDACTED]');
+        },
+      });
+      const span = await post(jsonBody);
+      assert.strictEqual(
+        span.attributes[ATTR_HTTP_REQUEST_BODY_CONTENT],
+        '[REDACTED]'
+      );
+    });
+
     it('captures the body when the response errors', async () => {
       handler = async (request, response) => {
         await readAll(request);

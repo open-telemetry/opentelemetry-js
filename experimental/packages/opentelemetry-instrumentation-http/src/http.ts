@@ -951,6 +951,9 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       span.updateName(`${request.method || 'GET'} ${route}`);
     }
 
+    // Set before applyCustomAttributesOnSpan so the hook can redact it.
+    this._setIncomingRequestBodyAttribute(span, requestBody);
+
     if (this.getConfig().applyCustomAttributesOnSpan) {
       safeExecuteInTheMiddle(
         () =>
@@ -964,7 +967,6 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       );
     }
 
-    this._setIncomingRequestBodyAttribute(span, requestBody);
     this._closeHttpSpan(span, SpanKind.SERVER, startTime, metricAttributes);
   }
 
