@@ -361,7 +361,10 @@ export class FetchInstrumentation extends InstrumentationBase<FetchInstrumentati
         const spanData = plugin._prepareSpanData(url);
 
         if (plugin.getConfig().measureRequestSize) {
-          getFetchBodyLength(...args)
+          const argsToMeasure: Parameters<typeof fetch> =
+            options instanceof Request ? [options] : args;
+
+          getFetchBodyLength(...argsToMeasure)
             .then(bodyLength => {
               if (!bodyLength) return;
               createdSpan.setAttribute(ATTR_HTTP_REQUEST_BODY_SIZE, bodyLength);
