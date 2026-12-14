@@ -36,12 +36,12 @@ function validateMaxRequestSize(
 ): number | undefined {
   if (
     maxRequestSize == null ||
-    (Number.isFinite(maxRequestSize) && maxRequestSize >= 0)
+    (Number.isInteger(maxRequestSize) && maxRequestSize >= 0)
   ) {
     return maxRequestSize;
   }
   diag.warn(
-    `Configuration: maxRequestSize is invalid, expected number greater than or equal to 0 (actual: ${maxRequestSize})`
+    `Configuration: maxRequestSize is invalid, expected integer greater than or equal to 0 (actual: ${maxRequestSize})`
   );
   return defaultMaxRequestSize;
 }

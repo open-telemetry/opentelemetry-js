@@ -158,13 +158,13 @@ export function testSharedConfigBehavior<T extends OtlpSharedConfiguration>(
       sinon.assert.notCalled(warnStub);
       assert.strictEqual(config.maxRequestSize, 0);
     });
-    for (const maxRequestSize of [-1, NaN, Infinity]) {
+    for (const maxRequestSize of [-1, 0.5, NaN, Infinity]) {
       it(`warns and uses default when maxRequestSize is ${maxRequestSize}`, () => {
         const warnStub = sinon.stub(diag, 'warn');
         const config = sut({ maxRequestSize }, {}, testDefaults);
         sinon.assert.calledOnceWithExactly(
           warnStub,
-          `Configuration: maxRequestSize is invalid, expected number greater than or equal to 0 (actual: ${maxRequestSize})`
+          `Configuration: maxRequestSize is invalid, expected integer greater than or equal to 0 (actual: ${maxRequestSize})`
         );
         assert.strictEqual(config.maxRequestSize, testDefaults.maxRequestSize);
       });
