@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import * as assert from 'assert';
+import * as sinon from 'sinon';
 import { RandomIdGenerator } from '../../src';
 
 const idGenerator = new RandomIdGenerator();
@@ -68,5 +69,34 @@ describe('RandomIdGenerator members', () => {
     const { generateTraceId, generateSpanId } = new RandomIdGenerator();
     assert.match(generateTraceId(), /^[a-f0-9]{32}$/);
     assert.match(generateSpanId(), /^[a-f0-9]{16}$/);
+  });
+});
+
+describe('RandomIdGenerator all-zero guard', () => {
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it('sets the last byte to 1 when all random bytes are 0 for trace ID', () => {
+    sinon.stub(Math, 'random').returns(0);
+    assert.strictEqual(
+      idGenerator.generateTraceId(),
+      '00000000000000000000000000000001'
+    );
+  });
+
+  it('sets the last byte to 1 when all random bytes are 0 for span ID', () => {
+    sinon.stub(Math, 'random').returns(0);
+    assert.strictEqual(idGenerator.generateSpanId(), '0000000000000001');
+  });
+
+  it('sets the last byte to 1 for a zero span ID after a nonzero trace ID', () => {
+    const randomStub = sinon.stub(Math, 'random');
+    randomStub.returns(0.5);
+    const traceId = idGenerator.generateTraceId();
+    assert.notStrictEqual(traceId, '00000000000000000000000000000000');
+
+    randomStub.returns(0);
+    assert.strictEqual(idGenerator.generateSpanId(), '0000000000000001');
   });
 });

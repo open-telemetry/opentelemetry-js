@@ -6,7 +6,6 @@
 import type {
   Span,
   SpanOptions,
-  SpanStatus,
   Histogram,
   Attributes,
 } from '@opentelemetry/api';
@@ -32,6 +31,7 @@ import { VERSION } from './version';
 import {
   InstrumentationBase,
   InstrumentationNodeModuleDefinition,
+  isWrapped,
   safeExecuteInTheMiddle,
   readDeclarativeConfig,
 } from '@opentelemetry/instrumentation';
@@ -287,8 +287,25 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
           }
         }
         if (!this.getConfig().disableIncomingRequestInstrumentation) {
+          const serverPrototype = moduleExports.Server.prototype;
+          const emit = serverPrototype.emit;
+          // Where https.Server.prototype inherits emit from http.Server.prototype
+          // (e.g. Bun), _wrap would unwrap the inherited wrapper in place and
+          // leave http servers uninstrumented. Give the https prototype its own
+          // copy of the original first.
+          if (
+            !Object.prototype.hasOwnProperty.call(serverPrototype, 'emit') &&
+            isWrapped(emit)
+          ) {
+            Object.defineProperty(serverPrototype, 'emit', {
+              value: emit.__original,
+              configurable: true,
+              writable: true,
+              enumerable: false,
+            });
+          }
           this._wrap(
-            moduleExports.Server.prototype,
+            serverPrototype,
             'emit',
             this._getPatchIncomingRequestFunction('https')
           );
@@ -449,6 +466,13 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
           metricAttributes,
           getOutgoingStableRequestMetricAttributesOnResponse(responseAttributes)
         );
+        span.setStatus({
+          code: parseResponseStatus(SpanKind.CLIENT, response.statusCode),
+        });
+        const errorType = parseErrorType(SpanKind.CLIENT, response.statusCode);
+        if (errorType !== undefined) {
+          span.setAttribute(ATTR_ERROR_TYPE, errorType);
+        }
 
         if (this.getConfig().responseHook) {
           this._callResponseHook(span, response);
@@ -473,25 +497,10 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
             return;
           }
           responseFinished = true;
-          let status: SpanStatus;
 
           if (response.aborted && !response.complete) {
-            status = { code: SpanStatusCode.ERROR };
-          } else {
-            // behaves same for new and old semconv
-            status = {
-              code: parseResponseStatus(SpanKind.CLIENT, response.statusCode),
-            };
-            const errorType = parseErrorType(
-              SpanKind.CLIENT,
-              response.statusCode
-            );
-            if (errorType !== undefined) {
-              span.setAttribute(ATTR_ERROR_TYPE, errorType);
-            }
+            span.setStatus({ code: SpanStatusCode.ERROR });
           }
-
-          span.setStatus(status);
 
           if (this.getConfig().applyCustomAttributesOnSpan) {
             safeExecuteInTheMiddle(
