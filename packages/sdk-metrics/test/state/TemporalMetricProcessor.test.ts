@@ -474,12 +474,11 @@ describe('TemporalMetricProcessor', () => {
         );
         assertMetricData(metric, DataPointType.SUM);
         assert.ok(metric.dataPoints.length <= 3);
-        const hasOverflow = metric.dataPoints.some(
-          dp =>
-            Object.prototype.hasOwnProperty.call(
-              dp.attributes,
-              'otel.metric.overflow'
-            )
+        const hasOverflow = metric.dataPoints.some(dp =>
+          Object.prototype.hasOwnProperty.call(
+            dp.attributes,
+            'otel.metric.overflow'
+          )
         );
         assert.ok(
           hasOverflow,
