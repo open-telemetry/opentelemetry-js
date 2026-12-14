@@ -254,20 +254,20 @@ describe('OTLPExportDelegate', function () {
         send: sinon.stub(),
         shutdown: sinon.stub(),
       };
-      const mockTransport = <IExporterTransport>transportStubs;
+      const mockTransport = transportStubs as IExporterTransport;
 
       const serializerStubs = {
         serializeRequest: sinon.stub().returns(Uint8Array.from([1, 2, 3])),
         deserializeResponse: sinon.stub(),
       };
-      const mockSerializer = <FakeSerializer>serializerStubs;
+      const mockSerializer = serializerStubs as FakeSerializer;
 
       const promiseHandlerStubs = {
         pushPromise: sinon.stub(),
         hasReachedLimit: sinon.stub().returns(false),
         awaitAll: sinon.stub(),
       };
-      const promiseHandler = <IExportPromiseHandler>promiseHandlerStubs;
+      const promiseHandler = promiseHandlerStubs as IExportPromiseHandler;
 
       const exporter = createOtlpExportDelegate(
         {
@@ -322,20 +322,20 @@ describe('OTLPExportDelegate', function () {
           send: sinon.stub().returns(Promise.resolve(exportResponse)),
           shutdown: sinon.stub(),
         };
-        const mockTransport = <IExporterTransport>transportStubs;
+        const mockTransport = transportStubs as IExporterTransport;
 
         const serializerStubs = {
           serializeRequest: sinon.stub().returns(Uint8Array.from([1, 2, 3])),
           deserializeResponse: sinon.stub().returns({}),
         };
-        const mockSerializer = <FakeSerializer>serializerStubs;
+        const mockSerializer = serializerStubs as FakeSerializer;
 
         const promiseHandlerStubs = {
           pushPromise: sinon.stub(),
           hasReachedLimit: sinon.stub().returns(false),
           awaitAll: sinon.stub(),
         };
-        const promiseHandler = <IExportPromiseHandler>promiseHandlerStubs;
+        const promiseHandler = promiseHandlerStubs as IExportPromiseHandler;
 
         const exporter = createOtlpExportDelegate(
           {
