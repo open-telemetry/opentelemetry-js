@@ -5,6 +5,7 @@
 import { createOtlpHttpExportDelegate } from '../../src/platform/node/otlp-http-export-delegate';
 import type { ISerializer } from '@opentelemetry/otlp-transformer';
 import { ExportResultCode } from '@opentelemetry/core';
+import { OTLPExporterError } from '../../src';
 
 import * as sinon from 'sinon';
 import * as http from 'http';
@@ -182,6 +183,49 @@ describe('createOtlpHttpExportDelegate', function () {
       'server.port': 8083,
       'http.response.status_code': 501,
       'error.type': 'OTLPExporterError',
+    });
+  });
+
+  it('reports status code and response body when a retryable response is not retried', function (done) {
+    // a retry-after beyond the export timeout makes the retrying transport give
+    // up on the first response instead of retrying it.
+    handler = (request, response) => {
+      response.statusCode = 503;
+      response.setHeader('retry-after', 60);
+      response.end('unable to get service name from resource attributes');
+    };
+    const serializer: ISerializer<string, string> = {
+      serializeRequest: sinon.stub().returns(Buffer.from([1, 2, 3])),
+      deserializeResponse: sinon.stub().returns('response'),
+    };
+    const delegate = createOtlpHttpExportDelegate(
+      {
+        url: 'http://localhost:8083',
+        agentFactory: () => new http.Agent(),
+        compression: 'none',
+        concurrencyLimit: 30,
+        headers: async () => ({}),
+        timeoutMillis: 1000,
+      },
+      serializer,
+      'test_component',
+      { name: 'span', countItems: () => 1 },
+      undefined
+    );
+
+    delegate.export('foo', result => {
+      try {
+        assert.strictEqual(result.code, ExportResultCode.FAILED);
+        assert.ok(result.error instanceof OTLPExporterError);
+        assert.strictEqual(result.error.code, 503);
+        assert.strictEqual(
+          result.error.data,
+          'unable to get service name from resource attributes'
+        );
+        done();
+      } catch (e) {
+        done(e);
+      }
     });
   });
 });

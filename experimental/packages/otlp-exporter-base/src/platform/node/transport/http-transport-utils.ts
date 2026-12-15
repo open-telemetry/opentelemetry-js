@@ -91,8 +91,17 @@ export function sendWithHttp(
           res.statusCode &&
           isExportHTTPErrorRetryable(res.statusCode)
         ) {
+          // Carry the status code and response body over to the error, so
+          // that they are still available once retries are exhausted or the
+          // next retry would outlive the export deadline.
+          const error = new OTLPExporterError(
+            res.statusMessage,
+            res.statusCode,
+            Buffer.concat(responseData).toString()
+          );
           resolve({
             status: 'retryable',
+            error,
             retryInMillis: parseRetryAfterToMills(res.headers['retry-after']),
           });
         } else {
