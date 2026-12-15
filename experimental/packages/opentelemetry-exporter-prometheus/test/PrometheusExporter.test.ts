@@ -170,6 +170,16 @@ describe('PrometheusExporter', () => {
       await exporter.shutdown();
     });
 
+    it('should serve metrics when host is an IPv6 address', async () => {
+      const port = 9913;
+      const exporter = new PrometheusExporter({ host: '::', port });
+      await exporter.startServer();
+      const url = `http://localhost:${port}/metrics`;
+
+      await request(url);
+      await exporter.shutdown();
+    });
+
     it('should call a provided callback on shutdown regardless of if the server is running', async () => {
       const exporter = new PrometheusExporter({ preventServerStart: true });
       await exporter.shutdown();
@@ -194,6 +204,41 @@ describe('PrometheusExporter', () => {
       sinon.assert.calledOnce(mockResponse.setHeader);
       sinon.assert.calledOnce(mockResponse.end);
       assert.strictEqual(mockResponse.statusCode, 200);
+    });
+
+    it('should respond with 500 when the serializer throws', async () => {
+      const exporter = new PrometheusExporter({ preventServerStart: true });
+      const meterProvider = new MeterProvider({ readers: [exporter] });
+      meterProvider.getMeter('test').createCounter('c').add(1);
+      sinon
+        .stub((exporter as any)._serializer, 'serialize')
+        .throws(new RangeError('Invalid string length'));
+      const mockRequest = {} as http.IncomingMessage;
+      let endBody: unknown;
+      let resolve: () => void;
+      const deferred = new Promise<void>(res => {
+        resolve = res;
+      });
+      const mockResponse = {
+        statusCode: 0,
+        setHeader() {},
+        end(body?: unknown) {
+          endBody = body;
+          resolve();
+        },
+      } as unknown as http.ServerResponse;
+      try {
+        exporter.getMetricsRequestHandler(mockRequest, mockResponse);
+        await deferred;
+        assert.ok(
+          typeof endBody === 'string' &&
+            endBody.includes('failed to serialize metrics'),
+          `expected body to describe the failure, got ${JSON.stringify(endBody)}`
+        );
+        assert.strictEqual(mockResponse.statusCode, 500);
+      } finally {
+        await meterProvider.shutdown();
+      }
     });
   });
 

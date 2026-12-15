@@ -27,6 +27,9 @@
   <a href="https://scorecard.dev/viewer/?uri=github.com/open-telemetry/opentelemetry-js">
     <img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/open-telemetry/opentelemetry-js/badge">
   </a>
+  <a href="https://www.bestpractices.dev/projects/17880">
+    <img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/17880/badge">
+  </a>
   <a href="https://app.fossa.com/projects/custom%2B162%2Fgithub.com%2Fopen-telemetry%2Fopentelemetry-js?ref=badge_shield&amp;issueType=license">
     <img alt="FOSSA License Status" src="https://app.fossa.com/api/projects/custom%2B162%2Fgithub.com%2Fopen-telemetry%2Fopentelemetry-js.svg?type=shield&amp;issueType=license">
   </a>
@@ -262,7 +265,7 @@ We have a weekly SIG meeting! See the [community page](https://github.com/open-t
 - [Chengzhong Wu](https://github.com/legendecas), Bloomberg
 - [Daniel Dyla](https://github.com/dyladan), Dynatrace
 - [David Luna](https://github.com/david-luna), Elastic
-- [Jamie Danielson](https://github.com/JamieDanielson), Honeycomb
+- [Jamie Danielson](https://github.com/JamieDanielson), OllyGarden
 - [Marc Pichler](https://github.com/pichlermarc), Dynatrace
 - [Marylia Gutierrez](https://github.com/maryliag), Grafana Labs
 - [Trent Mick](https://github.com/trentm), Elastic
@@ -405,6 +408,17 @@ These instrumentations are hosted at <https://github.com/open-telemetry/opentele
 - [Upgrade to SDK 2.x guide](./doc/upgrade-to-2.x.md)
 - For more information on OpenTelemetry, visit: <https://opentelemetry.io/>
 - For help or feedback on this project, join us in [GitHub Discussions][discussions-url]
+
+## Software bill of materials (SBOM)
+
+Software bills of materials are published as `SBOM.zip` in the assets of
+[GitHub releases](https://github.com/open-telemetry/opentelemetry-js/releases).
+Each archive contains an SPDX JSON file for each public npm workspace in the
+release group: stable SDK, API, experimental packages, or semantic conventions.
+These files describe the packages and their dependency versions and licenses.
+
+For releases without an SBOM asset, maintainers can
+[regenerate SBOMs for the release tag](./doc/contributing/releasing.md#regenerating-sboms).
 
 ## License
 

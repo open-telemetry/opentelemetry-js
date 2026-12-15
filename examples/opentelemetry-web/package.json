@@ -33,7 +33,7 @@
   },
   "devDependencies": {
     "@babel/core": "^8.0.0",
-    "@babel/preset-env": "^8.0.0",
+    "@babel/preset-env": "^8.1.5",
     "babel-loader": "^10.0.0",
     "ts-loader": "^9.2.6",
     "webpack": "^5.89.0",

@@ -294,7 +294,10 @@ function httpTlsOptionsFromConfig(
   return httpTlsOptions;
 }
 
-function grpcCredentialsFromConfig(tls?: GrpcTlsConfigModel) {
+function grpcCredentialsFromConfig(
+  tls: GrpcTlsConfigModel | undefined,
+  endpoint: string | null | undefined
+) {
   if (!tls) {
     return undefined;
   }
@@ -306,8 +309,16 @@ function grpcCredentialsFromConfig(tls?: GrpcTlsConfigModel) {
     'key_file',
   ]);
 
-  if (tls?.insecure) {
+  // Per the GrpcTls schema, `insecure` is "Only applicable when .endpoint is
+  // provided without http or https scheme".
+  const httpsEndpoint = /^https:\/\//i.test(endpoint?.trim() ?? '');
+  if (tls.insecure && !httpsEndpoint) {
     return createInsecureCredentials();
+  }
+  if (tls.insecure && httpsEndpoint) {
+    diag.warn(
+      'Config: tls.insecure is ignored because the endpoint uses the https scheme; TLS will be used'
+    );
   }
 
   const rootCert = tls.ca_file
@@ -319,7 +330,10 @@ function grpcCredentialsFromConfig(tls?: GrpcTlsConfigModel) {
   const certChain = tls.cert_file
     ? loadTlsConfigFile(tls.cert_file, 'cert_file')
     : undefined;
-  if (rootCert || privateKey || certChain) {
+  // Return explicit TLS credentials when any file was provided or when
+  // `insecure` was ignored above, so the fallback chain in
+  // otlp-grpc-configuration.ts cannot substitute plaintext.
+  if (rootCert || privateKey || certChain || tls.insecure) {
     return createSslCredentials(rootCert, privateKey, certChain);
   }
 
@@ -628,12 +642,14 @@ function createOtlpGrpcLogRecordExporterFromConfig(
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
-    url: props?.endpoint ?? undefined,
+    // OtlpGrpcExporter schema default; inlined so declarative mode does
+    // not fall back to OTEL_EXPORTER_OTLP_*_ENDPOINT env vars.
+    url: props?.endpoint ?? 'http://localhost:4317',
     timeoutMillis: validateExportTimeoutConfig(
       props?.timeout,
       'OtlpGrpcExporter.timeout'
     ),
-    credentials: grpcCredentialsFromConfig(props?.tls),
+    credentials: grpcCredentialsFromConfig(props?.tls, props?.endpoint),
     metadata: getGrpcMetadataFromHeaders(props?.headers, props?.headers_list),
   });
 }
@@ -887,12 +903,12 @@ function createOtlpGrpcMetricExporterFromConfig(
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
-    url: props?.endpoint ?? undefined,
+    url: props?.endpoint ?? 'http://localhost:4317',
     timeoutMillis: validateExportTimeoutConfig(
       props?.timeout,
       'PushMetricExporter.timeout'
     ),
-    credentials: grpcCredentialsFromConfig(props?.tls),
+    credentials: grpcCredentialsFromConfig(props?.tls, props?.endpoint),
     metadata: getGrpcMetadataFromHeaders(props?.headers, props?.headers_list),
     temporalityPreference: aggregationTemporalityPreferenceFromConfig(
       props?.temporality_preference
@@ -1193,7 +1209,7 @@ function createViewOptionsFromConfig(view: ViewConfigModel): ViewOptions {
   if (view.stream.name) {
     viewOptions.name = view.stream.name;
   }
-  if (view.stream.description) {
+  if (view.stream.description != null) {
     viewOptions.description = view.stream.description;
   }
   if (view.stream.aggregation) {
@@ -1256,19 +1272,36 @@ export function createMeterProviderFromConfig(
   resource: Resource,
   meter_provider: MeterProviderConfigModel
 ): MeterProvider {
-  const readers = meter_provider.readers.map(reader =>
-    createMetricReaderFromConfig(reg, reader)
-  );
+  const viewMatchingMode =
+    meter_provider['view_matching_mode/development'] ?? undefined;
+  if (
+    viewMatchingMode !== undefined &&
+    viewMatchingMode !== 'independent' &&
+    viewMatchingMode !== 'composable'
+  ) {
+    throw new Error(
+      `unknown view_matching_mode/development in configuration: "${String(viewMatchingMode)}"`
+    );
+  }
   const views = meter_provider.views?.map(createViewOptionsFromConfig);
 
   // TODO(5147): exemplar_filter when sdk-metrics package supports it
   // TODO(6952): meter_configurator/development when sdk-metrics package supports it
-  checkConfigUse('MeterProvider', meter_provider, ['readers', 'views']);
+  checkConfigUse('MeterProvider', meter_provider, [
+    'readers',
+    'views',
+    'view_matching_mode/development',
+  ]);
+
+  const readers = meter_provider.readers.map(reader =>
+    createMetricReaderFromConfig(reg, reader)
+  );
 
   return new MeterProvider({
     resource,
     readers,
     views,
+    viewMatchingMode,
     // Note: sdkMetricsEnabled not configurable via decl conf. Once SDK health metrics are stabilized, they will be on by default.
   });
 }
@@ -1339,12 +1372,12 @@ function createOtlpGrpcSpanExporterFromConfig(
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
-    url: props?.endpoint ?? undefined,
+    url: props?.endpoint ?? 'http://localhost:4317',
     timeoutMillis: validateExportTimeoutConfig(
       props?.timeout,
       'OtlpGrpcExporter.timeout'
     ),
-    credentials: grpcCredentialsFromConfig(props?.tls),
+    credentials: grpcCredentialsFromConfig(props?.tls, props?.endpoint),
     metadata: getGrpcMetadataFromHeaders(props?.headers, props?.headers_list),
   });
 }
