@@ -250,7 +250,7 @@ describe('W3CBaggagePropagator', () => {
 
     it('should stop accepting entries once the extracted baggage exceeds 8192 bytes', function () {
       // Each entry is 49 bytes ("kXXX=v...v" with 45 v's).
-      // Accepted-size accounting: first entry = 49, each subsequent = 1 (comma) + 49 = 50.
+      // Size accounting: first entry = 49, each subsequent = 1 (comma) + 49 = 50.
       // After n entries: totalSize = 49 + (n-1)*50 = 50n - 1.
       // The 164th entry would bring totalSize to 50*163 - 1 + 50 = 8199 > 8192, so we stop at 163
       // — below the 180 pair limit, proving the extracted-size limit fires first.
@@ -299,6 +299,70 @@ describe('W3CBaggagePropagator', () => {
       assert.ok(bag.getEntry('good'));
       assert.ok(bag.getEntry('also'));
       assert.strictEqual(bag.getEntry('toolong'), undefined);
+    });
+
+    it('should count rejected entries against the 180 pair limit', function () {
+      // 'a=%' is rejected because it cannot be URI-decoded
+      const rejected = Array.from({ length: 179 }, () => 'a=%').join(',');
+      carrier[BAGGAGE_HEADER] = `${rejected},k1=v,k2=v`;
+      const bag = propagation.getBaggage(
+        httpBaggagePropagator.extract(
+          ROOT_CONTEXT,
+          carrier,
+          defaultTextMapGetter
+        )
+      );
+      assert.ok(bag);
+      assert.deepStrictEqual(
+        bag.getAllEntries().map(([k]) => k),
+        ['k1']
+      );
+    });
+
+    it('should count rejected entries against the 180 pair limit across multiple array header values', function () {
+      const rejected = Array.from({ length: 90 }, () => 'a=%').join(',');
+      carrier[BAGGAGE_HEADER] = [rejected, rejected, 'k1=v'];
+      const bag = propagation.getBaggage(
+        httpBaggagePropagator.extract(
+          ROOT_CONTEXT,
+          carrier,
+          defaultTextMapGetter
+        )
+      );
+      assert.strictEqual(bag, undefined);
+    });
+
+    it('should count rejected entries against the 8192 bytes limit', function () {
+      // Two rejected entries of 4096 bytes each; 8193 bytes including the comma.
+      const rejected = `a=%${'v'.repeat(4093)}`;
+      carrier[BAGGAGE_HEADER] = `k1=v,${rejected},${rejected},k2=v`;
+      const bag = propagation.getBaggage(
+        httpBaggagePropagator.extract(
+          ROOT_CONTEXT,
+          carrier,
+          defaultTextMapGetter
+        )
+      );
+      assert.ok(bag);
+      assert.deepStrictEqual(
+        bag.getAllEntries().map(([k]) => k),
+        ['k1']
+      );
+    });
+
+    it('should count every kind of rejected entry against the limits', function () {
+      for (const rejected of ['a=%', '%=a', 'a', 'a=', '=a', ' ', '']) {
+        const entries = Array.from({ length: 180 }, () => rejected);
+        carrier[BAGGAGE_HEADER] = `${entries.join(',')},k1=v`;
+        const bag = propagation.getBaggage(
+          httpBaggagePropagator.extract(
+            ROOT_CONTEXT,
+            carrier,
+            defaultTextMapGetter
+          )
+        );
+        assert.strictEqual(bag, undefined, `'${rejected}'`);
+      }
     });
   });
 
