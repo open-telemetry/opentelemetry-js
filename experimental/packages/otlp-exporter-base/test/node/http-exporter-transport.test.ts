@@ -167,6 +167,38 @@ describe('HttpExporterTransport', function () {
 
       // assert
       assert.strictEqual(result.status, 'retryable');
+      assert.ok(result.error, 'Expected error object to be present');
+      assert.strictEqual(result.error.message, 'Service Unavailable');
+      assert.strictEqual((result.error as OTLPExporterError).code, 503);
+      assert.strictEqual((result.error as OTLPExporterError).data, '');
+    });
+
+    it('returns retryable on retryable status with response body', async function () {
+      // arrange
+      server = http.createServer((_, res) => {
+        res.statusCode = 503;
+        res.end('unable to get service name from resource attributes');
+      });
+      server.listen(8080);
+
+      const transport = createHttpExporterTransport({
+        url: 'http://localhost:8080',
+        headers: async () => ({}),
+        compression: 'none',
+        agentFactory: () => new http.Agent(),
+      });
+
+      // act
+      const result = await transport.send(sampleRequestData, 1000);
+
+      // assert
+      assert.strictEqual(result.status, 'retryable');
+      assert.ok(result.error, 'Expected error object to be present');
+      assert.strictEqual((result.error as OTLPExporterError).code, 503);
+      assert.strictEqual(
+        (result.error as OTLPExporterError).data,
+        'unable to get service name from resource attributes'
+      );
     });
 
     it('returns retryable on retryable status with retry-after header', async function () {
@@ -174,7 +206,7 @@ describe('HttpExporterTransport', function () {
       server = http.createServer((_, res) => {
         res.statusCode = 429;
         res.setHeader('retry-after', 1);
-        res.end();
+        res.end('rate limited');
       });
       server.listen(8080);
 
@@ -193,6 +225,12 @@ describe('HttpExporterTransport', function () {
       assert.strictEqual(
         (result as ExportResponseRetryable).retryInMillis,
         1000
+      );
+      assert.ok(result.error, 'Expected error object to be present');
+      assert.strictEqual((result.error as OTLPExporterError).code, 429);
+      assert.strictEqual(
+        (result.error as OTLPExporterError).data,
+        'rate limited'
       );
     });
 
