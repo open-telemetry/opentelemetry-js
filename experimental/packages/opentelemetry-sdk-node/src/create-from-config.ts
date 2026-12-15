@@ -1573,7 +1573,7 @@ function createExperimentalTracerConfigFromConfig(
   config?: ExperimentalTracerConfigConfigModel
 ): TracerConfig {
   checkConfigUse('ExperimentalTracerConfig', config, ['enabled']);
-  return { enabled: config?.enabled ?? true };
+  return { enabled: config?.enabled ?? undefined };
 }
 
 function createTracerConfiguratorFromConfig(
