@@ -39,14 +39,6 @@ export type TracerConfigurator = (
 
 export interface TracerProviderOptions {
   /**
-   * Computes configuration for each tracer's instrumentation scope.
-   * Tracers are enabled by default.
-   *
-   * @experimental This feature is in development as per the OpenTelemetry specification.
-   */
-  tracerConfigurator?: TracerConfigurator;
-
-  /**
    * Sampler determines if a span should be recorded or should be a NoopSpan.
    */
   sampler?: Sampler;
@@ -74,6 +66,14 @@ export interface TracerProviderOptions {
    * @experimental This option is experimental and is subject to breaking changes in minor releases.
    */
   meterProvider?: MeterProvider;
+
+  /**
+   * Computes configuration for each tracer's instrumentation scope.
+   * Tracers are enabled by default.
+   *
+   * @experimental This feature is in development as per the OpenTelemetry specification.
+   */
+  tracerConfigurator?: TracerConfigurator;
 }
 
 export interface ForceFlushOptions {
