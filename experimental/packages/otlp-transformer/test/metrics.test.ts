@@ -14,6 +14,7 @@ import * as assert from 'assert';
 import { createExportMetricsServiceRequest } from '../src/metrics/internal';
 import { EAggregationTemporality } from '../src/metrics/internal-types';
 import {
+  MAX_JSON_RESPONSE_SIZE,
   PROTOBUF_ENCODER,
   encodeAsLongBits,
   encodeAsString,
@@ -1170,6 +1171,42 @@ describe('Metrics', () => {
     it('does not throw when deserializing an empty response', () => {
       assert.doesNotThrow(() =>
         JsonMetricsSerializer.deserializeResponse(new Uint8Array([]))
+      );
+    });
+
+    it('deserializes a response at the size limit', () => {
+      const overhead = JSON.stringify({
+        partialSuccess: { errorMessage: '' },
+      }).length;
+      const expectedResponse = {
+        partialSuccess: {
+          errorMessage: 'a'.repeat(MAX_JSON_RESPONSE_SIZE - overhead),
+        },
+      };
+      const encoder = new TextEncoder();
+      const encodedResponse = encoder.encode(JSON.stringify(expectedResponse));
+      assert.strictEqual(encodedResponse.length, MAX_JSON_RESPONSE_SIZE);
+
+      assert.deepStrictEqual(
+        JsonMetricsSerializer.deserializeResponse(encodedResponse),
+        expectedResponse
+      );
+    });
+
+    it('does not parse a response above the size limit', () => {
+      // well-formed, so that its size is the only reason to ignore it
+      const oversizedResponse = {
+        partialSuccess: {
+          errorMessage: 'a'.repeat(MAX_JSON_RESPONSE_SIZE),
+        },
+      };
+      const encoder = new TextEncoder();
+      const encodedResponse = encoder.encode(JSON.stringify(oversizedResponse));
+
+      assert.deepStrictEqual(
+        JsonMetricsSerializer.deserializeResponse(encodedResponse),
+        {},
+        'Oversized response should result in an empty object being returned'
       );
     });
   });
