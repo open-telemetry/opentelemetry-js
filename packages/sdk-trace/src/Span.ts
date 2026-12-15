@@ -129,6 +129,8 @@ export class SpanImpl implements Span {
 
     this._spanContext = opts.spanContext;
     this._performanceStartTime = performance.now();
+    // Record a check at or after the start so subsequent sleeps count.
+    checkClockDrift();
     this._timeOrigin = performance.timeOrigin;
     this._performanceOffset =
       now - (this._performanceStartTime + this._timeOrigin);
