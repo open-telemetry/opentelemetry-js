@@ -28,14 +28,14 @@ export interface TracerConfig {
 
 /**
  * Computes configuration once when a tracer is created.
- * Returning null, undefined, or an empty object uses the default configuration.
+ * Returning undefined uses the default configuration.
  * Reconfiguration of existing tracers is not supported.
  *
  * @experimental This feature is in development as per the OpenTelemetry specification.
  */
 export type TracerConfigurator = (
   tracerScope: InstrumentationScope
-) => TracerConfig | null | undefined;
+) => TracerConfig | undefined;
 
 export interface TracerProviderOptions {
   /**

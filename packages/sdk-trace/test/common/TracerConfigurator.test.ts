@@ -55,7 +55,6 @@ describe('TracerConfigurator', () => {
   const defaults: [string, TracerConfigurator | undefined][] = [
     ['no configurator', undefined],
     ['undefined configuration', () => undefined],
-    ['null configuration', () => null],
     ['empty configuration', () => ({})],
     ['explicitly enabled', () => ({ enabled: true })],
   ];

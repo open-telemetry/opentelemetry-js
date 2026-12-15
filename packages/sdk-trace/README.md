@@ -116,9 +116,9 @@ const provider = new TracerProvider({
 ```
 
 The function receives the scope's name, version, and schema URL. It is called
-once for each newly created tracer, not for every span. Returning `undefined`,
-`null`, or `{}` enables the tracer. Configuration updates for existing tracers
-are not supported.
+once for each newly created tracer, not for every span. Returning `undefined`
+or `{}` enables the tracer. Configuration updates for existing tracers are not
+supported.
 
 Disabled tracers create no recording spans and do not invoke the sampler or span
 processors. They preserve a valid parent span context, so enabled child tracers
