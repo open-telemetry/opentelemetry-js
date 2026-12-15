@@ -22,6 +22,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 * fix(propagator-b3): only extract a `b3` header that is entirely a valid single-header value, instead of matching a valid-looking substring [#7459](https://github.com/open-telemetry/opentelemetry-js/pull/7459) @ketan-2905
 * fix(sdk-trace, sdk-logs): don't throw when recording a Symbol exception [#7425](https://github.com/open-telemetry/opentelemetry-js/pull/7425) @akkupratap323
 * fix(sdk-trace, sdk-logs, sdk-metrics): wait for every span processor, log record processor and metric reader before `shutdown()`/`forceFlush()` settles, instead of settling at the first rejection [#7421](https://github.com/open-telemetry/opentelemetry-js/pull/7421) @overbalance
+* fix(core): reject an incoming `traceparent` longer than 256 characters and an incoming `tracestate` longer than 2048 characters at parse/construction time, instead of retaining the raw strings and deferring parsing to export [#TODO](https://github.com/open-telemetry/opentelemetry-js/pull/TODO) @maryliag
 
 ### :books: Documentation
 
