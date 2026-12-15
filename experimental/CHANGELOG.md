@@ -11,6 +11,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :rocket: Features
 
+* feat(sdk-node): support `temporality_preference` and `default_histogram_aggregation` on the `console` push metric exporter in declarative configuration [#6957](https://github.com/open-telemetry/opentelemetry-js/issues/6957) @neoLsH
+  * These properties were already part of the configuration schema but were ignored, and were reported as unhandled by `checkConfigUse()`. They are now mapped onto `ConsoleMetricExporter` the same way they are for the OTLP exporters.
 * feat(sdk-node): add `idGenerator` option to `startNodeSdk()` [#7461](https://github.com/open-telemetry/opentelemetry-js/pull/7461) @sautrikroy17
 
 ### :bug: Bug Fixes
