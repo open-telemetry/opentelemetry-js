@@ -12,7 +12,7 @@ import { createOtlpExportDelegate } from '../../src/otlp-export-delegate';
 import type { ExportResponse } from '../../src';
 import type { ISerializer } from '@opentelemetry/otlp-transformer';
 import type { IExportPromiseHandler } from '../../src/bounded-queue-export-promise-handler';
-import { ExporterMetrics } from '../../src';
+import { ExporterMetrics, RequestTooLargeError } from '../../src';
 import { registerMockDiagLogger, withResolvers } from './test-utils';
 import { TestMetricReader } from '../testHelper';
 
@@ -291,8 +291,9 @@ describe('OTLPExportDelegate', function () {
       await new Promise<void>(resolve => {
         exporter.export(internalRepresentation, result => {
           assert.strictEqual(result.code, ExportResultCode.FAILED);
-          assert.ok(result.error);
-          assert.match(result.error.message, /maxRequestSize/);
+          assert.ok(result.error instanceof RequestTooLargeError);
+          assert.strictEqual(result.error.requestSize, 3);
+          assert.strictEqual(result.error.maxRequestSize, 2);
           resolve();
         });
       });
@@ -308,7 +309,7 @@ describe('OTLPExportDelegate', function () {
       assert.strictEqual(exported.dataPoints[0].value, 5);
       assert.strictEqual(
         exported.dataPoints[0].attributes['error.type'],
-        'Error'
+        'RequestTooLargeError'
       );
     });
 

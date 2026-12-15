@@ -8,7 +8,7 @@ import { ExportResultCode } from '@opentelemetry/core';
 import type { IExporterTransport } from './exporter-transport';
 import type { IExportPromiseHandler } from './bounded-queue-export-promise-handler';
 import type { ISerializer } from '@opentelemetry/otlp-transformer';
-import { OTLPExporterError } from './types';
+import { OTLPExporterError, RequestTooLargeError } from './types';
 import type { IOtlpResponseHandler } from './response-handler';
 import { createLoggingPartialSuccessResponseHandler } from './logging-response-handler';
 import type { DiagLogger } from '@opentelemetry/api';
@@ -94,8 +94,9 @@ class OTLPExportDelegate<
       this._maxRequestSize > 0 &&
       serializedRequest.byteLength > this._maxRequestSize
     ) {
-      const error = new Error(
-        `Export request of ${serializedRequest.byteLength} bytes exceeds maxRequestSize of ${this._maxRequestSize} bytes`
+      const error = new RequestTooLargeError(
+        serializedRequest.byteLength,
+        this._maxRequestSize
       );
       finishExport(error);
       resultCallback({ code: ExportResultCode.FAILED, error });
