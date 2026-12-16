@@ -483,13 +483,21 @@ describe('HttpExporterTransport', function () {
     });
 
     it('returns retryable when server does not exist (ENOTFOUND)', async function () {
-      // arrange
+      // arrange: simulate a DNS failure without relying on the system resolver
+      const error = Object.assign(
+        new Error('getaddrinfo ENOTFOUND example.test'),
+        { code: 'ENOTFOUND' }
+      );
       const transport = createHttpExporterTransport({
-        // use wrong port
         url: 'http://example.test',
         headers: async () => ({}),
         compression: 'none',
-        agentFactory: () => new http.Agent(),
+        agentFactory: () =>
+          new http.Agent({
+            lookup: (_hostname, _options, callback) => {
+              process.nextTick(() => callback(error, '', 0));
+            },
+          }),
       });
 
       // act
