@@ -1221,42 +1221,45 @@ describe('HttpInstrumentation', () => {
         assert.strictEqual(serverSpan.status.message, 'response error 1');
       });
 
-      it('should end incoming span once when request listener throws synchronously', () => {
-        const warnMessages: string[] = [];
-        diag.setLogger({
-          ...new DiagConsoleLogger(),
-          warn: message => {
-            warnMessages.push(message);
-          },
-        });
-
-        try {
-          const localServer = http.createServer(() => {
-            throw new Error('listener error');
+      itModulePatchingOnly(
+        'should end incoming span once when request listener throws synchronously',
+        () => {
+          const warnMessages: string[] = [];
+          diag.setLogger({
+            ...new DiagConsoleLogger(),
+            warn: message => {
+              warnMessages.push(message);
+            },
           });
-          const req = new http.IncomingMessage({
-            remoteAddress: '127.0.0.1',
-          } as any);
-          req.method = 'GET';
-          req.url = '/throw';
-          req.headers = { host: `${hostname}:${serverPort}` };
-          const res = new http.ServerResponse(req);
 
-          assert.throws(() => {
-            localServer.emit('request', req, res);
-          }, /listener error/);
-          res.emit('close');
-        } finally {
-          diag.disable();
+          try {
+            const localServer = http.createServer(() => {
+              throw new Error('listener error');
+            });
+            const req = new http.IncomingMessage({
+              remoteAddress: '127.0.0.1',
+            } as any);
+            req.method = 'GET';
+            req.url = '/throw';
+            req.headers = { host: `${hostname}:${serverPort}` };
+            const res = new http.ServerResponse(req);
+
+            assert.throws(() => {
+              localServer.emit('request', req, res);
+            }, /listener error/);
+            res.emit('close');
+          } finally {
+            diag.disable();
+          }
+
+          assert.deepStrictEqual(warnMessages, []);
+          const spans = memoryExporter.getFinishedSpans();
+          assert.strictEqual(spans.length, 1);
+          assert.strictEqual(spans[0].kind, SpanKind.SERVER);
+          assert.strictEqual(spans[0].status.code, SpanStatusCode.ERROR);
+          assert.strictEqual(spans[0].status.message, 'listener error');
         }
-
-        assert.deepStrictEqual(warnMessages, []);
-        const spans = memoryExporter.getFinishedSpans();
-        assert.strictEqual(spans.length, 1);
-        assert.strictEqual(spans[0].kind, SpanKind.SERVER);
-        assert.strictEqual(spans[0].status.code, SpanStatusCode.ERROR);
-        assert.strictEqual(spans[0].status.message, 'listener error');
-      });
+      );
 
       it('should not throw with cyrillic characters in the request path', async () => {
         // see https://github.com/open-telemetry/opentelemetry-js/issues/5060
