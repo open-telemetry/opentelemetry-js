@@ -16,6 +16,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 ### :bug: Bug Fixes
 
 * fix(otlp-transformer, otlp-exporter-base): skip parsing an OTLP/JSON export response larger than 64 KiB, and ignore a partial-success response whose `partialSuccess` is not a plain object [#7494](https://github.com/open-telemetry/opentelemetry-js/pull/7494) @maryliag
+* fix(sdk-node): in declarative configuration, inline schema defaults for omitted `otlp_http` and `otlp_grpc` exporter options (`endpoint`, `timeout`, `tls`, and metric `temporality_preference`) so they do not fall back to `OTEL_EXPORTER_OTLP_*` environment variables [#7500](https://github.com/open-telemetry/opentelemetry-js/pull/7500) @bambambam
 
 ### :books: Documentation
 
