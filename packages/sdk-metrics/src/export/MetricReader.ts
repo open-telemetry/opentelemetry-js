@@ -25,7 +25,12 @@ import type { AggregationOption } from '../view/AggregationOption';
 import type { CardinalitySelector } from './CardinalitySelector';
 import { MetricReaderMetrics } from './MetricReaderMetrics';
 import { VERSION } from '../version';
-import { hrTime, hrTimeDuration, hrTimeToSeconds } from '@opentelemetry/core';
+import {
+  BindOnceFuture,
+  hrTime,
+  hrTimeDuration,
+  hrTimeToSeconds,
+} from '@opentelemetry/core';
 
 export interface MetricReaderOptions {
   /**
@@ -134,8 +139,9 @@ export interface IMetricReader {
  */
 export abstract class MetricReader implements IMetricReader {
   // Tracks the shutdown state.
-  // TODO: use BindOncePromise here once a new version of @opentelemetry/core is available.
-  private _shutdown = false;
+  private _shutdownOnce: BindOnceFuture<void>;
+  // Tracks whether onShutdown() is currently executing the authorized shutdown sequence.
+  private _shutdownInProgress = false;
   // Additional MetricProducers which will be combined with the SDK's output
   private _metricProducers: MetricProducer[];
   // MetricProducer used by this instance which produces metrics from the SDK
@@ -161,6 +167,16 @@ export abstract class MetricReader implements IMetricReader {
       this._otelComponentType,
       api.createNoopMeter()
     );
+    this._shutdownOnce = new BindOnceFuture(this._shutdown, this);
+  }
+
+  private async _shutdown(): Promise<void> {
+    this._shutdownInProgress = true;
+    try {
+      await this.onShutdown();
+    } finally {
+      this._shutdownInProgress = false;
+    }
   }
 
   setMetricProducer(metricProducer: MetricProducer) {
@@ -235,14 +251,64 @@ export abstract class MetricReader implements IMetricReader {
     }
 
     // Subsequent invocations to collect are not allowed. SDKs SHOULD return some failure for these calls.
-    if (this._shutdown) {
+    if (this._shutdownOnce.isCalled) {
       throw new Error('MetricReader is shutdown');
     }
 
+    return this._collect(this._sdkMetricProducer, options);
+  }
+
+  /**
+   * Whether shutdown has been initiated.
+   *
+   * @protected
+   */
+  protected get _isShutdown(): boolean {
+    return this._shutdownOnce.isCalled;
+  }
+
+  /**
+   * Promise for the shared shutdown operation once shutdown has been initiated.
+   *
+   * @protected
+   */
+  protected get _shutdownPromise(): Promise<void> {
+    return this._shutdownOnce.promise;
+  }
+
+  /**
+   * Collect metrics during the final shutdown flush initiated by {@link shutdown()}.
+   * Rejects unless shutdown is currently in progress.
+   *
+   * @protected
+   */
+  protected async _collectOnShutdown(
+    options?: CollectionOptions
+  ): Promise<CollectionResult> {
+    if (!this._shutdownInProgress) {
+      if (this._shutdownOnce.isCalled) {
+        throw new Error('MetricReader is shutdown');
+      }
+      throw new Error(
+        'MetricReader._collectOnShutdown can only be called during shutdown'
+      );
+    }
+
+    if (this._sdkMetricProducer === undefined) {
+      throw new Error('MetricReader is not bound to a MetricProducer');
+    }
+
+    return this._collect(this._sdkMetricProducer, options);
+  }
+
+  private async _collect(
+    sdkMetricProducer: MetricProducer,
+    options?: CollectionOptions
+  ): Promise<CollectionResult> {
     const startTime = hrTime();
     const [sdkCollectionResults, ...additionalCollectionResults] =
       await Promise.all([
-        this._sdkMetricProducer.collect({
+        sdkMetricProducer.collect({
           timeoutMillis: options?.timeoutMillis,
         }),
         ...this._metricProducers.map(producer =>
@@ -283,24 +349,25 @@ export abstract class MetricReader implements IMetricReader {
   }
 
   async shutdown(options?: ShutdownOptions): Promise<void> {
+    let promise: Promise<void>;
     // Do not call shutdown again if it has already been called.
-    if (this._shutdown) {
+    if (this._shutdownOnce.isCalled) {
       api.diag.error('Cannot call shutdown twice.');
-      return;
+      promise = this._shutdownOnce.promise;
+    } else {
+      promise = this._shutdownOnce.call();
     }
 
     // No timeout if timeoutMillis is undefined or null.
     if (options?.timeoutMillis == null) {
-      await this.onShutdown();
+      await promise;
     } else {
-      await callWithTimeout(this.onShutdown(), options.timeoutMillis);
+      await callWithTimeout(promise, options.timeoutMillis);
     }
-
-    this._shutdown = true;
   }
 
   async forceFlush(options?: ForceFlushOptions): Promise<void> {
-    if (this._shutdown) {
+    if (this._shutdownOnce.isCalled) {
       api.diag.warn('Cannot forceFlush on already shutdown MetricReader.');
       return;
     }
