@@ -45,6 +45,7 @@ import type { SpanProcessor } from '@opentelemetry/sdk-trace';
 import { TracerProvider } from '@opentelemetry/sdk-trace';
 import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions';
 import type { NodeSDKConfiguration } from './types';
+import { settleAll } from './settle-all';
 import {
   getBooleanFromEnv,
   getStringFromEnv,
@@ -300,22 +301,17 @@ export class NodeSDK {
   }
 
   public shutdown(): Promise<void> {
-    const promises: Promise<unknown>[] = [];
-    if (this._tracerProvider) {
-      promises.push(this._tracerProvider.shutdown());
+    const shutdowns: Array<() => Promise<void>> = [];
+    for (const provider of [
+      this._tracerProvider,
+      this._loggerProvider,
+      this._meterProvider,
+    ]) {
+      if (provider) {
+        shutdowns.push(() => provider.shutdown());
+      }
     }
-    if (this._loggerProvider) {
-      promises.push(this._loggerProvider.shutdown());
-    }
-    if (this._meterProvider) {
-      promises.push(this._meterProvider.shutdown());
-    }
-
-    return (
-      Promise.all(promises)
-        // return void instead of the array from Promise.all
-        .then(() => {})
-    );
+    return settleAll(shutdowns);
   }
 
   private configureLoggerProviderFromEnv(

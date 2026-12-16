@@ -319,8 +319,12 @@ describe('startNodeSdk', function () {
     );
 
     const tracerProvider = trace.getTracerProvider();
-    const spanProcessors = (tracerProvider as any)._delegate
-      ._activeSpanProcessor._spanProcessors as SpanProcessor[];
+    assert.strictEqual(
+      tracerProvider,
+      setGlobalTracerProviderSpy.lastCall.args[0]
+    );
+    const spanProcessors = (tracerProvider as any)._activeSpanProcessor
+      ._spanProcessors as SpanProcessor[];
     assert.strictEqual(spanProcessors.length, 4);
 
     assert.ok(spanProcessors[0] instanceof BatchSpanProcessor);
@@ -346,6 +350,33 @@ describe('startNodeSdk', function () {
     await sdk.shutdown();
   });
 
+  describe('shutdown', function () {
+    it('should wait for every provider before rejecting', async () => {
+      process.env.OTEL_TRACES_EXPORTER = 'console';
+      process.env.OTEL_METRICS_EXPORTER = 'console';
+      process.env.OTEL_LOGS_EXPORTER = 'none';
+      const failure = new Error('final export failed');
+      let meterProviderFinished = false;
+      Sinon.stub(TracerProvider.prototype, 'shutdown').rejects(failure);
+      Sinon.stub(MeterProvider.prototype, 'shutdown').callsFake(
+        () =>
+          new Promise<void>(resolve =>
+            setTimeout(() => {
+              meterProviderFinished = true;
+              resolve();
+            }, 10)
+          )
+      );
+      const sdk = startNodeSdk({});
+
+      await assert.rejects(sdk.shutdown(), error => {
+        assert.strictEqual(error, failure);
+        assert.strictEqual(meterProviderFinished, true);
+        return true;
+      });
+    });
+  });
+
   describe('customizeConfig', function () {
     it('should customize the config', async function () {
       process.env.OTEL_CONFIG_FILE = 'test/fixtures/customize-config.yaml';
@@ -366,7 +397,7 @@ describe('startNodeSdk', function () {
 
       const tracerProvider = trace.getTracerProvider();
       // Cheat to get access to the SDK-created resource.
-      const resource = (tracerProvider as any)._delegate._resource as Resource;
+      const resource = (tracerProvider as any)._resource as Resource;
       assert.equal(resource.attributes['telemetry.distro.name'], 'mydistro');
 
       await sdk.shutdown();
@@ -533,7 +564,11 @@ describe('startNodeSdk', function () {
   describe('setup trace exporter from env', () => {
     const getSdkSpanProcessors = () => {
       const tracerProvider = trace.getTracerProvider();
-      return (tracerProvider as any)._delegate._activeSpanProcessor
+      assert.strictEqual(
+        tracerProvider,
+        setGlobalTracerProviderSpy.lastCall.args[0]
+      );
+      return (tracerProvider as any)._activeSpanProcessor
         ._spanProcessors as SpanProcessor[];
     };
 
@@ -547,6 +582,25 @@ describe('startNodeSdk', function () {
       delete process.env.OTEL_EXPORTER_OTLP_PROTOCOL;
       delete process.env.OTEL_EXPORTER_OTLP_TRACES_PROTOCOL;
       delete process.env.OTEL_TRACES_EXPORTER;
+    });
+
+    it('should use custom idGenerator when provided', async () => {
+      process.env.OTEL_TRACES_EXPORTER = 'console';
+      const customTraceId = '1234567890abcdef1234567890abcdef';
+      const customSpanId = '1234567890abcdef';
+      const sdk = startNodeSdk({
+        idGenerator: {
+          generateTraceId: () => customTraceId,
+          generateSpanId: () => customSpanId,
+        },
+      });
+
+      const span = trace.getTracer('test').startSpan('test-span');
+      assert.strictEqual(span.spanContext().traceId, customTraceId);
+      assert.strictEqual(span.spanContext().spanId, customSpanId);
+      span.end();
+
+      await sdk.shutdown();
     });
 
     it('should only create one span processor when configured using env vars and config', async () => {
