@@ -1423,6 +1423,228 @@ describe('PrometheusSerializer', () => {
 
       assert.strictEqual(result, 'test_total{account_id="123456"} 1\n');
     });
+
+    it('should join values of attribute names that collide after sanitizing', async () => {
+      const serializer = new PrometheusSerializer();
+
+      const result = await testSerializer(serializer, 'test_total', counter => {
+        counter.add(1, { http_route: '/b', 'http.route': '/a', other: 'x' });
+      });
+
+      // values are ordered by the original keys: 'http.route' < 'http_route'
+      assert.strictEqual(
+        result,
+        'test_total{http_route="/a;/b",other="x"} 1\n'
+      );
+    });
+
+    it('should prefix attribute names starting with a digit', async () => {
+      const serializer = new PrometheusSerializer();
+
+      const result = await testSerializer(serializer, 'test_total', counter => {
+        counter.add(1, { '1st': 'x' });
+      });
+
+      assert.strictEqual(result, 'test_total{_1st="x"} 1\n');
+    });
+
+    it('should join attribute values that collide with scope labels', async () => {
+      const serializer = new PrometheusSerializer(
+        undefined,
+        undefined,
+        undefined,
+        true
+      );
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({ readers: [reader] });
+      meterProvider
+        .getMeter('test')
+        .createCounter('test')
+        .add(1, { 'otel.scope.name': 'mine' });
+
+      const { resourceMetrics } = await reader.collect();
+      const result = serializer.serialize(resourceMetrics);
+
+      assert.ok(
+        result.includes('test_total{otel_scope_name="mine;test"} 1\n'),
+        result
+      );
+    });
+
+    it('should drop a user le attribute from histograms and warn once', async () => {
+      const warn = sinon.stub(diag, 'warn');
+      const serializer = new PrometheusSerializer(
+        undefined,
+        undefined,
+        undefined,
+        true
+      );
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({ readers: [reader] });
+      meterProvider
+        .getMeter('test')
+        .createHistogram('test', {
+          advice: { explicitBucketBoundaries: [1] },
+        })
+        .record(0.5, { le: 'user', other: 'x' });
+
+      const { resourceMetrics } = await reader.collect();
+      const result = serializer.serialize(resourceMetrics);
+      serializer.serialize(resourceMetrics);
+
+      const samples = result
+        .split('\n')
+        .filter(line => line.startsWith('test_'));
+      assert.deepStrictEqual(samples, [
+        'test_count{other="x",otel_scope_name="test"} 1',
+        'test_sum{other="x",otel_scope_name="test"} 0.5',
+        'test_bucket{other="x",otel_scope_name="test",le="1"} 1',
+        'test_bucket{other="x",otel_scope_name="test",le="+Inf"} 1',
+      ]);
+      sinon.assert.calledOnceWithExactly(
+        warn,
+        'Dropping attribute "le" from histogram "test": the "le" label is reserved for bucket boundaries.'
+      );
+    });
+
+    it('should merge histogram points that differ only by a dropped le attribute', async () => {
+      sinon.stub(diag, 'warn');
+      const serializer = new PrometheusSerializer(
+        undefined,
+        undefined,
+        undefined,
+        true
+      );
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({ readers: [reader] });
+      const histogram = meterProvider.getMeter('test').createHistogram('test', {
+        advice: { explicitBucketBoundaries: [1] },
+      });
+      histogram.record(0.5, { le: 'a', route: '/x' });
+      histogram.record(2, { le: 'b', route: '/x' });
+      histogram.record(0.25, { route: '/y' });
+
+      const { resourceMetrics } = await reader.collect();
+      const samples = serializer
+        .serialize(resourceMetrics)
+        .split('\n')
+        .filter(line => line.startsWith('test_'));
+
+      assert.deepStrictEqual(samples.sort(), [
+        'test_bucket{route="/x",otel_scope_name="test",le="+Inf"} 2',
+        'test_bucket{route="/x",otel_scope_name="test",le="1"} 1',
+        'test_bucket{route="/y",otel_scope_name="test",le="+Inf"} 1',
+        'test_bucket{route="/y",otel_scope_name="test",le="1"} 1',
+        'test_count{route="/x",otel_scope_name="test"} 2',
+        'test_count{route="/y",otel_scope_name="test"} 1',
+        'test_sum{route="/x",otel_scope_name="test"} 2.5',
+        'test_sum{route="/y",otel_scope_name="test"} 0.25',
+      ]);
+    });
+
+    it('should merge histogram points whose labels are identical once le is dropped', async () => {
+      sinon.stub(diag, 'warn');
+      const serializer = new PrometheusSerializer(
+        undefined,
+        undefined,
+        undefined,
+        true
+      );
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({ readers: [reader] });
+      const histogram = meterProvider.getMeter('test').createHistogram('test', {
+        advice: { explicitBucketBoundaries: [1] },
+      });
+      // Different attributes, same labels: `http.route` and `http_route` both
+      // become `http_route`, and 1 and '1' both become "1".
+      histogram.record(0.5, { le: 'a', 'http.route': '/x', code: 1 });
+      histogram.record(2, { le: 'b', http_route: '/x', code: '1' });
+
+      const { resourceMetrics } = await reader.collect();
+      const samples = serializer
+        .serialize(resourceMetrics)
+        .split('\n')
+        .filter(line => line.startsWith('test_'));
+
+      assert.deepStrictEqual(samples, [
+        'test_count{http_route="/x",code="1",otel_scope_name="test"} 2',
+        'test_sum{http_route="/x",code="1",otel_scope_name="test"} 2.5',
+        'test_bucket{http_route="/x",code="1",otel_scope_name="test",le="1"} 1',
+        'test_bucket{http_route="/x",code="1",otel_scope_name="test",le="+Inf"} 2',
+      ]);
+    });
+
+    it('should keep an own __proto__ attribute when dropping le', async () => {
+      sinon.stub(diag, 'warn');
+      const serializer = new PrometheusSerializer(
+        undefined,
+        undefined,
+        undefined,
+        true
+      );
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({ readers: [reader] });
+      const histogram = meterProvider.getMeter('test').createHistogram('test', {
+        advice: { explicitBucketBoundaries: [1] },
+      });
+      const withProto = (le: string, proto: string): Attributes =>
+        Object.defineProperty({ le }, '__proto__', {
+          value: proto,
+          enumerable: true,
+        });
+      histogram.record(0.5, withProto('a', 'first'));
+      histogram.record(2, withProto('b', 'second'));
+
+      const { resourceMetrics } = await reader.collect();
+      const counts = serializer
+        .serialize(resourceMetrics)
+        .split('\n')
+        .filter(line => line.startsWith('test_count'));
+
+      assert.deepStrictEqual(counts.sort(), [
+        'test_count{_proto_="first",otel_scope_name="test"} 1',
+        'test_count{_proto_="second",otel_scope_name="test"} 1',
+      ]);
+    });
+
+    it('should drop a resource constant label named le from histograms', async () => {
+      const warn = sinon.stub(diag, 'warn');
+      const serializer = new PrometheusSerializer(
+        undefined,
+        undefined,
+        /^le$/,
+        true,
+        true
+      );
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({
+        readers: [reader],
+        resource: resourceFromAttributes({ le: 'resource' }),
+      });
+      const meter = meterProvider.getMeter('test');
+      meter
+        .createHistogram('test', { advice: { explicitBucketBoundaries: [1] } })
+        .record(0.5);
+      meter.createCounter('other').add(1);
+
+      const { resourceMetrics } = await reader.collect();
+      const samples = serializer
+        .serialize(resourceMetrics)
+        .split('\n')
+        .filter(line => /^(test_|other_)/.test(line));
+
+      assert.deepStrictEqual(samples, [
+        'test_count 1',
+        'test_sum 0.5',
+        'test_bucket{le="1"} 1',
+        'test_bucket{le="+Inf"} 1',
+        'other_total{le="resource"} 1',
+      ]);
+      sinon.assert.calledOnceWithExactly(
+        warn,
+        'Dropping attribute "le" from histogram "test": the "le" label is reserved for bucket boundaries.'
+      );
+    });
   });
 
   describe('_serializeResource', () => {

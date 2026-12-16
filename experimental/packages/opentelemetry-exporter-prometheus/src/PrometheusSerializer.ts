@@ -114,6 +114,17 @@ function sanitizePrometheusMetricName(name: string): string {
 }
 
 /**
+ * Label names must match `[a-zA-Z_][a-zA-Z0-9_]*`, so a leading digit is
+ * prefixed with '_'.
+ */
+function sanitizePrometheusLabelName(name: string): string {
+  const sanitized = sanitizePrometheusMetricName(name);
+  return sanitized[0] >= '0' && sanitized[0] <= '9'
+    ? `_${sanitized}`
+    : sanitized;
+}
+
+/**
  * @private
  *
  * Helper method which assists in enforcing the naming conventions for metric
@@ -165,37 +176,54 @@ function toPrometheusType(metricData: MetricData): PrometheusDataTypeLiteral {
   }
 }
 
-function serializeAttributes(attributes: Attributes): string {
-  let attributesStr = '';
-  for (const [key, val] of Object.entries(attributes)) {
-    const sanitizedAttributeName = sanitizePrometheusMetricName(key);
-    attributesStr += `${
-      attributesStr.length > 0 ? ',' : ''
-    }${sanitizedAttributeName}="${escapeAttributeValue(val)}"`;
+const isLeLabel = (key: string) => sanitizePrometheusLabelName(key) === 'le';
+
+/**
+ * Serializes attributes as Prometheus labels, e.g. `a="1",b="2"`. Different
+ * keys can map to the same label name after sanitizing (for example
+ * `http.route` and `http_route`, or a user `otel.scope.name` attribute and the
+ * scope label). Per the spec, their values are joined with ';' in
+ * lexicographical order of the original keys, so attributes and additional
+ * attributes are serialized together.
+ */
+function serializeAttributes(
+  attributes: Attributes,
+  additionalAttributes?: Attributes
+): string {
+  const labels = new Map<string, [key: string, value: string][]>();
+  const entries = Object.entries(attributes);
+  if (additionalAttributes) {
+    entries.push(...Object.entries(additionalAttributes));
   }
-  return attributesStr;
+  for (const [key, val] of entries) {
+    const labelName = sanitizePrometheusLabelName(key);
+    let values = labels.get(labelName);
+    if (values === undefined) {
+      values = [];
+      labels.set(labelName, values);
+    }
+    values.push([key, escapeAttributeValue(val)]);
+  }
+  return Array.from(labels, ([labelName, values]) => {
+    const joined = values
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([, v]) => v)
+      .join(';');
+    return `${labelName}="${joined}"`;
+  }).join(',');
 }
 
-// `attributesStr` is the data point's attributes already serialized by
-// `serializeAttributes`. A histogram data point writes 18 lines (count, sum,
-// 16 buckets) that share the same attributes, so the caller serializes them
-// once and passes the same string for every line.
+// `attributesStr` is the data point's labels (its attributes and the
+// additional attributes) already serialized by `serializeAttributes`. A
+// histogram data point writes 18 lines (count, sum, 16 buckets) that share the
+// same labels, so the caller serializes them once and passes the same string
+// for every line.
 function stringify(
   metricName: string,
   attributesStr: string,
   value: number,
-  timestamp?: number,
-  additionalAttributes?: Attributes
+  timestamp?: number
 ) {
-  if (additionalAttributes) {
-    const additionalAttributesStr = serializeAttributes(additionalAttributes);
-    if (additionalAttributesStr.length > 0) {
-      attributesStr += `${
-        attributesStr.length > 0 ? ',' : ''
-      }${additionalAttributesStr}`;
-    }
-  }
-
   if (attributesStr.length > 0) {
     metricName += `{${attributesStr}}`;
   }
@@ -215,6 +243,7 @@ export class PrometheusSerializer {
   private _withoutScopeInfo: boolean | undefined;
   private _withoutTargetInfo: boolean | undefined;
   private _previousMetadataConflicts = new Set<string>();
+  private _warnedReservedLeAttributes = new Set<string>();
 
   constructor(
     prefix?: string,
@@ -499,13 +528,20 @@ export class PrometheusSerializer {
         break;
       }
       case DataPointType.HISTOGRAM: {
-        results = metricData.dataPoints
+        const histogramAttributes =
+          additionalAttributes &&
+          this._withoutLeAttributes(name, additionalAttributes);
+        results = this._mergeHistogramPointsWithoutLe(
+          name,
+          metricData.dataPoints,
+          histogramAttributes
+        )
           .map(it =>
             this._serializeHistogramDataPoint(
               name,
               metricData,
               it,
-              additionalAttributes
+              histogramAttributes
             )
           )
           .join('');
@@ -558,12 +594,88 @@ export class PrometheusSerializer {
     const timestamp = hrTimeToMilliseconds(dataPoint.endTime);
     results += stringify(
       name,
-      serializeAttributes(attributes),
+      serializeAttributes(attributes, additionalAttributes),
       value,
-      this._appendTimestamp ? timestamp : undefined,
-      additionalAttributes
+      this._appendTimestamp ? timestamp : undefined
     );
     return results;
+  }
+
+  /**
+   * The `le` label holds histogram bucket boundaries, so on histograms an
+   * attribute that maps to it would corrupt every bucket. Like scope
+   * attributes that conflict with reserved scope labels, it is dropped.
+   */
+  private _withoutLeAttributes(name: string, attributes: Attributes) {
+    if (!Object.keys(attributes).some(isLeLabel)) {
+      return attributes;
+    }
+    // A null prototype keeps an own `__proto__` attribute as a plain key.
+    const filtered: Attributes = Object.create(null);
+    for (const [key, value] of Object.entries(attributes)) {
+      if (!isLeLabel(key)) {
+        filtered[key] = value;
+        continue;
+      }
+      const warningKey = `${name}:${key}`;
+      if (!this._warnedReservedLeAttributes.has(warningKey)) {
+        this._warnedReservedLeAttributes.add(warningKey);
+        diag.warn(
+          `Dropping attribute ${quoteDiagnosticValue(key)} from histogram ${quoteDiagnosticValue(name)}: the "le" label is reserved for bucket boundaries.`
+        );
+      }
+    }
+    return filtered;
+  }
+
+  /**
+   * Drops `le` attributes from histogram points. Points that only differed by
+   * them can then serialize to the same labels, which Prometheus treats as one
+   * series, so they are merged into one point, as when a view drops an
+   * attribute.
+   */
+  private _mergeHistogramPointsWithoutLe(
+    name: string,
+    dataPoints: DataPoint<Histogram>[],
+    additionalAttributes: Attributes | undefined
+  ): DataPoint<Histogram>[] {
+    if (
+      !dataPoints.some(point => Object.keys(point.attributes).some(isLeLabel))
+    ) {
+      return dataPoints;
+    }
+
+    const merged = new Map<string, DataPoint<Histogram>>();
+    for (const point of dataPoints) {
+      const attributes = this._withoutLeAttributes(name, point.attributes);
+      // Keyed by the serialized labels, as Prometheus identifies the series.
+      const id = serializeAttributes(attributes, additionalAttributes);
+      const existing = merged.get(id);
+      if (existing === undefined) {
+        merged.set(id, { ...point, attributes });
+        continue;
+      }
+      // Points of one metric share the same bucket boundaries.
+      const a = existing.value;
+      const b = point.value;
+      merged.set(id, {
+        ...existing,
+        value: {
+          buckets: {
+            boundaries: a.buckets.boundaries,
+            counts: a.buckets.counts.map(
+              (count, i) => count + b.buckets.counts[i]
+            ),
+          },
+          count: a.count + b.count,
+          sum:
+            a.sum === undefined || b.sum === undefined
+              ? undefined
+              : a.sum + b.sum,
+        },
+      });
+    }
+    return Array.from(merged.values());
   }
 
   private _serializeHistogramDataPoint(
@@ -575,9 +687,15 @@ export class PrometheusSerializer {
     let results = '';
 
     // The count, the sum and every bucket of a histogram data point carry the
-    // same attributes; serialize them once per data point instead of once per
+    // same labels; serialize them once per data point instead of once per
     // line.
-    const attributesStr = serializeAttributes(dataPoint.attributes);
+    const attributesStr = serializeAttributes(
+      dataPoint.attributes,
+      additionalAttributes
+    );
+    // Attributes that map to `le` were dropped, so the bucket boundary can be
+    // appended without colliding.
+    const bucketPrefix = attributesStr.length > 0 ? `${attributesStr},` : '';
     const histogram = dataPoint.value;
     const timestamp = hrTimeToMilliseconds(dataPoint.endTime);
     /** Histogram["bucket"] is not typed with `number` */
@@ -588,8 +706,7 @@ export class PrometheusSerializer {
           name + '_' + key,
           attributesStr,
           value,
-          this._appendTimestamp ? timestamp : undefined,
-          additionalAttributes
+          this._appendTimestamp ? timestamp : undefined
         );
     }
 
@@ -611,17 +728,15 @@ export class PrometheusSerializer {
       if (upperBound === Infinity) {
         infiniteBoundaryDefined = true;
       }
+      const le =
+        upperBound === undefined || upperBound === Infinity
+          ? '+Inf'
+          : String(upperBound);
       results += stringify(
         name + '_bucket',
-        attributesStr,
+        `${bucketPrefix}le="${le}"`,
         cumulativeSum,
-        this._appendTimestamp ? timestamp : undefined,
-        Object.assign({}, additionalAttributes, {
-          le:
-            upperBound === undefined || upperBound === Infinity
-              ? '+Inf'
-              : String(upperBound),
-        })
+        this._appendTimestamp ? timestamp : undefined
       );
     }
 
