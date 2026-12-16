@@ -18,7 +18,7 @@ import type {
   handleUnaryCall,
   ServiceError,
 } from '@grpc/grpc-js';
-import type { Span } from '@opentelemetry/api';
+import type { Attributes, Span } from '@opentelemetry/api';
 
 import type {
   ServerCallWithMeta,
@@ -33,6 +33,7 @@ import { context, SpanStatusCode } from '@opentelemetry/api';
 import {
   _grpcStatusCodeToOpenTelemetryStatusCode,
   _methodIsIgnored,
+  parseGrpcStatusCode,
 } from './utils';
 import { AttributeNames } from './enums/AttributeNames';
 import {
@@ -91,11 +92,15 @@ function serverStreamAndBidiHandler<RequestType, ResponseType>(
       code: _grpcStatusCodeToOpenTelemetryStatusCode(err.code),
       message: err.message,
     });
-    span.setAttributes({
+    const attributes: Attributes = {
       [AttributeNames.GRPC_ERROR_NAME]: err.name,
       [AttributeNames.GRPC_ERROR_MESSAGE]: err.message,
-      [ATTR_RPC_GRPC_STATUS_CODE]: err.code,
-    });
+    };
+    const parsedCode = parseGrpcStatusCode(err.code);
+    if (parsedCode !== undefined) {
+      attributes[ATTR_RPC_GRPC_STATUS_CODE] = parsedCode;
+    }
+    span.setAttributes(attributes);
     endSpan();
   });
 
@@ -127,7 +132,10 @@ function clientStreamAndUnaryHandler<RequestType, ResponseType>(
           code: _grpcStatusCodeToOpenTelemetryStatusCode(err.code),
           message: err.message,
         });
-        span.setAttribute(ATTR_RPC_GRPC_STATUS_CODE, err.code);
+        const parsedCode = parseGrpcStatusCode(err.code);
+        if (parsedCode !== undefined) {
+          span.setAttribute(ATTR_RPC_GRPC_STATUS_CODE, parsedCode);
+        }
       }
       span.setAttributes({
         [AttributeNames.GRPC_ERROR_NAME]: err.name,

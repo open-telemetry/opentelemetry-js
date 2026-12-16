@@ -27,7 +27,12 @@ import { TestTracingSpanExporter } from './TestTracingSpanExporter';
 import { TestExporterWithDelay } from './TestExporterWithDelay';
 import type { Tracer } from '../../../src/Tracer';
 import { resourceFromAttributes } from '@opentelemetry/resources';
-import { cheatSpanLimitsFromTracer, TestMetricReader } from '../util';
+import {
+  cheatSpanLimitsFromTracer,
+  isSettledAfterTick,
+  TestMetricReader,
+  withResolvers,
+} from '../util';
 
 describe('SimpleSpanProcessor', () => {
   let provider: TracerProvider;
@@ -283,6 +288,46 @@ describe('SimpleSpanProcessor', () => {
         assert.strictEqual(processor['_pendingExports'].size, 0);
       } finally {
         // reset global error handler
+        setGlobalErrorHandler(loggingErrorHandler());
+      }
+    });
+
+    it('should wait for every pending export when one fails', async () => {
+      const failure = new Error('export failed');
+      const slow = withResolvers<void>();
+      const processor = new SimpleSpanProcessor({ exporter });
+      const tracer = new TracerProvider({
+        spanProcessors: [processor],
+      }).getTracer('default');
+      const exporterForceFlushSpy = sinon.spy(exporter, 'forceFlush');
+      sinon
+        .stub(exporter, 'export')
+        .onFirstCall()
+        .callsFake((_, callback) => {
+          setTimeout(() =>
+            callback({ code: ExportResultCode.FAILED, error: failure })
+          );
+        })
+        .onSecondCall()
+        .callsFake((_, callback) => {
+          void slow.promise.then(() =>
+            callback({ code: ExportResultCode.SUCCESS })
+          );
+        });
+      setGlobalErrorHandler(() => {});
+
+      try {
+        tracer.startSpan('fails').end();
+        tracer.startSpan('slow').end();
+
+        const flush = processor.forceFlush();
+
+        assert.strictEqual(await isSettledAfterTick(flush), false);
+        assert.strictEqual(exporterForceFlushSpy.callCount, 0);
+        slow.resolve();
+        await assert.rejects(flush, error => error === failure);
+        assert.strictEqual(exporterForceFlushSpy.callCount, 1);
+      } finally {
         setGlobalErrorHandler(loggingErrorHandler());
       }
     });
