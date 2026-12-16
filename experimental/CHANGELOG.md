@@ -28,6 +28,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 * fix(instrumentation-grpc): record `server.port` only when the target has an integer port in `[0, 65535]`, and record `rpc.grpc.status_code` only when the code is a non-negative integer [#7497](https://github.com/open-telemetry/opentelemetry-js/pull/7497) @maryliag
 * fix(instrumentation-http): record `server.port` only when it is an integer in `[0, 65535]`, instead of coercing any value through `Number()` [#7496](https://github.com/open-telemetry/opentelemetry-js/pull/7496) @maryliag
 * fix(otlp-transformer): in OTLP/JSON, encode `NaN`, `Infinity` and `-Infinity` as the ProtoJSON strings `"NaN"`, `"Infinity"` and `"-Infinity"` instead of `null`, and route integer-valued numbers above `Number.MAX_SAFE_INTEGER` through the `doubleValue` branch so they do not reach the wire as out-of-range `intValue` [#7495](https://github.com/open-telemetry/opentelemetry-js/pull/7495) @maryliag
+* fix(sdk-node): in declarative configuration, inline schema defaults for omitted `otlp_http` and `otlp_grpc` exporter options (`endpoint`, `timeout`, `tls`, and metric `temporality_preference`) so they do not fall back to `OTEL_EXPORTER_OTLP_*` environment variables [#7500](https://github.com/open-telemetry/opentelemetry-js/pull/7500) @bambambam
 
 ### :books: Documentation
 
