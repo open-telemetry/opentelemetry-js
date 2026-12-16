@@ -69,6 +69,7 @@ import {
 import {
   _extractMethodAndService,
   metadataCapture,
+  parsePort,
   URI_REGEX,
   _methodIsIgnored,
 } from './utils';
@@ -495,16 +496,24 @@ export class GrpcInstrumentation extends InstrumentationBase<GrpcInstrumentation
   }
 
   private extractNetMetadata(client: grpcJs.Client, span: Span) {
-    // set net.peer.* from target (e.g., "dns:otel-productcatalogservice:8080") as a hint to APMs
+    // set net.peer.* from target (e.g., "dns:otel-productcatalogservice:8080") as a hint to APMs.
+    // Targets without a numeric port (e.g., "unix:/run/app.sock") don't match
+    // URI_REGEX and must not produce server.address: undefined / server.port: NaN.
     const parsedUri = URI_REGEX.exec(client.getChannel().getTarget());
-    const hostname = parsedUri?.groups?.name;
-    const port = parseInt(parsedUri?.groups?.port ?? '');
+    if (parsedUri === null) return;
 
-    const attributes: Attributes = {
-      [ATTR_SERVER_ADDRESS]: hostname,
-      [ATTR_SERVER_PORT]: port,
-    };
-    span.setAttributes(attributes);
+    const attributes: Attributes = {};
+    const hostname = parsedUri.groups?.name;
+    if (hostname !== undefined) {
+      attributes[ATTR_SERVER_ADDRESS] = hostname;
+    }
+    const port = parsePort(parsedUri.groups?.port);
+    if (port !== undefined) {
+      attributes[ATTR_SERVER_PORT] = port;
+    }
+    if (Object.keys(attributes).length > 0) {
+      span.setAttributes(attributes);
+    }
   }
 
   /**
