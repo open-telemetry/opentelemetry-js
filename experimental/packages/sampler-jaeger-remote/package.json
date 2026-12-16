@@ -1,6 +1,6 @@
 {
   "name": "@opentelemetry/sampler-jaeger-remote",
-  "version": "0.302.0",
+  "version": "0.303.0",
   "description": "Jaeger Remote Sampler",
   "main": "./dist/index.cjs",
   "types": "./dist/index.d.cts",
@@ -50,7 +50,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@opentelemetry/sdk-trace": "3.1.2"
+    "@opentelemetry/sdk-trace": "3.2.0"
   },
   "peerDependencies": {
     "@opentelemetry/api": "^1.10.0"
