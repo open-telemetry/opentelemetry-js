@@ -3,13 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type {
-  Attributes,
-  Context,
-  DiagLogger,
-  HrTime,
-  Span,
-} from '@opentelemetry/api';
+import type { Attributes, Context, DiagLogger, Span } from '@opentelemetry/api';
 import { context, propagation } from '@opentelemetry/api';
 import { safeExecuteInTheMiddle } from '@opentelemetry/instrumentation';
 import * as diagch from 'diagnostics_channel';
@@ -55,7 +49,7 @@ export function isHttpDiagnosticsChannelSupported(
  */
 export interface StartedOutgoingRequestSpan {
   span: Span;
-  startTime: HrTime;
+  startTime: number;
   metricAttributes: Attributes;
   parentContext: Context;
   requestContext: Context;
@@ -75,7 +69,7 @@ export interface HttpDiagnosticsChannelHost {
   traceClientRequest(
     request: http.ClientRequest,
     span: Span,
-    startTime: HrTime,
+    startTime: number,
     metricAttributes: Attributes
   ): http.ClientRequest;
   wrapServerEmit(server: http.Server, component: 'http' | 'https'): void;

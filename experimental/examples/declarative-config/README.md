@@ -1,7 +1,7 @@
 # Declarative Configuration Example
 
 End-to-end example of configuring the Node SDK from a YAML file via
-`OTEL_CONFIG_FILE` and `startNodeSDK()`. No programmatic provider construction:
+`OTEL_CONFIG_FILE` and `startNodeSdk()`. No programmatic provider construction:
 the YAML drives traces, metrics, logs, resource attributes, propagators, and
 the sampler.
 
@@ -13,7 +13,7 @@ the sampler.
   YAML.
 - A `parent_based` sampler config.
 
-See [`../../packages/configuration/README.md`](../../packages/configuration/README.md)
+See [`../../packages/sdk-config/README.md`](../../packages/sdk-config/README.md)
 for the full list of supported fields and current limitations.
 
 ## Run it

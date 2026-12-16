@@ -332,6 +332,13 @@ describe('HttpInstrumentation', () => {
             }, 100);
             return;
           }
+          if (request.url?.includes('/response-error')) {
+            response.on('error', () => {});
+            response.emit('error', new Error('response error 1'));
+            response.emit('error', new Error('response error 2'));
+            response.destroy();
+            return;
+          }
           if (request.url?.includes('/ignored')) {
             provider.getTracer('test').startSpan('some-span').end();
           }
@@ -511,6 +518,45 @@ describe('HttpInstrumentation', () => {
 
         assert.strictEqual(outgoingSpan.status.code, SpanStatusCode.ERROR);
         assert.strictEqual(outgoingSpan.attributes[ATTR_ERROR_TYPE], '404');
+      });
+
+      it('should set error status and error.type for 4xx client span when response body is not consumed', async () => {
+        await new Promise<void>((resolve, reject) => {
+          const req = http.get(
+            `${protocol}://${hostname}:${serverPort}/status/410`,
+            { headers: { connection: 'close' } },
+            _res => {}
+          );
+          req.on('error', reject);
+          req.on('close', () => resolve());
+        });
+
+        const spans = memoryExporter.getFinishedSpans();
+        const outgoingSpan = spans.find(s => s.kind === SpanKind.CLIENT);
+        assert.ok(outgoingSpan);
+        assert.strictEqual(outgoingSpan.status.code, SpanStatusCode.ERROR);
+        assert.strictEqual(outgoingSpan.attributes[ATTR_ERROR_TYPE], '410');
+      });
+
+      it('should set error status on client span if response ends marked aborted and incomplete', async () => {
+        await new Promise<void>((resolve, reject) => {
+          const req = http.get(
+            `${protocol}://${hostname}:${serverPort}/status/200`,
+            { headers: { connection: 'close' } },
+            res => {
+              Object.defineProperty(res, 'aborted', { value: true });
+              Object.defineProperty(res, 'complete', { value: false });
+              res.emit('end');
+            }
+          );
+          req.on('error', reject);
+          req.on('close', () => resolve());
+        });
+
+        const spans = memoryExporter.getFinishedSpans();
+        const outgoingSpan = spans.find(s => s.kind === SpanKind.CLIENT);
+        assert.ok(outgoingSpan);
+        assert.strictEqual(outgoingSpan.status.code, SpanStatusCode.ERROR);
       });
 
       const httpErrorCodes = [
@@ -1142,6 +1188,74 @@ describe('HttpInstrumentation', () => {
         diag.disable();
 
         assert.deepStrictEqual(warnMessages, []);
+      });
+
+      it('should end incoming span once when response emits errors before close', async () => {
+        const warnMessages: string[] = [];
+        diag.setLogger({
+          ...new DiagConsoleLogger(),
+          warn: message => {
+            warnMessages.push(message);
+          },
+        });
+
+        try {
+          await new Promise<void>(resolve => {
+            const req = http.get(
+              `${protocol}://${hostname}:${serverPort}/response-error`
+            );
+            req.on('error', () => {
+              resolve();
+            });
+          });
+        } finally {
+          diag.disable();
+        }
+
+        assert.deepStrictEqual(warnMessages, []);
+        const spans = memoryExporter.getFinishedSpans();
+        assert.strictEqual(spans.length, 2);
+        const serverSpan = spans.find(s => s.kind === SpanKind.SERVER);
+        assert.ok(serverSpan);
+        assert.strictEqual(serverSpan.status.code, SpanStatusCode.ERROR);
+        assert.strictEqual(serverSpan.status.message, 'response error 1');
+      });
+
+      it('should end incoming span once when request listener throws synchronously', () => {
+        const warnMessages: string[] = [];
+        diag.setLogger({
+          ...new DiagConsoleLogger(),
+          warn: message => {
+            warnMessages.push(message);
+          },
+        });
+
+        try {
+          const localServer = http.createServer(() => {
+            throw new Error('listener error');
+          });
+          const req = new http.IncomingMessage({
+            remoteAddress: '127.0.0.1',
+          } as any);
+          req.method = 'GET';
+          req.url = '/throw';
+          req.headers = { host: `${hostname}:${serverPort}` };
+          const res = new http.ServerResponse(req);
+
+          assert.throws(() => {
+            localServer.emit('request', req, res);
+          }, /listener error/);
+          res.emit('close');
+        } finally {
+          diag.disable();
+        }
+
+        assert.deepStrictEqual(warnMessages, []);
+        const spans = memoryExporter.getFinishedSpans();
+        assert.strictEqual(spans.length, 1);
+        assert.strictEqual(spans[0].kind, SpanKind.SERVER);
+        assert.strictEqual(spans[0].status.code, SpanStatusCode.ERROR);
+        assert.strictEqual(spans[0].status.message, 'listener error');
       });
 
       it('should not throw with cyrillic characters in the request path', async () => {

@@ -25,12 +25,15 @@ import type {
   SpanExporter,
   SpanLimits,
   SpanProcessor,
+  TracerConfig,
+  TracerConfigurator,
 } from '@opentelemetry/sdk-trace';
 import {
   AlwaysOffSampler,
   AlwaysOnSampler,
   BatchSpanProcessor,
   ConsoleSpanExporter,
+  createAlwaysRecordSampler,
   ParentBasedSampler,
   RandomIdGenerator,
   SimpleSpanProcessor,
@@ -71,11 +74,14 @@ import {
 import { AggregationTemporalityPreference } from '@opentelemetry/exporter-metrics-otlp-http';
 import type {
   AggregationConfigModel,
+  AlwaysRecordSamplerConfigModel,
   AttributeLimitsConfigModel,
   Base2ExponentialBucketHistogramAggregationConfigModel,
   BatchLogRecordProcessorConfigModel,
   BatchSpanProcessorConfigModel,
   ExperimentalPrometheusMetricExporterConfigModel,
+  ExperimentalTracerConfigConfigModel,
+  ExperimentalTracerConfiguratorConfigModel,
   ExplicitBucketHistogramAggregationConfigModel,
   ExporterDefaultHistogramAggregationConfigModel,
   ExporterTemporalityPreferenceConfigModel,
@@ -111,12 +117,12 @@ import type {
   TraceIdRatioBasedSamplerConfigModel,
   TracerProviderConfigModel,
   ViewConfigModel,
-} from '@opentelemetry/configuration';
+} from '@opentelemetry/sdk-config';
 import {
   mergeHeadersConfig,
   mergePropagatorCompositeConfig,
   mergeResourceAttributesConfig,
-} from '@opentelemetry/configuration';
+} from '@opentelemetry/sdk-config';
 import type {
   LogRecordExporter,
   LogRecordProcessor,
@@ -288,7 +294,10 @@ function httpTlsOptionsFromConfig(
   return httpTlsOptions;
 }
 
-function grpcCredentialsFromConfig(tls?: GrpcTlsConfigModel) {
+function grpcCredentialsFromConfig(
+  tls: GrpcTlsConfigModel | undefined,
+  endpoint: string | null | undefined
+) {
   if (!tls) {
     return undefined;
   }
@@ -300,8 +309,16 @@ function grpcCredentialsFromConfig(tls?: GrpcTlsConfigModel) {
     'key_file',
   ]);
 
-  if (tls?.insecure) {
+  // Per the GrpcTls schema, `insecure` is "Only applicable when .endpoint is
+  // provided without http or https scheme".
+  const httpsEndpoint = /^https:\/\//i.test(endpoint?.trim() ?? '');
+  if (tls.insecure && !httpsEndpoint) {
     return createInsecureCredentials();
+  }
+  if (tls.insecure && httpsEndpoint) {
+    diag.warn(
+      'Config: tls.insecure is ignored because the endpoint uses the https scheme; TLS will be used'
+    );
   }
 
   const rootCert = tls.ca_file
@@ -313,7 +330,10 @@ function grpcCredentialsFromConfig(tls?: GrpcTlsConfigModel) {
   const certChain = tls.cert_file
     ? loadTlsConfigFile(tls.cert_file, 'cert_file')
     : undefined;
-  if (rootCert || privateKey || certChain) {
+  // Return explicit TLS credentials when any file was provided or when
+  // `insecure` was ignored above, so the fallback chain in
+  // otlp-grpc-configuration.ts cannot substitute plaintext.
+  if (rootCert || privateKey || certChain || tls.insecure) {
     return createSslCredentials(rootCert, privateKey, certChain);
   }
 
@@ -622,12 +642,14 @@ function createOtlpGrpcLogRecordExporterFromConfig(
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
-    url: props?.endpoint ?? undefined,
+    // OtlpGrpcExporter schema default; inlined so declarative mode does
+    // not fall back to OTEL_EXPORTER_OTLP_*_ENDPOINT env vars.
+    url: props?.endpoint ?? 'http://localhost:4317',
     timeoutMillis: validateExportTimeoutConfig(
       props?.timeout,
       'OtlpGrpcExporter.timeout'
     ),
-    credentials: grpcCredentialsFromConfig(props?.tls),
+    credentials: grpcCredentialsFromConfig(props?.tls, props?.endpoint),
     metadata: getGrpcMetadataFromHeaders(props?.headers, props?.headers_list),
   });
 }
@@ -780,8 +802,7 @@ function aggregationTemporalityPreferenceFromConfig(
  */
 function aggregationSelectorFromConfig(
   default_histogram_aggregation:
-    | ExporterDefaultHistogramAggregationConfigModel
-    | undefined
+    ExporterDefaultHistogramAggregationConfigModel | undefined
 ): AggregationSelector | undefined {
   if (default_histogram_aggregation == null) {
     return undefined;
@@ -882,12 +903,12 @@ function createOtlpGrpcMetricExporterFromConfig(
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
-    url: props?.endpoint ?? undefined,
+    url: props?.endpoint ?? 'http://localhost:4317',
     timeoutMillis: validateExportTimeoutConfig(
       props?.timeout,
       'PushMetricExporter.timeout'
     ),
-    credentials: grpcCredentialsFromConfig(props?.tls),
+    credentials: grpcCredentialsFromConfig(props?.tls, props?.endpoint),
     metadata: getGrpcMetadataFromHeaders(props?.headers, props?.headers_list),
     temporalityPreference: aggregationTemporalityPreferenceFromConfig(
       props?.temporality_preference
@@ -1188,7 +1209,7 @@ function createViewOptionsFromConfig(view: ViewConfigModel): ViewOptions {
   if (view.stream.name) {
     viewOptions.name = view.stream.name;
   }
-  if (view.stream.description) {
+  if (view.stream.description != null) {
     viewOptions.description = view.stream.description;
   }
   if (view.stream.aggregation) {
@@ -1251,19 +1272,36 @@ export function createMeterProviderFromConfig(
   resource: Resource,
   meter_provider: MeterProviderConfigModel
 ): MeterProvider {
-  const readers = meter_provider.readers.map(reader =>
-    createMetricReaderFromConfig(reg, reader)
-  );
+  const viewMatchingMode =
+    meter_provider['view_matching_mode/development'] ?? undefined;
+  if (
+    viewMatchingMode !== undefined &&
+    viewMatchingMode !== 'independent' &&
+    viewMatchingMode !== 'composable'
+  ) {
+    throw new Error(
+      `unknown view_matching_mode/development in configuration: "${String(viewMatchingMode)}"`
+    );
+  }
   const views = meter_provider.views?.map(createViewOptionsFromConfig);
 
   // TODO(5147): exemplar_filter when sdk-metrics package supports it
   // TODO(6952): meter_configurator/development when sdk-metrics package supports it
-  checkConfigUse('MeterProvider', meter_provider, ['readers', 'views']);
+  checkConfigUse('MeterProvider', meter_provider, [
+    'readers',
+    'views',
+    'view_matching_mode/development',
+  ]);
+
+  const readers = meter_provider.readers.map(reader =>
+    createMetricReaderFromConfig(reg, reader)
+  );
 
   return new MeterProvider({
     resource,
     readers,
     views,
+    viewMatchingMode,
     // Note: sdkMetricsEnabled not configurable via decl conf. Once SDK health metrics are stabilized, they will be on by default.
   });
 }
@@ -1334,12 +1372,12 @@ function createOtlpGrpcSpanExporterFromConfig(
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
-    url: props?.endpoint ?? undefined,
+    url: props?.endpoint ?? 'http://localhost:4317',
     timeoutMillis: validateExportTimeoutConfig(
       props?.timeout,
       'OtlpGrpcExporter.timeout'
     ),
-    credentials: grpcCredentialsFromConfig(props?.tls),
+    credentials: grpcCredentialsFromConfig(props?.tls, props?.endpoint),
     metadata: getGrpcMetadataFromHeaders(props?.headers, props?.headers_list),
   });
 }
@@ -1405,6 +1443,17 @@ function createSpanProcessorFromConfig(
   }
 }
 
+function createAlwaysRecordSamplerFromConfig(
+  reg: ComponentProviderRegistry,
+  properties: ConfigProperties
+): Sampler {
+  checkConfigUse('AlwaysRecordSampler', properties!, ['root']);
+  const props = properties as unknown as AlwaysRecordSamplerConfigModel;
+  return createAlwaysRecordSampler(
+    mustCreateSamplerFromConfig(reg, props.root)
+  );
+}
+
 function createTraceIdRatioBasedSamplerFromConfig(
   _reg: ComponentProviderRegistry,
   properties: ConfigProperties
@@ -1461,6 +1510,13 @@ export function createSamplerFromConfig(
   if (!samplerConfig) {
     return undefined;
   }
+  return mustCreateSamplerFromConfig(reg, samplerConfig);
+}
+
+function mustCreateSamplerFromConfig(
+  reg: ComponentProviderRegistry,
+  samplerConfig: SamplerConfigModel
+): Sampler {
   const [name, properties] = mustSingleEntry(samplerConfig, 'Sampler');
   const provider = reg['Sampler']?.[name];
   if (provider) {
@@ -1486,6 +1542,74 @@ export function createIdGeneratorFromConfig(
   }
 }
 
+function matchesWildcardPattern(
+  name: string,
+  pattern: readonly string[]
+): boolean {
+  // Dynamic programming bounds matching to O(name.length * pattern.length)
+  // time and O(pattern.length) space, without regex backtracking.
+  const matches: boolean[] = new Array(pattern.length + 1).fill(false);
+  matches[0] = true;
+  for (let i = 0; i < pattern.length; i++) {
+    matches[i + 1] = matches[i] && pattern[i] === '*';
+  }
+
+  for (const character of name) {
+    let previous = matches[0];
+    matches[0] = false;
+    for (let i = 0; i < pattern.length; i++) {
+      const previousMatch = matches[i + 1];
+      matches[i + 1] =
+        pattern[i] === '*'
+          ? matches[i] || previousMatch
+          : previous && (pattern[i] === '?' || pattern[i] === character);
+      previous = previousMatch;
+    }
+  }
+  return matches[pattern.length];
+}
+
+function createExperimentalTracerConfigFromConfig(
+  config?: ExperimentalTracerConfigConfigModel
+): TracerConfig {
+  checkConfigUse('ExperimentalTracerConfig', config, ['enabled']);
+  return { enabled: config?.enabled ?? undefined };
+}
+
+function createTracerConfiguratorFromConfig(
+  config?: ExperimentalTracerConfiguratorConfigModel
+): TracerConfigurator | undefined {
+  if (!config) {
+    return undefined;
+  }
+
+  checkConfigUse('ExperimentalTracerConfigurator', config, [
+    'default_config',
+    'tracers',
+  ]);
+  const defaultConfig = createExperimentalTracerConfigFromConfig(
+    config.default_config
+  );
+  const matchers = (config.tracers ?? []).map(matcher => {
+    checkConfigUse('ExperimentalTracerMatcherAndConfig', matcher, [
+      'name',
+      'config',
+    ]);
+    return {
+      name: matcher.name,
+      pattern: Array.from(matcher.name),
+      config: createExperimentalTracerConfigFromConfig(matcher.config),
+    };
+  });
+
+  return scope =>
+    matchers.find(
+      matcher =>
+        scope.name === matcher.name ||
+        matchesWildcardPattern(scope.name, matcher.pattern)
+    )?.config ?? defaultConfig;
+}
+
 export function createTracerProviderFromConfig(
   reg: ComponentProviderRegistry,
   resource: Resource,
@@ -1504,15 +1628,18 @@ export function createTracerProviderFromConfig(
     reg,
     tracer_provider.id_generator
   );
+  const tracerConfigurator = createTracerConfiguratorFromConfig(
+    tracer_provider['tracer_configurator/development']
+  );
 
   checkConfigUse('TracerProvider', tracer_provider, [
     'processors',
     'limits',
     'sampler',
     'id_generator',
+    'tracer_configurator/development',
   ]);
 
-  // TODO(6960): 'tracer_configurator/development', TracerProvider doesn't currently support this
   // TODO(6624): meterProvider, if SDK health metrics enabled
   return new TracerProvider({
     resource,
@@ -1520,6 +1647,7 @@ export function createTracerProviderFromConfig(
     spanLimits,
     sampler,
     idGenerator,
+    tracerConfigurator,
   });
 }
 
@@ -1556,13 +1684,9 @@ export function getBuiltinComponentProviderRegistry(): ComponentProviderRegistry
     Sampler: {
       always_off: () => new AlwaysOffSampler(),
       always_on: () => new AlwaysOnSampler(),
+      always_record: createAlwaysRecordSamplerFromConfig,
       trace_id_ratio_based: createTraceIdRatioBasedSamplerFromConfig,
       parent_based: createParentBasedSamplerFromConfig,
-      // TODO: always_record, once there is a release of opentelemetry-configuration with https://github.com/open-telemetry/opentelemetry-configuration/pull/698
-      // case 'always_record': {
-      //   const props = properties as AlwaysRecordConfigModel;
-      //   return createAlwaysRecordSampler(createSamplerFromConfig(reg, props.root));
-      // }
       // TODO(6961): composite/development
       // TODO(6541): probability/development (via composite support for?)
       // TODO(later): Consider supporting jaeger_remote/development if requested by a user. Only consider `sampler-jaeger-remote` package after axios dep is dropped in #6963.
