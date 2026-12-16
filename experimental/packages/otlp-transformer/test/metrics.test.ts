@@ -1128,6 +1128,50 @@ describe('Metrics', () => {
       assert.deepStrictEqual(JSON.parse(decoder.decode(serialized)), expected);
     });
 
+    // JSON.stringify() writes non-finite numbers as null, which a receiver
+    // rejects together with the rest of the export request. ProtoJSON has
+    // string representations for them.
+    it('serializes non-finite doubles as strings', () => {
+      const serialized = JsonMetricsSerializer.serializeRequest(
+        createResourceMetrics([
+          createObservableGaugeData(NaN),
+          createHistogramMetrics(
+            2,
+            NaN,
+            [5],
+            [1, 1],
+            AggregationTemporality.CUMULATIVE,
+            -Infinity,
+            Infinity
+          ),
+          createExponentialHistogramMetrics(
+            1,
+            Infinity,
+            1,
+            0,
+            { offset: 0, bucketCounts: [1] },
+            { offset: 0, bucketCounts: [0] },
+            AggregationTemporality.CUMULATIVE,
+            Infinity,
+            Infinity
+          ),
+        ])
+      );
+
+      const metrics = JSON.parse(new TextDecoder().decode(serialized))
+        .resourceMetrics[0].scopeMetrics[0].metrics;
+      assert.strictEqual(metrics[0].gauge.dataPoints[0].asDouble, 'NaN');
+      const histogram = metrics[1].histogram.dataPoints[0];
+      assert.strictEqual(histogram.sum, 'NaN');
+      assert.strictEqual(histogram.min, '-Infinity');
+      assert.strictEqual(histogram.max, 'Infinity');
+      const exponentialHistogram =
+        metrics[2].exponentialHistogram.dataPoints[0];
+      assert.strictEqual(exponentialHistogram.sum, 'Infinity');
+      assert.strictEqual(exponentialHistogram.min, 'Infinity');
+      assert.strictEqual(exponentialHistogram.max, 'Infinity');
+    });
+
     it('deserializes a response', () => {
       const expectedResponse = {
         partialSuccess: {
