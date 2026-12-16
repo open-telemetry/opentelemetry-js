@@ -189,6 +189,119 @@ describe('attributes', () => {
     }
   });
 
+  describe('attribute value depth limit', () => {
+    const DEPTH_LIMIT = 64;
+
+    // Returns `levels` nested arrays (`[[[...]]]`) or objects (`{a:{a:{...}}}`)
+    // with `leaf` as the only entry of the innermost one.
+    function nest(
+      kind: 'array' | 'object',
+      levels: number,
+      leaf?: unknown
+    ): any {
+      let val = leaf;
+      for (let i = 0; i < levels; i++) {
+        if (kind === 'array') {
+          val = val === undefined ? [] : [val];
+        } else {
+          val = val === undefined ? {} : { a: val };
+        }
+      }
+      return val;
+    }
+
+    // Returns the value `levels` levels into `val`.
+    function descend(val: any, levels: number): unknown {
+      for (let i = 0; i < levels; i++) {
+        val = Array.isArray(val) ? val[0] : val.a;
+      }
+      return val;
+    }
+
+    for (const kind of ['array', 'object'] as const) {
+      it(`keeps ${kind}s nested up to the limit`, () => {
+        const value = nest(kind, DEPTH_LIMIT, 'leaf');
+        assert.equal(isAnyValue(value), true);
+
+        const { attributes, droppedAttributesCount } = cleanAttributes(
+          { value },
+          NO_ATTR_LIMITS
+        );
+        assert.deepStrictEqual(attributes, { value });
+        assert.equal(droppedAttributesCount, 0);
+      });
+
+      it(`replaces ${kind}s nested deeper than the limit with null`, () => {
+        const value = nest(kind, DEPTH_LIMIT + 1, 'leaf');
+        const expected = nest(kind, DEPTH_LIMIT, null);
+        assert.equal(isAnyValue(value), true);
+
+        const { attributes, droppedAttributesCount } = cleanAttributes(
+          { value },
+          NO_ATTR_LIMITS
+        );
+        assert.deepStrictEqual(attributes, { value: expected });
+        assert.equal(droppedAttributesCount, 0);
+
+        const added: Attributes = {};
+        const decision = maybeAddAttribute({
+          key: 'value',
+          value,
+          attributes: added,
+          limits: NO_ATTR_LIMITS,
+          currentAttributesCount: 0,
+        });
+        assert.equal(decision, AddAttributeDecision.ADD_NEW);
+        assert.deepStrictEqual(added, { value: expected });
+      });
+
+      it(`does not overflow the stack on very deeply nested ${kind}s`, () => {
+        // Far more levels than fit on the call stack with one or more frames
+        // per level.
+        const value = nest(kind, 200_000);
+        assert.equal(isAnyValue(value), true);
+
+        const { attributes, droppedAttributesCount } = cleanAttributes(
+          { value, other: 'kept' },
+          NO_ATTR_LIMITS
+        );
+        assert.equal(droppedAttributesCount, 0);
+        assert.strictEqual(attributes?.other, 'kept');
+        assert.strictEqual(descend(attributes?.value, DEPTH_LIMIT), null);
+
+        const added: Attributes = {};
+        const decision = maybeAddAttribute({
+          key: 'value',
+          value,
+          attributes: added,
+          limits: NO_ATTR_LIMITS,
+          currentAttributesCount: 0,
+        });
+        assert.equal(decision, AddAttributeDecision.ADD_NEW);
+        assert.strictEqual(descend(added.value, DEPTH_LIMIT), null);
+      });
+    }
+
+    it('keeps scalars and byte arrays at the deepest level', () => {
+      const bytes = new Uint8Array([1, 2, 3]);
+      const value = nest('array', DEPTH_LIMIT - 1, [1, 'two', true, bytes]);
+      const { attributes } = cleanAttributes({ value }, NO_ATTR_LIMITS);
+      assert.deepStrictEqual(attributes, { value });
+    });
+
+    it('still rejects invalid values and cycles within the limit', () => {
+      assert.equal(isAnyValue(nest('array', DEPTH_LIMIT, () => {})), false);
+      assert.equal(isAnyValue(nest('object', DEPTH_LIMIT, 1n)), false);
+      assert.equal(
+        isAnyValue(nest('array', DEPTH_LIMIT - 1, new Date())),
+        false
+      );
+      const circle: any = nest('array', DEPTH_LIMIT - 1);
+      (descend(circle, DEPTH_LIMIT - 2) as unknown[]).push(circle);
+      assert.equal(isAnyValue(circle), false);
+    });
+  });
+
   describe('isSimpleAttributeValue', () => {
     for (const [k, v] of Object.entries(attrTypesSimple)) {
       it(`${k} -> true`, () => {
