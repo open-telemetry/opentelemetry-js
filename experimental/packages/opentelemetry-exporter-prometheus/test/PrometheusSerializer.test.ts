@@ -126,7 +126,10 @@ describe('PrometheusSerializer', () => {
     });
 
     describe('Histogram', () => {
-      async function testSerializer(serializer: PrometheusSerializer) {
+      async function testSerializer(
+        serializer: PrometheusSerializer,
+        pointAttributes: Attributes = attributes
+      ) {
         const reader = new TestMetricReader();
         const meterProvider = new MeterProvider({
           views: [
@@ -145,7 +148,7 @@ describe('PrometheusSerializer', () => {
         const meter = meterProvider.getMeter('test');
 
         const histogram = meter.createHistogram('test');
-        histogram.record(5, attributes);
+        histogram.record(5, pointAttributes);
 
         const { resourceMetrics, errors } = await reader.collect();
         assert.strictEqual(errors.length, 0);
@@ -208,6 +211,25 @@ describe('PrometheusSerializer', () => {
             `test_bucket{foo1="bar1",foo2="bar2",${resourceAttributes},le="10"} 1 ${mockedHrTimeMs}\n` +
             `test_bucket{foo1="bar1",foo2="bar2",${resourceAttributes},le="100"} 1 ${mockedHrTimeMs}\n` +
             `test_bucket{foo1="bar1",foo2="bar2",${resourceAttributes},le="+Inf"} 1 ${mockedHrTimeMs}\n`
+        );
+      });
+
+      it('should escape attribute values on every line of a histogram', async () => {
+        const serializer = new PrometheusSerializer();
+        // Raw value: `"bar"\<LF>` (7 chars). Expected escaped form in output:
+        // `\"bar\"\\\n` (every `"` escaped, `\` doubled, newline becomes `\n`).
+        const result = await testSerializer(serializer, {
+          foo: '"bar"\\\n',
+        });
+        const escaped = 'foo="\\"bar\\"\\\\\\n"';
+        assert.strictEqual(
+          result,
+          `test_count{${escaped}} 1\n` +
+            `test_sum{${escaped}} 5\n` +
+            `test_bucket{${escaped},le="1"} 0\n` +
+            `test_bucket{${escaped},le="10"} 1\n` +
+            `test_bucket{${escaped},le="100"} 1\n` +
+            `test_bucket{${escaped},le="+Inf"} 1\n`
         );
       });
     });
@@ -1097,6 +1119,26 @@ describe('PrometheusSerializer', () => {
         return result;
       }
     }
+
+    it('should escape backslash and line feed, but not double-quote, in the unit block', async () => {
+      const serializer = new PrometheusSerializer();
+      // Raw unit value: `\"<LF>"\n` (6 chars: backslash, quote, LF, quote,
+      // backslash, n). The UNIT comment uses `escapeString`, which escapes
+      // backslash and newline but leaves `"` alone, so expected output is
+      // `\\"\n"\\n` (8 chars).
+      const result = await getCounterResult('test', serializer, {
+        unit: '\\"\n"\\n',
+        exportAll: true,
+      });
+      assert.strictEqual(
+        result,
+        serializedDefaultResource +
+          '# HELP test_total description missing\n' +
+          '# UNIT test_total \\\\"\\n"\\\\n\n' +
+          '# TYPE test_total counter\n' +
+          'test_total{otel_scope_name="test"} 1\n'
+      );
+    });
 
     it('should export unit block when unit of metric is given', async () => {
       const serializer = new PrometheusSerializer();

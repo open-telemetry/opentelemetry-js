@@ -77,7 +77,7 @@
     "@opentelemetry/sdk-metrics": "3.1.2",
     "@types/benchmark": "2.1.5",
     "@types/mocha": "10.0.10",
-    "@types/node": "18.19.130",
+    "@types/node": "22.15.35",
     "@types/sinon": "22.0.2",
     "@types/webpack-env": "1.18.8",
     "babel-plugin-istanbul": "8.0.0",
