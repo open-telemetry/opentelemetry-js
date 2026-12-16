@@ -14,9 +14,9 @@
 <section class="tsd-panel tsd-comment">
 <div class="tsd-comment tsd-typography"><p>MeterProviderOptions provides an interface for configuring a MeterProvider.</p>
 </div></section>
-<div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">MeterProviderOptions</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#readers">readers</a><span class="tsd-signature-symbol">?:</span> <a href="_opentelemetry_sdk-metrics.IMetricReader.html" class="tsd-signature-type tsd-kind-interface">IMetricReader</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#resource">resource</a><span class="tsd-signature-symbol">?:</span> <a href="_opentelemetry_resources.Resource.html" class="tsd-signature-type tsd-kind-interface">Resource</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#sdkmetricsenabled">sdkMetricsEnabled</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#views">views</a><span class="tsd-signature-symbol">?:</span> <a href="../types/_opentelemetry_sdk-metrics.ViewOptions.html" class="tsd-signature-type tsd-kind-type-alias">ViewOptions</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
+<div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">MeterProviderOptions</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#readers">readers</a><span class="tsd-signature-symbol">?:</span> <a href="_opentelemetry_sdk-metrics.IMetricReader.html" class="tsd-signature-type tsd-kind-interface">IMetricReader</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#resource">resource</a><span class="tsd-signature-symbol">?:</span> <a href="_opentelemetry_resources.Resource.html" class="tsd-signature-type tsd-kind-interface">Resource</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#sdkmetricsenabled">sdkMetricsEnabled</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#viewmatchingmode">viewMatchingMode</a><span class="tsd-signature-symbol">?:</span> <a href="../types/_opentelemetry_sdk-metrics.ViewMatchingMode.html" class="tsd-signature-type tsd-kind-type-alias">ViewMatchingMode</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#views">views</a><span class="tsd-signature-symbol">?:</span> <a href="../types/_opentelemetry_sdk-metrics.ViewOptions.html" class="tsd-signature-type tsd-kind-type-alias">ViewOptions</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/packages/sdk-metrics/src/MeterProvider.ts#L24">packages/sdk-metrics/src/MeterProvider.ts:24</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fd17f453727786f4500de215040a3ca0ce6bba5b/packages/sdk-metrics/src/MeterProvider.ts#L26">packages/sdk-metrics/src/MeterProvider.ts:26</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -27,6 +27,7 @@
 <div class="tsd-index-list"><a href="#readers" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>readers?</span></a>
 <a href="#resource" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>resource?</span></a>
 <a href="#sdkmetricsenabled" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>sdk<wbr/>Metrics<wbr/>Enabled?</span></a>
+<a href="#viewmatchingmode" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>view<wbr/>Matching<wbr/>Mode?</span></a>
 <a href="#views" class="tsd-index-link"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>views?</span></a>
 </div></section></div></details></section></section>
 <details class="tsd-panel-group tsd-member-group tsd-accordion" open><summary class="tsd-accordion-summary" data-key="section-Properties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -36,14 +37,14 @@
 <h3 class="tsd-anchor-link" id="readers"><code class="tsd-tag">Optional</code><span>readers</span><a href="#readers" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">readers</span><span class="tsd-signature-symbol">?:</span> <a href="_opentelemetry_sdk-metrics.IMetricReader.html" class="tsd-signature-type tsd-kind-interface">IMetricReader</a><span class="tsd-signature-symbol">[]</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/packages/sdk-metrics/src/MeterProvider.ts#L28">packages/sdk-metrics/src/MeterProvider.ts:28</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fd17f453727786f4500de215040a3ca0ce6bba5b/packages/sdk-metrics/src/MeterProvider.ts#L30">packages/sdk-metrics/src/MeterProvider.ts:30</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="resource"><code class="tsd-tag">Optional</code><span>resource</span><a href="#resource" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">resource</span><span class="tsd-signature-symbol">?:</span> <a href="_opentelemetry_resources.Resource.html" class="tsd-signature-type tsd-kind-interface">Resource</a></div>
 <div class="tsd-comment tsd-typography"><p>Resource associated with metric telemetry</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/packages/sdk-metrics/src/MeterProvider.ts#L26">packages/sdk-metrics/src/MeterProvider.ts:26</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fd17f453727786f4500de215040a3ca0ce6bba5b/packages/sdk-metrics/src/MeterProvider.ts#L28">packages/sdk-metrics/src/MeterProvider.ts:28</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="sdkmetricsenabled"><code class="tsd-tag">Optional</code> <code class="tsd-tag">Experimental</code><span>sdk<wbr/>Metrics<wbr/>Enabled</span><a href="#sdkmetricsenabled" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">sdkMetricsEnabled</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
@@ -51,12 +52,32 @@
 This option is experimental and is subject to breaking changes in minor releases.</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/packages/sdk-metrics/src/MeterProvider.ts#L34">packages/sdk-metrics/src/MeterProvider.ts:34</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fd17f453727786f4500de215040a3ca0ce6bba5b/packages/sdk-metrics/src/MeterProvider.ts#L36">packages/sdk-metrics/src/MeterProvider.ts:36</a></li></ul></aside></section>
+<section class="tsd-panel tsd-member">
+<h3 class="tsd-anchor-link" id="viewmatchingmode"><code class="tsd-tag">Optional</code> <code class="tsd-tag">Experimental</code><span>view<wbr/>Matching<wbr/>Mode</span><a href="#viewmatchingmode" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<div class="tsd-signature"><span class="tsd-kind-property">viewMatchingMode</span><span class="tsd-signature-symbol">?:</span> <a href="../types/_opentelemetry_sdk-metrics.ViewMatchingMode.html" class="tsd-signature-type tsd-kind-type-alias">ViewMatchingMode</a></div>
+<div class="tsd-comment tsd-typography"><p>Controls how multiple matching views are applied to an instrument.</p>
+<ul>
+<li><code>'independent'</code> (default): Each matching view creates a separate metric stream
+independently of any other views registered for the same matching instrument.</li>
+<li><code>'composable'</code>: Matching views are grouped by configured stream <code>name</code>
+(case-insensitively, with unnamed views applied to every group) and merged
+in registration order: <code>description</code>, <code>aggregation</code> (atomically), and
+<code>aggregationCardinalityLimit</code> use last-wins precedence, and
+<code>attributesProcessors</code> are chained in registration order (logical AND for
+allow/deny lists).</li>
+</ul>
+<p>If an unsupported value is provided at runtime, a warning is logged and
+<code>'independent'</code> is used.</p>
+<p>This option is experimental and is subject to breaking changes in minor releases.</p>
+</div><aside class="tsd-sources">
+<ul>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fd17f453727786f4500de215040a3ca0ce6bba5b/packages/sdk-metrics/src/MeterProvider.ts#L55">packages/sdk-metrics/src/MeterProvider.ts:55</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="views"><code class="tsd-tag">Optional</code><span>views</span><a href="#views" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">views</span><span class="tsd-signature-symbol">?:</span> <a href="../types/_opentelemetry_sdk-metrics.ViewOptions.html" class="tsd-signature-type tsd-kind-type-alias">ViewOptions</a><span class="tsd-signature-symbol">[]</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fe659d9e7a58c7561df6ce8ae25db09d85d1b778/packages/sdk-metrics/src/MeterProvider.ts#L27">packages/sdk-metrics/src/MeterProvider.ts:27</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/open-telemetry/opentelemetry-js/blob/fd17f453727786f4500de215040a3ca0ce6bba5b/packages/sdk-metrics/src/MeterProvider.ts#L29">packages/sdk-metrics/src/MeterProvider.ts:29</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
@@ -73,7 +94,7 @@ This option is experimental and is subject to breaking changes in minor releases
 <h3>On This Page</h3></summary>
 <div class="tsd-accordion-details">
 <details open class="tsd-accordion tsd-page-navigation-section"><summary class="tsd-accordion-summary" data-key="section-Properties"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>Properties</summary>
-<div><a href="#readers"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>readers</span></a><a href="#resource"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>resource</span></a><a href="#sdkmetricsenabled"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>sdk<wbr/>Metrics<wbr/>Enabled</span></a><a href="#views"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>views</span></a></div></details></div></details></div>
+<div><a href="#readers"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>readers</span></a><a href="#resource"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>resource</span></a><a href="#sdkmetricsenabled"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>sdk<wbr/>Metrics<wbr/>Enabled</span></a><a href="#viewmatchingmode"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>view<wbr/>Matching<wbr/>Mode</span></a><a href="#views"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Property"><use href="../assets/icons.svg#icon-1024"></use></svg><span>views</span></a></div></details></div></details></div>
 <div class="site-menu">
 <nav class="tsd-navigation"><a href="../index.html">OpenTelemetry SDK</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">

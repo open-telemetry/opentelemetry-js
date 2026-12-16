@@ -150,11 +150,6 @@ Note: Using this example means that <code>OTEL_BSP_</code> environment variables
 Node.js users should always want <code>AsyncLocalStorageContextManager</code>, which is used by default.
 This option can be re-added later if there is a demonstrable need.</p>
 </li>
-<li>
-<p>Dropped <code>idGenerator</code>.
-All users should want the <code>RandomIdGenerator</code> used by default by the <code>@opentelemetry/sdk-trace</code> package.
-This option can be re-added later if there is a demonstrable need.</p>
-</li>
 </ul>
 <p>There are also some new options:</p>
 <ul>
@@ -277,6 +272,55 @@ linkes for details:</p>
 </ul>
 <p>Limitation: When using <code>startNodeSdk()</code> and declarative config (via <code>OTEL_CONFIG_FILE</code>)
 there is currently <strong>no way</strong> to enable SDK self-monitoring metrics.</p>
+<h3 id="span-attribute-count-limits" class="tsd-anchor-link">Span attribute count limits<a href="#span-attribute-count-limits" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>Use the specification names for span event and link attribute limits:</p>
+<table>
+<thead>
+<tr>
+<th>Environment variable</th>
+<th>Deprecated fallback</th>
+<th>Span limit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OTEL_EVENT_ATTRIBUTE_COUNT_LIMIT</code></td>
+<td><code>OTEL_SPAN_ATTRIBUTE_PER_EVENT_COUNT_LIMIT</code></td>
+<td>Maximum number of attributes per span event</td>
+</tr>
+<tr>
+<td><code>OTEL_LINK_ATTRIBUTE_COUNT_LIMIT</code></td>
+<td><code>OTEL_SPAN_ATTRIBUTE_PER_LINK_COUNT_LIMIT</code></td>
+<td>Maximum number of attributes per span link</td>
+</tr>
+</tbody>
+</table>
+<p>The specification name takes precedence when it has a valid value, including <code>0</code>.
+The old names are deprecated and remain supported as fallbacks during the transition described in <a href="https://github.com/open-telemetry/opentelemetry-js/issues/7242">#7242</a>.
+For example, replace <code>OTEL_SPAN_ATTRIBUTE_PER_EVENT_COUNT_LIMIT=64</code> with <code>OTEL_EVENT_ATTRIBUTE_COUNT_LIMIT=64</code>.
+An explicitly configured <code>spanLimits</code> value overrides the corresponding environment value.</p>
+<h2 id="declarative-configuration" class="tsd-anchor-link">Declarative Configuration<a href="#declarative-configuration" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>To configure <code>startNodeSdk()</code> with YAML, set the <code>OTEL_CONFIG_FILE</code> environment
+variable to the path of a YAML file that follows the OpenTelemetry declarative
+configuration schema. See the <a href="https://opentelemetry.io/docs/specs/otel/configuration/#declarative-configuration">OpenTelemetry specification</a>
+for details.</p>
+<h3 id="tracerconfigurator" class="tsd-anchor-link">TracerConfigurator<a href="#tracerconfigurator" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>Use <code>tracer_provider.tracer_configurator/development</code> to enable or disable
+individual tracers. This example disables tracers whose names start with
+<code>noisy-</code> and leaves all other tracers enabled:</p>
+<pre><code class="yaml"><span class="hl-12">file_format</span><span class="hl-1">: </span><span class="hl-2">&quot;1.1&quot;</span><br/><span class="hl-12">tracer_provider</span><span class="hl-1">:</span><br/><span class="hl-1">  </span><span class="hl-12">tracer_configurator/development</span><span class="hl-1">:</span><br/><span class="hl-1">    </span><span class="hl-12">default_config</span><span class="hl-1">:</span><br/><span class="hl-1">      </span><span class="hl-12">enabled</span><span class="hl-1">: </span><span class="hl-3">true</span><br/><span class="hl-1">    </span><span class="hl-12">tracers</span><span class="hl-1">:</span><br/><span class="hl-1">      - </span><span class="hl-12">name</span><span class="hl-1">: </span><span class="hl-2">&quot;noisy-*&quot;</span><br/><span class="hl-1">        </span><span class="hl-12">config</span><span class="hl-1">:</span><br/><span class="hl-1">          </span><span class="hl-12">enabled</span><span class="hl-1">: </span><span class="hl-3">false</span><br/><span class="hl-1">  </span><span class="hl-12">processors</span><span class="hl-1">:</span><br/><span class="hl-1">    - </span><span class="hl-12">batch</span><span class="hl-1">:</span><br/><span class="hl-1">        </span><span class="hl-12">exporter</span><span class="hl-1">:</span><br/><span class="hl-1">          </span><span class="hl-12">otlp_http</span><span class="hl-1">:</span><br/><span class="hl-1">            </span><span class="hl-12">endpoint</span><span class="hl-1">: </span><span class="hl-13">http://localhost:4318/v1/traces</span>
+</code><button type="button">Copy</button></pre>
+
+<pre><code class="js"><span class="hl-3">const</span><span class="hl-1"> { </span><span class="hl-4">startNodeSdk</span><span class="hl-1"> } = </span><span class="hl-0">require</span><span class="hl-1">(</span><span class="hl-2">&#39;@opentelemetry/sdk-node&#39;</span><span class="hl-1">);</span><br/><span class="hl-3">const</span><span class="hl-1"> </span><span class="hl-4">sdk</span><span class="hl-1"> = </span><span class="hl-0">startNodeSdk</span><span class="hl-1">();</span>
+</code><button type="button">Copy</button></pre>
+
+<p>Matching is case-sensitive and uses the first matching entry. Each entry checks
+for an exact name match before wildcard matching. <code>*</code> matches any number of
+characters and <code>?</code> matches one character. Unmatched tracers use
+<code>default_config</code>. A missing <code>enabled</code> value defaults to <code>true</code>, including in a
+matched entry's <code>config</code>. Disabled tracers preserve parent context without
+recording spans. This feature is opt-in and experimental. Configuration is
+evaluated once per tracer and cannot be changed at runtime.</p>
 <h2 id="useful-links" class="tsd-anchor-link">Useful links<a href="#useful-links" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <ul>
 <li>For more information on OpenTelemetry, visit: <a href="https://opentelemetry.io/">https://opentelemetry.io/</a></li>
@@ -325,7 +369,12 @@ there is currently <strong>no way</strong> to enable SDK self-monitoring metrics
 <ul>
 <li><a href="#_-2"><span></span></a></li>
 <li><a href="#_-3"><span></span></a></li>
-<li><a href="#_-4"><span></span></a></li></ul></li>
+<li><a href="#_-4"><span></span></a></li>
+<li><a href="#span-attribute-count-limits"><span>Span attribute count limits</span></a></li></ul></li>
+<li><a href="#declarative-configuration"><span>Declarative <wbr/>Configuration</span></a></li>
+<li>
+<ul>
+<li><a href="#tracerconfigurator"><span>Tracer<wbr/>Configurator</span></a></li></ul></li>
 <li><a href="#useful-links"><span>Useful links</span></a></li>
 <li><a href="#license"><span>License</span></a></li></ul>
 <details open class="tsd-accordion tsd-page-navigation-section"><summary class="tsd-accordion-summary" data-key="section-Classes"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>Classes</summary>
