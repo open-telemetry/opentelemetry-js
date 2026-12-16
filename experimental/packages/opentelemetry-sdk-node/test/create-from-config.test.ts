@@ -293,6 +293,217 @@ describe('create-from-config', () => {
     }
   });
 
+  describe('OTLP exporters do not fall back to OTEL_EXPORTER_OTLP_* env vars', function () {
+    const resource = resourceFromAttributes({});
+
+    const createTraceExporter = (exporter: SpanExporterConfigModel) =>
+      (
+        createTracerProviderFromConfig(reg, resource, {
+          processors: [{ simple: { exporter } }],
+        }) as any
+      )._activeSpanProcessor._spanProcessors[0]._exporter;
+
+    const httpExporters: {
+      name: string;
+      defaultEndpoint: string;
+      signalEnv: string;
+      createExporter: (otlp_http: Record<string, unknown> | null) => any;
+    }[] = [
+      {
+        name: 'log OTLP HTTP/protobuf',
+        defaultEndpoint: 'http://localhost:4318/v1/logs',
+        signalEnv: 'LOGS',
+        createExporter: otlp_http =>
+          createLogRecordExporterFromConfig(reg, { otlp_http }),
+      },
+      {
+        name: 'log OTLP HTTP/JSON',
+        defaultEndpoint: 'http://localhost:4318/v1/logs',
+        signalEnv: 'LOGS',
+        createExporter: otlp_http =>
+          createLogRecordExporterFromConfig(reg, {
+            otlp_http: { encoding: 'json', ...otlp_http },
+          }),
+      },
+      {
+        name: 'metric OTLP HTTP/protobuf',
+        defaultEndpoint: 'http://localhost:4318/v1/metrics',
+        signalEnv: 'METRICS',
+        createExporter: otlp_http =>
+          createPushMetricExporterFromConfig(reg, { otlp_http }),
+      },
+      {
+        name: 'metric OTLP HTTP/JSON',
+        defaultEndpoint: 'http://localhost:4318/v1/metrics',
+        signalEnv: 'METRICS',
+        createExporter: otlp_http =>
+          createPushMetricExporterFromConfig(reg, {
+            otlp_http: { encoding: 'json', ...otlp_http },
+          }),
+      },
+      {
+        name: 'trace OTLP HTTP/protobuf',
+        defaultEndpoint: 'http://localhost:4318/v1/traces',
+        signalEnv: 'TRACES',
+        createExporter: otlp_http => createTraceExporter({ otlp_http }),
+      },
+      {
+        name: 'trace OTLP HTTP/JSON',
+        defaultEndpoint: 'http://localhost:4318/v1/traces',
+        signalEnv: 'TRACES',
+        createExporter: otlp_http =>
+          createTraceExporter({
+            otlp_http: { encoding: 'json', ...otlp_http },
+          }),
+      },
+    ];
+
+    const grpcExporters: {
+      name: string;
+      signalEnv: string;
+      createExporter: (otlp_grpc: Record<string, unknown> | null) => any;
+    }[] = [
+      {
+        name: 'log OTLP gRPC',
+        signalEnv: 'LOGS',
+        createExporter: otlp_grpc =>
+          createLogRecordExporterFromConfig(reg, { otlp_grpc }),
+      },
+      {
+        name: 'metric OTLP gRPC',
+        signalEnv: 'METRICS',
+        createExporter: otlp_grpc =>
+          createPushMetricExporterFromConfig(reg, { otlp_grpc }),
+      },
+      {
+        name: 'trace OTLP gRPC',
+        signalEnv: 'TRACES',
+        createExporter: otlp_grpc => createTraceExporter({ otlp_grpc }),
+      },
+    ];
+
+    function withEnv(
+      vars: Record<string, string>,
+      fn: () => Promise<void> | void
+    ): Promise<void> | void {
+      const saved: Record<string, string | undefined> = {};
+      for (const [k, v] of Object.entries(vars)) {
+        saved[k] = process.env[k];
+        process.env[k] = v;
+      }
+      const restore = () => {
+        for (const [k, v] of Object.entries(saved)) {
+          if (v === undefined) {
+            delete process.env[k];
+          } else {
+            process.env[k] = v;
+          }
+        }
+      };
+      try {
+        const res = fn();
+        if (res && typeof (res as Promise<void>).then === 'function') {
+          return (res as Promise<void>).finally(restore);
+        }
+        restore();
+        return res;
+      } catch (err) {
+        restore();
+        throw err;
+      }
+    }
+
+    for (const item of httpExporters) {
+      it(`${item.name}: omitted endpoint, timeout, and tls do not fall back to OTEL_EXPORTER_OTLP_* env vars`, async function () {
+        const caPath = path.resolve(__dirname, './certs/ca.crt');
+        await withEnv(
+          {
+            OTEL_EXPORTER_OTLP_ENDPOINT: 'https://wrong-host.example:9999',
+            [`OTEL_EXPORTER_OTLP_${item.signalEnv}_ENDPOINT`]:
+              'https://wrong-signal.example:9999/v1/custom',
+            OTEL_EXPORTER_OTLP_TIMEOUT: '1234',
+            [`OTEL_EXPORTER_OTLP_${item.signalEnv}_TIMEOUT`]: '5678',
+            OTEL_EXPORTER_OTLP_CERTIFICATE: caPath,
+            [`OTEL_EXPORTER_OTLP_${item.signalEnv}_CERTIFICATE`]: caPath,
+          },
+          async () => {
+            const exporter = item.createExporter(null);
+            const params = exporter._delegate._transport._transport._parameters;
+            assert.strictEqual(params.url, item.defaultEndpoint);
+            assert.strictEqual(exporter._delegate._timeout, 10000);
+            const httpsAgent = await params.agentFactory('https:');
+            assert.strictEqual(httpsAgent.options.ca, undefined);
+            const httpAgent = await params.agentFactory('http:');
+            assert.strictEqual(httpAgent.keepAlive, true);
+          }
+        );
+      });
+    }
+
+    for (const item of grpcExporters) {
+      it(`${item.name}: omitted timeout and tls do not fall back to OTEL_EXPORTER_OTLP_* env vars`, function () {
+        const caPath = path.resolve(__dirname, './certs/ca.crt');
+        withEnv(
+          {
+            OTEL_EXPORTER_OTLP_TIMEOUT: '1234',
+            [`OTEL_EXPORTER_OTLP_${item.signalEnv}_TIMEOUT`]: '5678',
+            OTEL_EXPORTER_OTLP_INSECURE: 'true',
+            [`OTEL_EXPORTER_OTLP_${item.signalEnv}_INSECURE`]: 'true',
+            OTEL_EXPORTER_OTLP_CERTIFICATE: caPath,
+            [`OTEL_EXPORTER_OTLP_${item.signalEnv}_CERTIFICATE`]: caPath,
+          },
+          () => {
+            // Default endpoint (http://localhost:4317) uses insecure creds and 10000ms timeout.
+            const defaultExporter = item.createExporter(null);
+            assert.strictEqual(defaultExporter._delegate._timeout, 10000);
+            assert.strictEqual(
+              defaultExporter._delegate._transport._parameters
+                .credentials()
+                ._isSecure(),
+              false
+            );
+
+            // Schemaless endpoint without tls must use TLS despite OTEL_EXPORTER_OTLP_INSECURE=true.
+            const schemalessExporter = item.createExporter({
+              endpoint: 'localhost:4317',
+            });
+            assert.strictEqual(
+              schemalessExporter._delegate._transport._parameters
+                .credentials()
+                ._isSecure(),
+              true
+            );
+          }
+        );
+      });
+    }
+
+    it('metric OTLP HTTP & gRPC: omitted temporality_preference does not fall back to OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE', function () {
+      withEnv(
+        {
+          OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE: 'delta',
+        },
+        () => {
+          const httpExporter = createPushMetricExporterFromConfig(reg, {
+            otlp_http: null,
+          }) as OTLPProtoMetricExporter;
+          assert.strictEqual(
+            httpExporter.selectAggregationTemporality(InstrumentType.COUNTER),
+            AggregationTemporality.CUMULATIVE
+          );
+
+          const grpcExporter = createPushMetricExporterFromConfig(reg, {
+            otlp_grpc: null,
+          }) as OTLPGrpcMetricExporter;
+          assert.strictEqual(
+            grpcExporter.selectAggregationTemporality(InstrumentType.COUNTER),
+            AggregationTemporality.CUMULATIVE
+          );
+        }
+      );
+    });
+  });
+
   describe('createPropagatorFromConfig', function () {
     it('single propagator still uses CompositePropagator', function () {
       const propagator = createPropagatorFromConfig(reg, {

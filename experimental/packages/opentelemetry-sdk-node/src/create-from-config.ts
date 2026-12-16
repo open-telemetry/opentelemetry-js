@@ -294,12 +294,15 @@ function httpTlsOptionsFromConfig(
   return httpTlsOptions;
 }
 
+const DEFAULT_OTLP_EXPORT_TIMEOUT_MILLIS = 10_000;
+
 function grpcCredentialsFromConfig(
   tls: GrpcTlsConfigModel | undefined,
-  endpoint: string | null | undefined
+  endpoint: string
 ) {
+  const httpEndpoint = /^http:\/\//i.test(endpoint.trim());
   if (!tls) {
-    return undefined;
+    return httpEndpoint ? createInsecureCredentials() : createSslCredentials();
   }
 
   checkConfigUse('GrpcTls', tls, [
@@ -311,7 +314,7 @@ function grpcCredentialsFromConfig(
 
   // Per the GrpcTls schema, `insecure` is "Only applicable when .endpoint is
   // provided without http or https scheme".
-  const httpsEndpoint = /^https:\/\//i.test(endpoint?.trim() ?? '');
+  const httpsEndpoint = /^https:\/\//i.test(endpoint.trim());
   if (tls.insecure && !httpsEndpoint) {
     return createInsecureCredentials();
   }
@@ -330,14 +333,13 @@ function grpcCredentialsFromConfig(
   const certChain = tls.cert_file
     ? loadTlsConfigFile(tls.cert_file, 'cert_file')
     : undefined;
-  // Return explicit TLS credentials when any file was provided or when
-  // `insecure` was ignored above, so the fallback chain in
-  // otlp-grpc-configuration.ts cannot substitute plaintext.
+  // Return explicit credentials in all cases so the fallback chain in
+  // otlp-grpc-configuration.ts cannot read OTEL_EXPORTER_OTLP_* env vars.
   if (rootCert || privateKey || certChain || tls.insecure) {
     return createSslCredentials(rootCert, privateKey, certChain);
   }
 
-  return undefined;
+  return httpEndpoint ? createInsecureCredentials() : createSslCredentials();
 }
 
 /**
@@ -603,12 +605,14 @@ function createHttpLogRecordExporterFromConfig(
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
-    url: props?.endpoint ?? undefined,
+    // OtlpHttpExporter schema defaults; inlined so declarative mode does
+    // not fall back to OTEL_EXPORTER_OTLP_* env vars.
+    url: props?.endpoint ?? 'http://localhost:4318/v1/logs',
     headers: mergeHeadersConfig(props?.headers, props?.headers_list),
-    timeoutMillis: validateExportTimeoutConfig(
-      props?.timeout,
-      'OtlpHttpExporter.timeout'
-    ),
+    timeoutMillis:
+      validateExportTimeoutConfig(props?.timeout, 'OtlpHttpExporter.timeout') ??
+      DEFAULT_OTLP_EXPORT_TIMEOUT_MILLIS,
+    keepAlive: true,
     httpAgentOptions: httpTlsOptionsFromConfig(props?.tls),
   };
   const encoding = props?.encoding ?? 'protobuf';
@@ -637,19 +641,19 @@ function createOtlpGrpcLogRecordExporterFromConfig(
     'headers_list',
   ]);
   const props = properties as OtlpGrpcExporterConfigModel;
+  const endpoint = props?.endpoint ?? 'http://localhost:4317';
   return new OTLPGrpcLogExporter({
     compression:
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
     // OtlpGrpcExporter schema default; inlined so declarative mode does
-    // not fall back to OTEL_EXPORTER_OTLP_*_ENDPOINT env vars.
-    url: props?.endpoint ?? 'http://localhost:4317',
-    timeoutMillis: validateExportTimeoutConfig(
-      props?.timeout,
-      'OtlpGrpcExporter.timeout'
-    ),
-    credentials: grpcCredentialsFromConfig(props?.tls, props?.endpoint),
+    // not fall back to OTEL_EXPORTER_OTLP_* env vars.
+    url: endpoint,
+    timeoutMillis:
+      validateExportTimeoutConfig(props?.timeout, 'OtlpGrpcExporter.timeout') ??
+      DEFAULT_OTLP_EXPORT_TIMEOUT_MILLIS,
+    credentials: grpcCredentialsFromConfig(props?.tls, endpoint),
     metadata: getGrpcMetadataFromHeaders(props?.headers, props?.headers_list),
   });
 }
@@ -771,14 +775,15 @@ export function createSpanLimitsFromConfig(
 
 /**
  * Map a declarative-config `temporality_preference` value to the enum the OTLP
- * metric exporters expect. Returns undefined for an unspecified preference so
- * the exporter falls back to its own default (cumulative).
+ * metric exporters expect. Defaults to cumulative per the schema so
+ * OTLPMetricExporterBase does not fall back to
+ * OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE.
  */
 function aggregationTemporalityPreferenceFromConfig(
   temporality_preference: ExporterTemporalityPreferenceConfigModel | undefined
-): AggregationTemporalityPreference | undefined {
+): AggregationTemporalityPreference {
   if (temporality_preference == null) {
-    return undefined;
+    return AggregationTemporalityPreference.CUMULATIVE;
   }
   switch (temporality_preference) {
     case 'delta':
@@ -856,12 +861,14 @@ function createHttpMetricExporterFromConfig(
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
-    url: props?.endpoint ?? undefined,
+    url: props?.endpoint ?? 'http://localhost:4318/v1/metrics',
     headers: mergeHeadersConfig(props?.headers, props?.headers_list),
-    timeoutMillis: validateExportTimeoutConfig(
-      props?.timeout,
-      'PushMetricExporter.timeout'
-    ),
+    timeoutMillis:
+      validateExportTimeoutConfig(
+        props?.timeout,
+        'PushMetricExporter.timeout'
+      ) ?? DEFAULT_OTLP_EXPORT_TIMEOUT_MILLIS,
+    keepAlive: true,
     httpAgentOptions: httpTlsOptionsFromConfig(props?.tls),
     temporalityPreference: aggregationTemporalityPreferenceFromConfig(
       props?.temporality_preference
@@ -898,17 +905,19 @@ function createOtlpGrpcMetricExporterFromConfig(
     'default_histogram_aggregation',
   ]);
   const props = properties as OtlpGrpcMetricExporterConfigModel;
+  const endpoint = props?.endpoint ?? 'http://localhost:4317';
   return new OTLPGrpcMetricExporter({
     compression:
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
-    url: props?.endpoint ?? 'http://localhost:4317',
-    timeoutMillis: validateExportTimeoutConfig(
-      props?.timeout,
-      'PushMetricExporter.timeout'
-    ),
-    credentials: grpcCredentialsFromConfig(props?.tls, props?.endpoint),
+    url: endpoint,
+    timeoutMillis:
+      validateExportTimeoutConfig(
+        props?.timeout,
+        'PushMetricExporter.timeout'
+      ) ?? DEFAULT_OTLP_EXPORT_TIMEOUT_MILLIS,
+    credentials: grpcCredentialsFromConfig(props?.tls, endpoint),
     metadata: getGrpcMetadataFromHeaders(props?.headers, props?.headers_list),
     temporalityPreference: aggregationTemporalityPreferenceFromConfig(
       props?.temporality_preference
@@ -1333,12 +1342,12 @@ function createHttpSpanExporterFromConfig(
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
-    url: props?.endpoint ?? undefined,
+    url: props?.endpoint ?? 'http://localhost:4318/v1/traces',
     headers: mergeHeadersConfig(props?.headers, props?.headers_list),
-    timeoutMillis: validateExportTimeoutConfig(
-      props?.timeout,
-      'OtlpHttpExporter.timeout'
-    ),
+    timeoutMillis:
+      validateExportTimeoutConfig(props?.timeout, 'OtlpHttpExporter.timeout') ??
+      DEFAULT_OTLP_EXPORT_TIMEOUT_MILLIS,
+    keepAlive: true,
     httpAgentOptions: httpTlsOptionsFromConfig(props?.tls),
   };
   const encoding = props?.encoding ?? 'protobuf';
@@ -1367,17 +1376,17 @@ function createOtlpGrpcSpanExporterFromConfig(
     'headers_list',
   ]);
   const props = properties as unknown as OtlpGrpcExporterConfigModel;
+  const endpoint = props?.endpoint ?? 'http://localhost:4317';
   return new OTLPGrpcTraceExporter({
     compression:
       props?.compression === 'gzip'
         ? CompressionAlgorithm.GZIP
         : CompressionAlgorithm.NONE,
-    url: props?.endpoint ?? 'http://localhost:4317',
-    timeoutMillis: validateExportTimeoutConfig(
-      props?.timeout,
-      'OtlpGrpcExporter.timeout'
-    ),
-    credentials: grpcCredentialsFromConfig(props?.tls, props?.endpoint),
+    url: endpoint,
+    timeoutMillis:
+      validateExportTimeoutConfig(props?.timeout, 'OtlpGrpcExporter.timeout') ??
+      DEFAULT_OTLP_EXPORT_TIMEOUT_MILLIS,
+    credentials: grpcCredentialsFromConfig(props?.tls, endpoint),
     metadata: getGrpcMetadataFromHeaders(props?.headers, props?.headers_list),
   });
 }
