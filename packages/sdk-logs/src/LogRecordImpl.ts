@@ -228,7 +228,11 @@ export class LogRecordImpl implements ReadableLogRecord {
   private _setException(exception: unknown): void {
     let hasMinimumAttributes = false;
 
-    if (typeof exception === 'string' || typeof exception === 'number') {
+    if (
+      typeof exception === 'string' ||
+      typeof exception === 'number' ||
+      typeof exception === 'symbol'
+    ) {
       if (!Object.hasOwn(this.attributes, ATTR_EXCEPTION_MESSAGE)) {
         this.setAttribute(ATTR_EXCEPTION_MESSAGE, String(exception));
       }
@@ -269,7 +273,7 @@ export class LogRecordImpl implements ReadableLogRecord {
     }
 
     if (!hasMinimumAttributes) {
-      diag.warn(`Failed to record an exception ${exception}`);
+      diag.warn('Failed to record an exception', exception);
     }
   }
 
