@@ -101,4 +101,69 @@ describe('convertLegacyHttpOptions', function () {
     assert.deepStrictEqual(initialHeaders, { foo: 'bar' });
     assert.deepStrictEqual(laterHeaders, { foo: 'baz' });
   });
+
+  describe('ignoreEnvironmentConfig', function () {
+    beforeEach(function () {
+      process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://env.example.com';
+      process.env.OTEL_EXPORTER_OTLP_HEADERS = 'env-header=env-value';
+      process.env.OTEL_EXPORTER_OTLP_TIMEOUT = '1234';
+      process.env.OTEL_EXPORTER_OTLP_COMPRESSION = 'gzip';
+    });
+
+    afterEach(function () {
+      delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+      delete process.env.OTEL_EXPORTER_OTLP_HEADERS;
+      delete process.env.OTEL_EXPORTER_OTLP_TIMEOUT;
+      delete process.env.OTEL_EXPORTER_OTLP_COMPRESSION;
+    });
+
+    it('should use environment configuration when not set', async function () {
+      const options = convertLegacyHttpOptions({}, 'SIGNAL', 'v1/signal', {});
+
+      assert.strictEqual(options.url, 'http://env.example.com/v1/signal');
+      assert.strictEqual(options.timeoutMillis, 1234);
+      assert.strictEqual(options.compression, 'gzip');
+      assert.deepStrictEqual(await options.headers(), {
+        'env-header': 'env-value',
+      });
+    });
+
+    it('should ignore environment configuration and apply defaults when true', async function () {
+      const options = convertLegacyHttpOptions(
+        { ignoreEnvironmentConfig: true },
+        'SIGNAL',
+        'v1/signal',
+        { 'required-header': 'required' }
+      );
+
+      assert.strictEqual(options.url, 'http://localhost:4318/v1/signal');
+      assert.strictEqual(options.timeoutMillis, 10000);
+      assert.strictEqual(options.concurrencyLimit, 30);
+      assert.strictEqual(options.compression, 'none');
+      assert.deepStrictEqual(await options.headers(), {
+        'required-header': 'required',
+      });
+    });
+
+    it('should still apply user-provided configuration when true', async function () {
+      const options = convertLegacyHttpOptions(
+        {
+          ignoreEnvironmentConfig: true,
+          url: 'http://user.example.com/v1/signal',
+          timeoutMillis: 5000,
+          headers: { 'user-header': 'user-value' },
+        },
+        'SIGNAL',
+        'v1/signal',
+        {}
+      );
+
+      assert.strictEqual(options.url, 'http://user.example.com/v1/signal');
+      assert.strictEqual(options.timeoutMillis, 5000);
+      assert.strictEqual(options.compression, 'none');
+      assert.deepStrictEqual(await options.headers(), {
+        'user-header': 'user-value',
+      });
+    });
+  });
 });

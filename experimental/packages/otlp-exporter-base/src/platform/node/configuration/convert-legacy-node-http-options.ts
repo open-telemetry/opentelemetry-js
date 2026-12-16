@@ -63,10 +63,12 @@ export function convertLegacyHttpOptions(
       agentFactory: convertLegacyAgentOptions(config),
       userAgent: config.userAgent,
     },
-    getNodeHttpConfigurationFromEnvironment(
-      signalIdentifier,
-      signalResourcePath
-    ),
+    config.ignoreEnvironmentConfig === true
+      ? {}
+      : getNodeHttpConfigurationFromEnvironment(
+          signalIdentifier,
+          signalResourcePath
+        ),
     getNodeHttpConfigurationDefaults(requiredHeaders, signalResourcePath)
   );
 }

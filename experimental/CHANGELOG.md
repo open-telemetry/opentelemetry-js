@@ -12,6 +12,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 ### :rocket: Features
 
 * feat(instrumentation): add `getMapping()`, `getMappingArray()` and `getKeys()` to the `readDeclarativeConfig()` reader, so instrumentations can read mappings and arrays of mappings from declarative config [#7489](https://github.com/open-telemetry/opentelemetry-js/pull/7489) @mwear
+* feat(otlp-exporter-base, otlp-grpc-exporter-base, exporter-metrics-otlp-http): add `ignoreEnvironmentConfig` option to OTLP exporters to skip reading `OTEL_EXPORTER_OTLP_*` environment variables while still applying defaults
 
 ### :bug: Bug Fixes
 

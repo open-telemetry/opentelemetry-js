@@ -80,8 +80,9 @@ function chooseTemporalitySelectorFromEnvironment() {
 }
 
 function chooseTemporalitySelector(
-  temporalityPreference?:
-    AggregationTemporalityPreference | AggregationTemporality
+  temporalityPreference:
+    AggregationTemporalityPreference | AggregationTemporality | undefined,
+  ignoreEnvironmentConfig: boolean | undefined
 ): AggregationTemporalitySelector {
   // Directly passed preference has priority.
   if (temporalityPreference != null) {
@@ -92,6 +93,10 @@ function chooseTemporalitySelector(
     ) {
       return LowMemoryTemporalitySelector;
     }
+    return CumulativeTemporalitySelector;
+  }
+
+  if (ignoreEnvironmentConfig === true) {
     return CumulativeTemporalitySelector;
   }
 
@@ -122,7 +127,8 @@ export class OTLPMetricExporterBase
     super(delegate);
     this._aggregationSelector = chooseAggregationSelector(config);
     this._aggregationTemporalitySelector = chooseTemporalitySelector(
-      config?.temporalityPreference
+      config?.temporalityPreference,
+      config?.ignoreEnvironmentConfig
     );
   }
 

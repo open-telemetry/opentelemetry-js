@@ -54,4 +54,18 @@ export interface OTLPExporterConfigBase {
    * @experimental This option is experimental and is subject to breaking changes in minor releases.
    */
   selfObsMeterProvider?: MeterProvider;
+
+  /**
+   * When `true`, the exporter does not read its configuration from
+   * `OTEL_EXPORTER_OTLP_*` environment variables. Options that are not set in
+   * code fall back to the defaults from the OTLP exporter specification. Non `OTEL_*`
+   * environment variables may still apply.
+   *
+   * @remarks
+   * Browser exporters never read environment variables, so this option has no
+   * effect there.
+   *
+   * @defaultValue false
+   */
+  ignoreEnvironmentConfig?: boolean;
 }
