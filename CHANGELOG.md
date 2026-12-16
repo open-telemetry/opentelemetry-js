@@ -17,6 +17,7 @@ For notes on migrating to 2.x / 0.200.x see [the upgrade guide](doc/upgrade-to-2
 ### :bug: Bug Fixes
 
 * fix(core): count every parsed entry of an incoming `baggage` header against the 180-entry and 8192-byte limits, not only the accepted ones [#7503](https://github.com/open-telemetry/opentelemetry-js/pull/7503) @maryliag
+* fix(core): reject an incoming `traceparent` longer than 256 characters and an incoming `tracestate` longer than 2048 characters at parse/construction time, instead of retaining the raw strings and deferring parsing to export [#7493](https://github.com/open-telemetry/opentelemetry-js/pull/7493) @maryliag
 
 ### :books: Documentation
 
