@@ -12,7 +12,7 @@ import {
 } from '@opentelemetry/semantic-conventions';
 import * as assert from 'assert';
 import { urlToHttpOptions } from 'url';
-import { HttpInstrumentation } from '../../src/http';
+import { HttpInstrumentation } from '../../';
 import { assertSpan } from '../utils/assertSpan';
 import * as utils from '../utils/utils';
 import {
@@ -275,7 +275,11 @@ describe('HttpInstrumentation Integration tests', () => {
       assert.ok(result.reqHeaders[DummyPropagation.SPAN_CONTEXT_KEY]);
     });
 
-    it('should create a span for GET requests and add propagation headers with Expect headers', async () => {
+    // *skip* because of a limitation of diagnostics_channel-based instr:
+    // The HTTP request header block is flushed immediately (before the diagch
+    // message is sent) if `Expect: 100-continue` is used. This means that
+    // propagation headers **cannot be injected** for these client requests.
+    it.skip('should create a span for GET requests and add propagation headers with Expect headers', async () => {
       let spans = memoryExporter.getFinishedSpans();
       assert.strictEqual(spans.length, 0);
       const options = Object.assign(
@@ -301,10 +305,8 @@ describe('HttpInstrumentation Integration tests', () => {
       assert.strictEqual(span.name, 'GET');
       assertSpan(span, SpanKind.CLIENT, validations);
     });
-    for (const headers of [
-      { Expect: '100-continue', 'user-agent': 'http-plugin-test' },
-      { 'user-agent': 'http-plugin-test' },
-    ]) {
+
+    for (const headers of [{ 'user-agent': 'http-plugin-test' }]) {
       it(`should create a span for GET requests and add propagation when using the following signature: get(url, options, callback) and following headers: ${JSON.stringify(
         headers
       )}`, done => {

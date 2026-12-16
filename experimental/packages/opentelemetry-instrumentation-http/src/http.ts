@@ -70,7 +70,7 @@ import { DEFAULT_QUERY_STRINGS_TO_REDACT } from './internal-types';
 /**
  * `node:http` and `node:https` instrumentation for OpenTelemetry
  */
-export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentationConfig> {
+export class XXXHttpInstrumentation extends InstrumentationBase<HttpInstrumentationConfig> {
   private _headerCapture;
   private _httpPatched: boolean = false;
   private _httpsPatched: boolean = false;
@@ -155,6 +155,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
         requireParentforOutgoingSpans: own.getBoolean(
           'require_parent_for_outgoing_spans'
         ),
+        // XXX redactedQueryParamsServer support missing?
         redactedQueryParams: own.getStringArray('redacted_query_params'),
         enableSyntheticSourceDetection: own.getBoolean(
           'enable_synthetic_source_detection'
@@ -947,8 +948,8 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
     ctx = context.active()
   ) {
     /*
-     * If a parent is required but not present, we use a `NoopSpan` to still
-     * propagate context without recording it.
+     * If a parent is required but not present, we use a `NonRecordingSpan` to
+     * still propagate context without recording it.
      */
     const requireParent =
       options.kind === SpanKind.CLIENT
@@ -962,8 +963,9 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       requireParent === true &&
       (!currentSpan || !trace.isSpanContextValid(currentSpan.spanContext()))
     ) {
-      span = trace.wrapSpanContext(INVALID_SPAN_CONTEXT);
+      span = trace.wrapSpanContext(INVALID_SPAN_CONTEXT); // NonRecordingSpan
     } else if (requireParent === true && currentSpan?.spanContext().isRemote) {
+      // XXX I don't grok this. This feels wrong. Has been there for >6y. TOTEST
       span = currentSpan;
     } else {
       span = this.tracer.startSpan(name, options, ctx);

@@ -506,7 +506,7 @@ export const getOutgoingRequestAttributes = (
  * Returns the type of synthetic source based on the user agent
  * @param {OutgoingHttpHeader} userAgent the user agent string
  */
-const getSyntheticType = (
+export const getSyntheticType = (
   userAgent: OutgoingHttpHeader
 ): AttributeValue | undefined => {
   const userAgentString: string = String(userAgent).toLowerCase();
@@ -632,7 +632,7 @@ function parseHostHeader(
  * Get server.address and port according to http semconv 1.27
  * https://github.com/open-telemetry/semantic-conventions/blob/bf0a2c1134f206f034408b201dbec37960ed60ec/docs/http/http-spans.md#setting-serveraddress-and-serverport-attributes
  */
-function getServerAddress(
+export function getServerAddress(
   request: IncomingMessage,
   component: 'http' | 'https'
 ): { host: string; port?: string } | null {
@@ -954,7 +954,7 @@ const KNOWN_METHODS = new Set([
   'QUERY',
 ]);
 
-function normalizeMethod(method?: string | null) {
+export function normalizeMethod(method?: string | null): string {
   if (method == null) {
     return 'GET';
   }

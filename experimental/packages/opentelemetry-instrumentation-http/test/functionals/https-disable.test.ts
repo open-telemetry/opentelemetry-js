@@ -3,13 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import * as assert from 'assert';
 import * as fs from 'fs';
 import type { AddressInfo } from 'net';
-import * as nock from 'nock';
 import * as sinon from 'sinon';
 import { HttpInstrumentation } from '../../src';
-import { isWrapped } from '@opentelemetry/instrumentation';
 
 const instrumentation = new HttpInstrumentation();
 instrumentation.enable();
@@ -37,11 +34,8 @@ describe('HttpsInstrumentation', () => {
           return { startSpan: startSpanStub } as any;
         },
       };
-      nock.cleanAll();
-      nock.enableNetConnect();
 
       instrumentation.enable();
-      assert.strictEqual(isWrapped(https.Server.prototype.emit), true);
       instrumentation.setTracerProvider(provider);
 
       server = https.createServer(
@@ -76,7 +70,6 @@ describe('HttpsInstrumentation', () => {
 
         await httpsRequest.get(options).then(() => {
           sinon.assert.notCalled(startSpanStub);
-          assert.strictEqual(isWrapped(https.Server.prototype.emit), false);
         });
       });
     });

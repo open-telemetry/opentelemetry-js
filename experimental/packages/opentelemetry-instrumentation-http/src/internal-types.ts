@@ -62,4 +62,4 @@ export const DEFAULT_QUERY_STRINGS_TO_REDACT = [
   'X-Amz-Signature',
   'X-Amz-Credential',
   'X-Amz-Security-Token',
-] as const;
+];

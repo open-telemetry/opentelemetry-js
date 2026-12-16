@@ -26,19 +26,15 @@ import {
 } from '@opentelemetry/semantic-conventions';
 import * as assert from 'assert';
 import * as fs from 'fs';
-import * as nock from 'nock';
-import * as path from 'path';
-import { HttpInstrumentation } from '../../src/http';
+import { HttpInstrumentation } from '../../';
 import { assertSpan } from '../utils/assertSpan';
 import { DummyPropagation } from '../utils/DummyPropagation';
-import { isWrapped } from '@opentelemetry/instrumentation';
 
 const instrumentation = new HttpInstrumentation();
 instrumentation.enable();
 instrumentation.disable();
 
 import * as http from 'http';
-import type { OutgoingHttpHeaders } from 'http';
 import * as https from 'https';
 import { httpsRequest } from '../utils/httpsRequest';
 
@@ -56,20 +52,6 @@ const provider = new TracerProvider({
 });
 instrumentation.setTracerProvider(provider);
 const tracer = provider.getTracer('test-https');
-
-function doNock(
-  hostname: string,
-  path: string,
-  httpCode: number,
-  respBody: string,
-  times?: number
-) {
-  const i = times || 1;
-  nock(`${protocol}://${hostname}`)
-    .get(path)
-    .times(i)
-    .reply(httpCode, respBody);
-}
 
 export const customAttributeFunction = (span: ISpan): void => {
   span.setAttribute('span kind', SpanKind.CLIENT);
@@ -101,8 +83,8 @@ describe('HttpsInstrumentation', () => {
           ignoreIncomingRequestHook: _request => {
             throw new Error('bad ignoreIncomingRequestHook function');
           },
-          ignoreOutgoingRequestHook: _request => {
-            throw new Error('bad ignoreOutgoingRequestHook function');
+          ignoreOutgoingRequestHook2: _request => {
+            throw new Error('bad ignoreOutgoingRequestHook2 function');
           },
           applyCustomAttributesOnSpan: () => {
             throw new Error(applyCustomAttributesOnSpanErrorMessage);
@@ -174,10 +156,10 @@ describe('HttpsInstrumentation', () => {
               request.headers['user-agent']?.match('ignored-string') != null
             );
           },
-          ignoreOutgoingRequestHook: request => {
-            const headers = request.headers as OutgoingHttpHeaders | undefined;
-            if (headers?.['user-agent'] != null) {
-              return `${headers['user-agent']}`.match('ignored-string') != null;
+          ignoreOutgoingRequestHook2: request => {
+            const userAgent = request.getHeader('user-agent');
+            if (typeof userAgent === 'string') {
+              return userAgent.match('ignored-string') != null;
             }
             return false;
           },
@@ -189,9 +171,23 @@ describe('HttpsInstrumentation', () => {
             key: fs.readFileSync('test/fixtures/server-key.pem'),
             cert: fs.readFileSync('test/fixtures/server-cert.pem'),
           },
-          (request, response) => {
+          async (request, response) => {
+            if (request.url?.includes('?delay')) {
+              await new Promise(resolve => setTimeout(resolve, 50));
+            }
+            if (request.url?.includes('/send-body')) {
+              // Write some response body with a delay, such that a Node.js http
+              // client will receive a 'data' event in a separate tick from the
+              // 'end' event.
+              response.write('x'.repeat(100) + '\n');
+              await new Promise(resolve => setTimeout(resolve, 10));
+            }
             if (request.url?.includes('/ignored')) {
               tracer.startSpan('some-span').end();
+            }
+            const status = request.url?.match(/\/status\/(\d+)/);
+            if (status) {
+              response.statusCode = Number(status[1]);
             }
             response.end('Test Server Response');
           }
@@ -203,10 +199,6 @@ describe('HttpsInstrumentation', () => {
       after(() => {
         server.close();
         instrumentation.disable();
-      });
-
-      it(`${protocol} module should be patched`, () => {
-        assert.strictEqual(isWrapped(https.Server.prototype.emit), true);
       });
 
       it('should generate valid spans (client side and server side)', async () => {
@@ -259,34 +251,23 @@ describe('HttpsInstrumentation', () => {
 
       const httpErrorCodes = [400, 401, 403, 404, 429, 501, 503, 504, 500, 505];
 
-      for (let i = 0; i < httpErrorCodes.length; i++) {
-        it(`should test span for GET requests with http error ${httpErrorCodes[i]}`, async () => {
-          const testPath = '/outgoing/rootSpan/1';
-
-          doNock(
-            hostname,
-            testPath,
-            httpErrorCodes[i],
-            httpErrorCodes[i].toString()
-          );
-
+      for (const httpErrorCode of httpErrorCodes) {
+        it(`should create client span for req responding with http error ${httpErrorCode}`, async () => {
           const isReset = memoryExporter.getFinishedSpans().length === 0;
           assert.ok(isReset);
 
           const result = await httpsRequest.get(
-            `${protocol}://${hostname}${testPath}`
+            `${protocol}://${hostname}:${serverPort}/status/${httpErrorCode}`
           );
           const spans = memoryExporter.getFinishedSpans();
-          const reqSpan = spans[0];
+          const reqSpan = spans[1];
 
-          assert.strictEqual(result.data, httpErrorCodes[i].toString());
-          assert.strictEqual(spans.length, 1);
-
+          assert.strictEqual(spans.length, 2);
           const validations = {
             hostname,
             httpStatusCode: result.statusCode!,
             httpMethod: 'GET',
-            pathname: testPath,
+            pathname: `/status/${httpErrorCode}`,
             resHeaders: result.resHeaders,
             reqHeaders: result.reqHeaders,
             component: 'https',
@@ -297,29 +278,27 @@ describe('HttpsInstrumentation', () => {
       }
 
       it('should create a child span for GET requests', async () => {
-        const testPath = '/outgoing/rootSpan/childs/1';
-        doNock(hostname, testPath, 200, 'Ok');
         const name = 'TestRootSpan';
         const span = tracer.startSpan(name);
         return context.with(trace.setSpan(context.active(), span), async () => {
           const result = await httpsRequest.get(
-            `${protocol}://${hostname}${testPath}`
+            `${protocol}://${hostname}:${serverPort}/`
           );
           span.end();
           const spans = memoryExporter.getFinishedSpans();
-          const [reqSpan, localSpan] = spans;
+          const [_serverSpan, reqSpan, localSpan] = spans;
           const validations = {
             hostname,
             httpStatusCode: result.statusCode!,
             httpMethod: 'GET',
-            pathname: testPath,
+            pathname: '/',
             resHeaders: result.resHeaders,
             reqHeaders: result.reqHeaders,
             component: 'https',
           };
 
           assert.ok(localSpan.name.indexOf('TestRootSpan') >= 0);
-          assert.strictEqual(spans.length, 2);
+          assert.strictEqual(spans.length, 3);
           assert.strictEqual(reqSpan.name, 'GET');
           assert.strictEqual(
             localSpan.spanContext().traceId,
@@ -333,73 +312,23 @@ describe('HttpsInstrumentation', () => {
         });
       });
 
-      for (let i = 0; i < httpErrorCodes.length; i++) {
-        it(`should test child spans for GET requests with http error ${httpErrorCodes[i]}`, async () => {
-          const testPath = '/outgoing/rootSpan/childs/1';
-          doNock(
-            hostname,
-            testPath,
-            httpErrorCodes[i],
-            httpErrorCodes[i].toString()
-          );
-          const name = 'TestRootSpan';
-          const span = tracer.startSpan(name);
-          return context.with(
-            trace.setSpan(context.active(), span),
-            async () => {
-              const result = await httpsRequest.get(
-                `${protocol}://${hostname}${testPath}`
-              );
-              span.end();
-              const spans = memoryExporter.getFinishedSpans();
-              const [reqSpan, localSpan] = spans;
-              const validations = {
-                hostname,
-                httpStatusCode: result.statusCode!,
-                httpMethod: 'GET',
-                pathname: testPath,
-                resHeaders: result.resHeaders,
-                reqHeaders: result.reqHeaders,
-                component: 'https',
-              };
-
-              assert.ok(localSpan.name.indexOf('TestRootSpan') >= 0);
-              assert.strictEqual(spans.length, 2);
-              assert.strictEqual(reqSpan.name, 'GET');
-              assert.strictEqual(
-                localSpan.spanContext().traceId,
-                reqSpan.spanContext().traceId
-              );
-              assertSpan(reqSpan, SpanKind.CLIENT, validations);
-              assert.notStrictEqual(
-                localSpan.spanContext().spanId,
-                reqSpan.spanContext().spanId
-              );
-            }
-          );
-        });
-      }
-
       it('should create multiple child spans for GET requests', async () => {
-        const testPath = '/outgoing/rootSpan/childs';
-        const num = 5;
-        doNock(hostname, testPath, 200, 'Ok', num);
         const name = 'TestRootSpan';
         const span = tracer.startSpan(name);
         await context.with(trace.setSpan(context.active(), span), async () => {
-          for (let i = 0; i < num; i++) {
-            await httpsRequest.get(`${protocol}://${hostname}${testPath}`);
+          for (let i = 0; i < 5; i++) {
+            await httpsRequest.get(`${protocol}://${hostname}:${serverPort}/`);
             const spans = memoryExporter.getFinishedSpans();
-            assert.strictEqual(spans[i].name, 'GET');
+            assert.strictEqual(spans[spans.length - 1].name, 'GET');
             assert.strictEqual(
               span.spanContext().traceId,
-              spans[i].spanContext().traceId
+              spans[spans.length - 1].spanContext().traceId
             );
           }
           span.end();
           const spans = memoryExporter.getFinishedSpans();
-          // 5 child spans ended + 1 span (root)
-          assert.strictEqual(spans.length, 6);
+          // 5 child server spans + 5 child client spans + 1 span (root)
+          assert.strictEqual(spans.length, 11);
         });
       });
 
@@ -417,59 +346,40 @@ describe('HttpsInstrumentation', () => {
         assert.strictEqual(spans.length, 0);
       });
 
-      for (const arg of [{}, new Date()]) {
-        it(`should be traceable and not throw exception in ${protocol} instrumentation when passing the following argument ${JSON.stringify(
-          arg
-        )}`, async () => {
+      const weirdHttpGetArgs: [unknown, string, number][] = [
+        // Some of these will attempt a request to localhost:80.  This will be
+        // flaky if the local computer *has an HTTP server listening there*.
+        [{}, 'ECONNREFUSED', 1],
+        [true, 'ECONNREFUSED', 1],
+        [1, 'ECONNREFUSED', 1],
+        [false, 'ECONNREFUSED', 1],
+        [0, 'ECONNREFUSED', 1],
+        [new Date(), 'ECONNREFUSED', 1],
+        ['', 'ERR_INVALID_URL', 0],
+        [`${protocol}://instrumentation.test:string-as-port/`, 'ERR_INVALID_URL', 0],
+        [{ protocol: 'telnet' }, 'ERR_INVALID_PROTOCOL', 0],
+      ];
+      for (const [arg, errCode, numSpans] of weirdHttpGetArgs) {
+        const testName = `should handle weird arg to ${protocol}.get: ${JSON.stringify(arg)}`;
+        it(testName, async () => {
+          let err;
           try {
-            await httpsRequest.get(arg);
-          } catch (error) {
-            // request has been made
-            // nock throw
-            assert.ok(error.message.startsWith('Nock: No match for request'));
-          }
-          const spans = memoryExporter.getFinishedSpans();
-          assert.strictEqual(spans.length, 1);
-        });
-      }
-
-      for (const arg of [true, 1, false, 0, '']) {
-        it(`should not throw exception in https instrumentation when passing the following argument ${JSON.stringify(
-          arg
-        )}`, async () => {
-          try {
+            // This will attempt a request to localhost:80.  This will be flaky if
+            // the local computer *has an HTTP server there*.
             await httpsRequest.get(arg as any);
-          } catch (error) {
-            // request has been made
-            // nock throw
-            assert.ok(
-              error.stack.indexOf(
-                path.normalize('/node_modules/nock/lib/intercept.js')
-              ) > 0
-            );
+          } catch (getErr) {
+            err = getErr;
           }
+          assert.equal(err.code, errCode);
           const spans = memoryExporter.getFinishedSpans();
-          // for this arg with don't provide trace. We pass arg to original method (https.get)
-          assert.strictEqual(spans.length, 0);
+          assert.strictEqual(spans.length, numSpans);
         });
       }
-
-      it('should have 1 ended span when request throw on bad "options" object', () => {
-        try {
-          https.request({ protocol: 'telnet' });
-        } catch (error) {
-          const spans = memoryExporter.getFinishedSpans();
-          assert.strictEqual(spans.length, 1);
-        }
-      });
 
       it('should have 1 ended span when response.end throw an exception', async () => {
-        const testPath = '/outgoing/rootSpan/childs/1';
-        doNock(hostname, testPath, 400, 'Not Ok');
-
         const promiseRequest = new Promise((resolve, reject) => {
           const req = https.request(
-            `${protocol}://${hostname}${testPath}`,
+            `${protocol}://${hostname}:${serverPort}/`,
             (resp: http.IncomingMessage) => {
               let data = '';
               resp.on('data', chunk => {
@@ -488,32 +398,17 @@ describe('HttpsInstrumentation', () => {
           assert.fail();
         } catch (error) {
           const spans = memoryExporter.getFinishedSpans();
-          assert.strictEqual(spans.length, 1);
-        }
-      });
-
-      it('should have 1 ended span when request throw on bad "options" object', () => {
-        nock.cleanAll();
-        nock.enableNetConnect();
-        try {
-          https.request({ protocol: 'telnet' });
-          assert.fail();
-        } catch (error) {
-          const spans = memoryExporter.getFinishedSpans();
-          assert.strictEqual(spans.length, 1);
+          assert.strictEqual(spans.length, 2);
         }
       });
 
       it('should have 2 ended spans when provided "options" are an object without a constructor', async () => {
         // Related issue: https://github.com/open-telemetry/opentelemetry-js/issues/2008
-        const testPath = '/outgoing/test';
         const options = Object.create(null);
         options.hostname = hostname;
         options.port = serverPort;
         options.path = pathname;
         options.method = 'GET';
-
-        doNock(hostname, testPath, 200, 'Ok');
 
         const promiseRequest = new Promise((resolve, _reject) => {
           const req = https.request(options, (resp: http.IncomingMessage) => {
@@ -531,12 +426,9 @@ describe('HttpsInstrumentation', () => {
       });
 
       it('should have 1 ended span when response.end throw an exception', async () => {
-        const testPath = '/outgoing/rootSpan/childs/1';
-        doNock(hostname, testPath, 400, 'Not Ok');
-
-        const promiseRequest = new Promise((resolve, reject) => {
+        const promiseRequest = new Promise((_resolve, reject) => {
           const req = https.request(
-            `${protocol}://${hostname}${testPath}`,
+            `${protocol}://${hostname}:${serverPort}/`,
             (resp: http.IncomingMessage) => {
               let data = '';
               resp.on('data', chunk => {
@@ -555,19 +447,18 @@ describe('HttpsInstrumentation', () => {
           assert.fail();
         } catch (error) {
           const spans = memoryExporter.getFinishedSpans();
-          assert.strictEqual(spans.length, 1);
+          assert.strictEqual(spans.length, 2);
         }
       });
 
-      it('should have 1 ended span when request is aborted', async () => {
-        nock(`${protocol}://my.server.com`)
-          .get('/')
-          .delayConnection(50)
-          .reply(200, '<html></html>');
+      it('should have ended client span when request is aborted', async () => {
+        // `?delay` above delays 50ms before responding. Below we timeout and
+        // destroy the client request before then (in ~10ms).
+        const url = `${protocol}://${hostname}:${serverPort}/?delay`;
 
         const promiseRequest = new Promise((resolve, reject) => {
           const req = https.request(
-            `${protocol}://my.server.com`,
+            url,
             (resp: http.IncomingMessage) => {
               let data = '';
               resp.on('data', chunk => {
@@ -590,24 +481,19 @@ describe('HttpsInstrumentation', () => {
         });
 
         await assert.rejects(promiseRequest, /Error: socket hang up/);
-        const spans = memoryExporter.getFinishedSpans();
-        const [span] = spans;
+        const spans = memoryExporter.getFinishedSpans()
+          .filter(span => span.kind === SpanKind.CLIENT);
         assert.strictEqual(spans.length, 1);
-        assert.strictEqual(span.status.code, SpanStatusCode.ERROR);
-        assert.ok(Object.keys(span.attributes).length >= 5);
+        assert.strictEqual(spans[0].status.code, SpanStatusCode.ERROR);
+        assert.ok(Object.keys(spans[0].attributes).length >= 5);
       });
 
       it('should have 1 ended span when request is aborted after receiving response', async () => {
-        nock(`${protocol}://my.server.com`)
-          .get('/')
-          .delay({
-            body: 50,
-          })
-          .replyWithFile(200, `${process.cwd()}/package.json`);
+        const url = `${protocol}://${hostname}:${serverPort}/send-body?delay`;
 
         const promiseRequest = new Promise((resolve, reject) => {
           const req = https.request(
-            `${protocol}://my.server.com`,
+            url,
             (resp: http.IncomingMessage) => {
               let data = '';
               resp.on('data', chunk => {
@@ -637,15 +523,15 @@ describe('HttpsInstrumentation', () => {
       });
 
       it("should have 1 ended span when response is listened by using req.on('response')", done => {
-        const host = `${protocol}://${hostname}`;
-        nock(host).get('/').reply(404);
-        const req = https.request(`${host}/`);
+        const req = https.request(
+          `${protocol}://${hostname}:${serverPort}/status/404`
+        );
         req.on('response', response => {
           response.on('data', () => {});
           response.on('end', () => {
             const spans = memoryExporter.getFinishedSpans();
-            const [span] = spans;
-            assert.strictEqual(spans.length, 1);
+            const [_serverSpan, span] = spans;
+            assert.strictEqual(spans.length, 2);
             assert.ok(Object.keys(span.attributes).length > 6);
             assert.strictEqual(
               span.attributes[ATTR_HTTP_RESPONSE_STATUS_CODE],
@@ -669,74 +555,7 @@ describe('HttpsInstrumentation', () => {
           `${protocol}://${hostname}:${serverPort}/withQuery?foo=bar`
         );
       });
-
-      it('using an invalid url does throw from client but still creates a span', async () => {
-        try {
-          await httpsRequest.get(
-            `${protocol}://instrumentation.test:string-as-port/`
-          );
-        } catch (e) {
-          assert.match(e.message, /Invalid URL/);
-        }
-
-        const spans = memoryExporter.getFinishedSpans();
-        assert.strictEqual(spans.length, 1);
-      });
     });
 
-    describe('partially disable instrumentation', () => {
-      beforeEach(() => {
-        memoryExporter.reset();
-      });
-
-      afterEach(() => {
-        server.close();
-        instrumentation.disable();
-      });
-
-      it('allows to disable outgoing request instrumentation', () => {
-        instrumentation.setConfig({
-          disableOutgoingRequestInstrumentation: true,
-        });
-        instrumentation.enable();
-        server = https.createServer(
-          {
-            key: fs.readFileSync('test/fixtures/server-key.pem'),
-            cert: fs.readFileSync('test/fixtures/server-cert.pem'),
-          },
-          (request, response) => {
-            response.end('Test Server Response');
-          }
-        );
-
-        server.listen(serverPort);
-
-        assert.strictEqual(isWrapped(http.Server.prototype.emit), true);
-        assert.strictEqual(isWrapped(http.get), false);
-        assert.strictEqual(isWrapped(http.request), false);
-      });
-
-      it('allows to disable incoming request instrumentation', () => {
-        instrumentation.setConfig({
-          disableIncomingRequestInstrumentation: true,
-        });
-        instrumentation.enable();
-        server = https.createServer(
-          {
-            key: fs.readFileSync('test/fixtures/server-key.pem'),
-            cert: fs.readFileSync('test/fixtures/server-cert.pem'),
-          },
-          (request, response) => {
-            response.end('Test Server Response');
-          }
-        );
-
-        server.listen(serverPort);
-
-        assert.strictEqual(isWrapped(http.Server.prototype.emit), false);
-        assert.strictEqual(isWrapped(http.get), true);
-        assert.strictEqual(isWrapped(http.request), true);
-      });
-    });
   });
 });

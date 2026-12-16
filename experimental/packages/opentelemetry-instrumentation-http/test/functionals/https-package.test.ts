@@ -12,8 +12,7 @@ import {
   TracerProvider,
 } from '@opentelemetry/sdk-trace';
 import * as assert from 'assert';
-import * as path from 'path';
-import { HttpInstrumentation } from '../../src/http';
+import { HttpInstrumentation } from '../../';
 import { assertSpan } from '../utils/assertSpan';
 import { DummyPropagation } from '../utils/DummyPropagation';
 
@@ -21,9 +20,11 @@ const instrumentation = new HttpInstrumentation();
 instrumentation.enable();
 instrumentation.disable();
 
+import * as fs from 'fs';
+import type * as net from 'net';
+import * as https from 'https';
 import type * as http from 'http';
 import * as superagent from 'superagent';
-import * as nock from 'nock';
 import * as axios from 'axios';
 
 const memoryExporter = new InMemorySpanExporter();
@@ -32,16 +33,37 @@ const customAttributeFunction = (span: Span): void => {
 };
 
 describe('Packages', () => {
-  beforeEach(() => {
+  let server: https.Server;
+  let serverOrigin: string;
+
+  beforeEach(done => {
     memoryExporter.reset();
     context.setGlobalContextManager(
       new AsyncLocalStorageContextManager().enable()
     );
+
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+    server = https.createServer(
+      {
+        key: fs.readFileSync('test/fixtures/server-key.pem'),
+        cert: fs.readFileSync('test/fixtures/server-cert.pem'),
+      },
+      (_request, response) => {
+        response.end('Test Server Response');
+      }
+    );
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address() as net.AddressInfo;
+      serverOrigin = `https://${addr.address}:${addr.port}`;
+      done();
+    });
   });
 
   afterEach(() => {
+    server.close();
     context.disable();
   });
+
   describe('get', () => {
     const provider = new TracerProvider({
       spanProcessors: [new SimpleSpanProcessor({ exporter: memoryExporter })],
@@ -60,10 +82,8 @@ describe('Packages', () => {
     });
 
     after(() => {
-      // back to normal
-      nock.cleanAll();
-      nock.enableNetConnect();
       propagation.disable();
+      instrumentation.disable();
     });
 
     let resHeaders: http.IncomingHttpHeaders;
@@ -72,18 +92,16 @@ describe('Packages', () => {
       { name: 'superagent', httpPackage: superagent },
     ].forEach(({ name, httpPackage }) => {
       it(`should create a span for GET requests and add propagation headers by using ${name} package`, async () => {
-        nock.load(path.join(__dirname, '../', '/fixtures/google-https.json'));
-
-        const urlparsed = new URL(
-          'https://www.google.com/search?q=axios&oq=axios&aqs=chrome.0.69i59l2j0l3j69i60.811j0j7&sourceid=chrome&ie=UTF-8'
-        );
+        const urlparsed = new URL(`${serverOrigin}/search?q=axios`);
         const result = await httpPackage.get(urlparsed.href);
         if (!resHeaders) {
           const res = result as axios.AxiosResponse<unknown>;
           resHeaders = res.headers as any;
         }
+
         const spans = memoryExporter.getFinishedSpans();
-        const span = spans[0];
+        assert.strictEqual(spans.length, 2);
+        const span = spans[1]; // client span
         const validations = {
           hostname: urlparsed.hostname,
           httpStatusCode: 200,
@@ -94,7 +112,6 @@ describe('Packages', () => {
           component: 'https',
         };
 
-        assert.strictEqual(spans.length, 1);
         assert.strictEqual(span.name, 'GET');
 
         switch (name) {

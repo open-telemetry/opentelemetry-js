@@ -59,8 +59,8 @@
   },
   "devDependencies": {
     "@opentelemetry/api": "1.10.0",
-    "@opentelemetry/sdk-config": "0.302.0",
     "@opentelemetry/context-async-hooks": "3.1.2",
+    "@opentelemetry/sdk-config": "0.302.0",
     "@opentelemetry/sdk-metrics": "3.1.2",
     "@opentelemetry/sdk-trace": "3.1.2",
     "@types/mocha": "10.0.10",
@@ -70,7 +70,6 @@
     "@types/superagent": "8.1.11",
     "axios": "1.21.1",
     "mocha": "12.0.3",
-    "nock": "13.5.6",
     "nyc": "18.0.0",
     "sinon": "22.1.0",
     "superagent": "10.4.2"

@@ -9,7 +9,7 @@ import { diag, DiagLogLevel } from '@opentelemetry/api';
 import { config } from '@opentelemetry/api-config';
 import { createConfigProvider } from '@opentelemetry/sdk-config';
 import type { ConfigProvider } from '@opentelemetry/api-config';
-import { HttpInstrumentation } from '../../src/http';
+import { HttpInstrumentation } from '../../';
 
 describe('HttpInstrumentation declarative config', function () {
   let warn: sinon.SinonStub;

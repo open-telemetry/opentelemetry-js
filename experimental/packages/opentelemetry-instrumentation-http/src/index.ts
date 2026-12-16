@@ -3,7 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export { HttpInstrumentation } from './http';
+// XXX
+// export { XXXHttpInstrumentation as HttpInstrumentation } from './http';
+export { HttpInstrumentation } from './http-diagch';
 export type {
   HttpCustomAttributeFunction,
   HttpInstrumentationConfig,

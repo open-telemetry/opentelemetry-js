@@ -25,6 +25,13 @@ function get(input: any, options?: any): GetResult {
     // eslint-disable-next-line prefer-const
     let req: http.ClientRequest;
 
+    // Only settle on request *close* event.
+    // This ensures that callers cannot race the instrumentation, which does
+    // not guarantee having completed a span until the request 'close' event.
+    let settle: [Function, unknown] | undefined;
+    const resolveOnClose = (result: any) => { if (!settle) settle = [resolve, result]; };
+    const rejectOnClose = (err: any) => { if (!settle) settle = [reject, err]; };
+
     function onGetResponseCb(resp: http.IncomingMessage): void {
       const res = resp as unknown as http.IncomingMessage & {
         req: http.IncomingMessage;
@@ -34,7 +41,7 @@ function get(input: any, options?: any): GetResult {
         data += chunk;
       });
       resp.on('end', () => {
-        resolve({
+        resolveOnClose({
           data,
           statusCode: res.statusCode,
           reqHeaders: req.getHeaders ? req.getHeaders() : (req as any)._headers,
@@ -48,7 +55,7 @@ function get(input: any, options?: any): GetResult {
         });
       });
       resp.on('error', err => {
-        reject(err);
+        rejectOnClose(err);
       });
     }
     req =
@@ -56,12 +63,18 @@ function get(input: any, options?: any): GetResult {
         ? http.get(input, options, onGetResponseCb)
         : http.get(input, onGetResponseCb);
     req.on('error', err => {
-      reject(err);
+      rejectOnClose(err);
     });
     req.on('timeout', () => {
       const err = new Error('timeout');
       req.emit('error', err);
-      reject(err);
+      rejectOnClose(err);
+    });
+    req.on('close', () => {
+      if (!settle) {
+        throw new Error('internal error: neither resolveOnClose, nor rejectOnClose were called');
+      }
+      settle[0](settle[1]);
     });
     return req;
   });

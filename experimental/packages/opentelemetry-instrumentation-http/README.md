@@ -56,9 +56,9 @@ Options                                 | Type                                  
 `requestHook`                           | `HttpRequestCustomAttributeFunction`       | Function for adding custom attributes before request is handled
 `responseHook`                          | `HttpResponseCustomAttributeFunction`      | Function for adding custom attributes before response is handled
 `startIncomingSpanHook`                 | `StartIncomingSpanCustomAttributeFunction` | Function for adding custom attributes before a span is started in incomingRequest
-`startOutgoingSpanHook`                 | `StartOutgoingSpanCustomAttributeFunction` | Function for adding custom attributes before a span is started in outgoingRequest
+`startOutgoingSpanHook2`                | `StartOutgoingSpanCustomAttributeFunction2` | Function for adding custom attributes before a span is started in outgoingRequest. Replaces the earlier `startOutgoingSpanHook`.
 `ignoreIncomingRequestHook`             | `IgnoreIncomingRequestFunction`            | Function for filtering incoming requests. HTTP instrumentation will not trace incoming requests for which the function returns `true`.
-`ignoreOutgoingRequestHook`             | `IgnoreOutgoingRequestFunction`            | Function for filtering outgoing requests. HTTP instrumentation will not trace outgoing requests for which the function returns `true`.
+`ignoreOutgoingRequestHook2`            | `IgnoreOutgoingRequestFunction2`           | Function for filtering outgoing requests. HTTP instrumentation will not trace outgoing requests for which the function returns `true`. Replaces the earlier `ignoreOutgoingRequestHook`.
 `disableOutgoingRequestInstrumentation` | `boolean`                                  | Set to true to avoid instrumenting outgoing requests at all. This can be helpful when another instrumentation handles outgoing requests.
 `disableIncomingRequestInstrumentation` | `boolean`                                  | Set to true to avoid instrumenting incoming requests at all. This can be helpful when another instrumentation handles incoming requests.
 `requireParentforOutgoingSpans`         | Boolean                                    | Require that is a parent span to create new span for outgoing requests.

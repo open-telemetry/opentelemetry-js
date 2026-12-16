@@ -31,11 +31,18 @@ export interface IgnoreIncomingRequestFunction {
 }
 
 /**
- * Called with each outgoing request's parsed options. Return `true` to skip
- * creating a client span for that request.
+ * @deprecated
  */
 export interface IgnoreOutgoingRequestFunction {
   (request: RequestOptions): boolean;
+}
+
+/**
+ * Called with each outgoing request.
+ * Return `true` to skip creating a client span for that request.
+ */
+export interface IgnoreOutgoingRequestFunction2 {
+  (request: ClientRequest): boolean;
 }
 
 /**
@@ -61,11 +68,18 @@ export interface StartIncomingSpanCustomAttributeFunction {
 }
 
 /**
- * Called with an outgoing request's parsed options before the span is started.
- * Returned attributes are added to the new client span.
+ * @deprecated
  */
 export interface StartOutgoingSpanCustomAttributeFunction {
   (request: RequestOptions): Attributes;
+}
+
+/**
+ * Called before an outgoing request span is started.
+ * Returned attributes are added to the new client span.
+ */
+export interface StartOutgoingSpanCustomAttributeFunction2 {
+  (request: ClientRequest): Attributes;
 }
 
 /**
@@ -74,8 +88,10 @@ export interface StartOutgoingSpanCustomAttributeFunction {
 export interface HttpInstrumentationConfig extends InstrumentationConfig {
   /** Do not trace incoming requests for which this function returns `true`. */
   ignoreIncomingRequestHook?: IgnoreIncomingRequestFunction;
-  /** Do not trace outgoing requests for which this function returns `true`. */
+  /** @deprecated This option has been removed. Use `ignoreOutgoingRequestHook2. */
   ignoreOutgoingRequestHook?: IgnoreOutgoingRequestFunction;
+  /** Do not trace outgoing requests for which this function returns `true`. */
+  ignoreOutgoingRequestHook2?: IgnoreOutgoingRequestFunction2;
   /** If set to true, incoming requests will not be instrumented at all. */
   disableIncomingRequestInstrumentation?: boolean;
   /** If set to true, outgoing requests will not be instrumented at all. */
@@ -88,8 +104,10 @@ export interface HttpInstrumentationConfig extends InstrumentationConfig {
   responseHook?: HttpResponseCustomAttributeFunction;
   /** Function for adding custom attributes before a span is started in incomingRequest */
   startIncomingSpanHook?: StartIncomingSpanCustomAttributeFunction;
-  /** Function for adding custom attributes before a span is started in outgoingRequest */
+  /** @deprecated This option has been removed. Use `startOutgoingSpanHook2. */
   startOutgoingSpanHook?: StartOutgoingSpanCustomAttributeFunction;
+  /** Function for adding custom attributes before a span is started in outgoingRequest */
+  startOutgoingSpanHook2?: StartOutgoingSpanCustomAttributeFunction2;
   /** Require parent to create span for outgoing requests */
   requireParentforOutgoingSpans?: boolean;
   /** Require parent to create span for incoming requests */
