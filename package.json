@@ -53,7 +53,7 @@
   "license": "Apache-2.0",
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@types/node": "18.19.130",
+    "@types/node": "22.15.35",
     "assert": "2.1.0",
     "benchmark": "2.1.4",
     "eslint": "10.15.0",

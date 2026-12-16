@@ -16,7 +16,7 @@
     "@opentelemetry/sdk-node": "0.302.0"
   },
   "devDependencies": {
-    "@types/node": "18.19.130",
+    "@types/node": "22.15.35",
     "ts-node": "^10.9.1"
   }
 }
