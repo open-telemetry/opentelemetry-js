@@ -11,6 +11,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :rocket: Features
 
+* feat(sdk-node): pass `attribute_value_depth_limit` from declarative config to the tracer and logger providers [#7324](https://github.com/open-telemetry/opentelemetry-js/issues/7324) @Goldloli
+
 ### :bug: Bug Fixes
 
 ### :books: Documentation

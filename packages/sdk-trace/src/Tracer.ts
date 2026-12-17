@@ -129,13 +129,18 @@ export class Tracer implements APITracer {
         ...cleanAttributes(link.attributes, {
           attributeCountLimit: this._spanLimits.attributePerLinkCountLimit,
           attributeValueLengthLimit: this._spanLimits.attributeValueLengthLimit,
+          attributeValueDepthLimit: this._spanLimits.attributeValueDepthLimit,
         }),
       };
     });
 
-    // `NO_ATTR_LIMITS` to avoid applying limits until after `shouldSample`.
-    // The second `cleanAttributes` below will apply user limits.
-    const attrsData1 = cleanAttributes(options.attributes, NO_ATTR_LIMITS);
+    // `NO_ATTR_LIMITS` to avoid applying count/length limits until after
+    // `shouldSample`. Pass `attributeValueDepthLimit` so custom limits
+    // (> 64 or negative) are honored while default 64 bounds deep copying.
+    const attrsData1 = cleanAttributes(options.attributes, {
+      ...NO_ATTR_LIMITS,
+      attributeValueDepthLimit: this._spanLimits.attributeValueDepthLimit,
+    });
     const attributes = attrsData1.attributes ?? {};
 
     // Make sampling decision.
