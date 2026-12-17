@@ -73,15 +73,6 @@ export const NOOP_SDK: NodeSdk = {
   shutdown: async () => {},
 };
 
-function selectContextManager(
-  contextManager: ContextManager | null | undefined
-): ContextManager | undefined {
-  if (contextManager === null) {
-    return undefined;
-  }
-  return contextManager ?? new AsyncLocalStorageContextManager();
-}
-
 /**
  * @deprecated use `startNodeSdk`
  */
@@ -126,7 +117,9 @@ function startNodeSdkFromEnv(opts?: StartSdkFromEnvOptions): NodeSdk {
   const toShutdown: Shutdownable[] = [];
 
   try {
-    const contextManager = selectContextManager(opts?.contextManager);
+    const contextManager =
+      opts?.contextManager ?? new AsyncLocalStorageContextManager();
+    contextManager.enable();
     const propagator = createPropagatorFromOptsAndEnv(opts);
     const resource = createResourceFromOptsAndEnv(opts);
 
@@ -165,10 +158,7 @@ function startNodeSdkFromEnv(opts?: StartSdkFromEnvOptions): NodeSdk {
 
     // Register all SDK components with the API. Do this at the end to avoid
     // registering any if creating one fails.
-    if (contextManager) {
-      contextManager.enable();
-      context.setGlobalContextManager(contextManager);
-    }
+    context.setGlobalContextManager(contextManager);
     if (propagator) {
       propagation.setGlobalPropagator(propagator);
     }
@@ -242,7 +232,6 @@ function startNodeSdkFromConfig(opts: StartSdkFromConfigOptions): NodeSdk {
     return NOOP_SDK;
   }
   if (components.contextManager) {
-    components.contextManager.enable();
     context.setGlobalContextManager(components.contextManager);
   }
   if (components.configProvider) {
@@ -289,12 +278,14 @@ function startNodeSdkFromConfig(opts: StartSdkFromConfigOptions): NodeSdk {
 function createFromConfig(
   reg: ComponentProviderRegistry,
   config: ConfigurationModel,
-  contextManagerOption?: ContextManager | null
+  contextManagerOption?: ContextManager
 ): SdkComponents {
   const components: SdkComponents = {};
 
   try {
-    components.contextManager = selectContextManager(contextManagerOption);
+    components.contextManager =
+      contextManagerOption ?? new AsyncLocalStorageContextManager();
+    components.contextManager.enable();
 
     const resource = createResourceFromConfig(reg, config.resource);
 

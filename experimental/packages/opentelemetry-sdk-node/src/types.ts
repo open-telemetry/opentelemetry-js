@@ -138,10 +138,9 @@ export interface StartSdkFromConfigOptions {
 
   /**
    * Custom ContextManager to use instead of the default
-   * `AsyncLocalStorageContextManager`. Pass `null` to skip registering a
-   * global ContextManager (e.g., to preserve an already registered one).
+   * `AsyncLocalStorageContextManager`.
    */
-  contextManager?: ContextManager | null;
+  contextManager?: ContextManager;
 
   /**
    * If not provided, *no* instrumentations are enabled.
@@ -257,10 +256,9 @@ export interface StartSdkFromEnvOptions {
 
   /**
    * Custom ContextManager to use instead of the default
-   * `AsyncLocalStorageContextManager`. Pass `null` to skip registering a
-   * global ContextManager (e.g., to preserve an already registered one).
+   * `AsyncLocalStorageContextManager`.
    */
-  contextManager?: ContextManager | null;
+  contextManager?: ContextManager;
 
   /**
    * If not provided, *no* instrumentations are enabled.

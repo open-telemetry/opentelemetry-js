@@ -135,30 +135,6 @@ describe('startNodeSdk', function () {
       await sdk.shutdown();
     });
 
-    it('should skip registering a contextManager when contextManager is null', async () => {
-      class PreRegisteredContextManager extends AsyncLocalStorageContextManager {}
-      const preRegistered = new PreRegisteredContextManager();
-      preRegistered.enable();
-      context.setGlobalContextManager(preRegistered);
-
-      const diagError = Sinon.spy(diag, 'error');
-      const setGlobalContextManagerSpy = Sinon.spy(
-        context,
-        'setGlobalContextManager'
-      );
-
-      process.env.OTEL_TRACES_EXPORTER = 'none';
-      process.env.OTEL_LOGS_EXPORTER = 'none';
-      process.env.OTEL_METRICS_EXPORTER = 'none';
-      const sdk = startNodeSdk({ contextManager: null });
-
-      assert.strictEqual(context['_getContextManager'](), preRegistered);
-      assert.strictEqual(setGlobalContextManagerSpy.callCount, 0);
-      assert.strictEqual(diagError.callCount, 0);
-
-      await sdk.shutdown();
-    });
-
     it('should register a diag logger with OTEL_LOG_LEVEL', async () => {
       process.env.OTEL_LOG_LEVEL = 'ERROR';
 
@@ -397,29 +373,6 @@ describe('startNodeSdk', function () {
 
     assert.strictEqual(enableSpy.callCount, 1);
     assert.strictEqual(context['_getContextManager'](), customContextManager);
-
-    await sdk.shutdown();
-  });
-
-  it('should skip registering a contextManager when starting from config file with contextManager: null', async () => {
-    class PreRegisteredContextManager extends AsyncLocalStorageContextManager {}
-    const preRegistered = new PreRegisteredContextManager();
-    preRegistered.enable();
-    context.setGlobalContextManager(preRegistered);
-
-    const diagError = Sinon.spy(diag, 'error');
-    const setGlobalContextManagerSpy = Sinon.spy(
-      context,
-      'setGlobalContextManager'
-    );
-
-    process.env.TEST_DIR = __dirname;
-    process.env.OTEL_CONFIG_FILE = 'test/fixtures/tracer.yaml';
-    const sdk = startNodeSdk({ contextManager: null });
-
-    assert.strictEqual(context['_getContextManager'](), preRegistered);
-    assert.strictEqual(setGlobalContextManagerSpy.callCount, 0);
-    assert.strictEqual(diagError.callCount, 0);
 
     await sdk.shutdown();
   });

@@ -186,7 +186,7 @@ If migrating from `new NodeSDK(...)` to `startNodeSdk(...)`, there are number of
     Note: Using this example means that `OTEL_BSP_` environment variables to configure the `BatchSpanProcessor` are not read.
 
 - Updated `contextManager` option:
-  Node.js users should generally use `AsyncLocalStorageContextManager`, which is used by default. Pass `contextManager` to use a custom `ContextManager`, or pass `contextManager: null` to skip registering one (e.g., when a global `ContextManager` is already registered).
+  Node.js users should generally use `AsyncLocalStorageContextManager`, which is used by default. Pass `contextManager` to use a custom `ContextManager`.
 
 - Updated `idGenerator` option:
   Most users will want the `RandomIdGenerator` used by default by `@opentelemetry/sdk-trace`. Pass `idGenerator` (e.g., an AWS X-Ray ID generator) to customize trace and span ID generation.
