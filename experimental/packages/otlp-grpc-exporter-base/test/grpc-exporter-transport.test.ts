@@ -25,6 +25,7 @@ import {
 import { types } from 'util';
 import type {
   ExportResponseFailure,
+  ExportResponseRetryable,
   ExportResponseSuccess,
 } from '@opentelemetry/otlp-exporter-base';
 import type { ISerializer } from '@opentelemetry/otlp-transformer';
@@ -32,6 +33,7 @@ import type { Histogram } from '@opentelemetry/sdk-metrics';
 import { MeterProvider, MetricReader } from '@opentelemetry/sdk-metrics';
 import { createOtlpGrpcExportDelegate } from '../src';
 import { ExportResultCode } from '@opentelemetry/core';
+import { createRetryInfoMetadata } from './grpc-retry-info-helpers';
 
 const testServiceDefinition = {
   export: {
@@ -548,7 +550,7 @@ describe('GrpcExporterTransport', function () {
         const error: ServiceError = {
           name: 'ServiceError',
           message: 'service failed',
-          code: status.DATA_LOSS,
+          code: status.UNIMPLEMENTED,
           details: 'failed',
           metadata: simpleClientConfig.metadata(),
         };
@@ -606,8 +608,398 @@ describe('GrpcExporterTransport', function () {
           'otel.component.name': 'test_grpc_exporter/1',
           'server.address': 'localhost',
           'server.port': 1234,
-          'rpc.response.status_code': 'DATA_LOSS',
+          'rpc.response.status_code': 'UNIMPLEMENTED',
           'error.type': 'Error',
+        });
+      });
+
+      describe('retryable status codes', function () {
+        const retryableCodes: Array<[string, number]> = [
+          ['CANCELLED', status.CANCELLED],
+          ['DEADLINE_EXCEEDED', status.DEADLINE_EXCEEDED],
+          ['ABORTED', status.ABORTED],
+          ['OUT_OF_RANGE', status.OUT_OF_RANGE],
+          ['UNAVAILABLE', status.UNAVAILABLE],
+          ['DATA_LOSS', status.DATA_LOSS],
+        ];
+
+        for (const [name, code] of retryableCodes) {
+          it(`returns retryable for ${name} (${code})`, async function () {
+            const error: ServiceError = {
+              name: 'ServiceError',
+              message: `grpc error ${name}`,
+              code,
+              details: name,
+              metadata: createEmptyMetadata(),
+            };
+            serverTestContext.serverResponseProvider = () => ({ error });
+
+            const transport =
+              createOtlpGrpcExporterTransport(simpleClientConfig);
+            const result = (await transport.send(
+              Buffer.from([1, 2, 3]),
+              timeoutMillis
+            )) as ExportResponseRetryable;
+
+            assert.strictEqual(result.status, 'retryable');
+            assert.strictEqual(result.retryInMillis, undefined);
+            assert.ok(types.isNativeError(result.error));
+            assert.strictEqual((result.error as ServiceError).code, code);
+          });
+        }
+
+        const nonRetryableCodes: Array<[string, number]> = [
+          ['INVALID_ARGUMENT', status.INVALID_ARGUMENT],
+          ['NOT_FOUND', status.NOT_FOUND],
+          ['ALREADY_EXISTS', status.ALREADY_EXISTS],
+          ['PERMISSION_DENIED', status.PERMISSION_DENIED],
+          ['FAILED_PRECONDITION', status.FAILED_PRECONDITION],
+          ['UNIMPLEMENTED', status.UNIMPLEMENTED],
+          ['INTERNAL', status.INTERNAL],
+          ['UNAUTHENTICATED', status.UNAUTHENTICATED],
+          ['UNKNOWN', status.UNKNOWN],
+        ];
+
+        for (const [name, code] of nonRetryableCodes) {
+          it(`returns failure for non-retryable ${name} (${code})`, async function () {
+            const error: ServiceError = {
+              name: 'ServiceError',
+              message: `grpc error ${name}`,
+              code,
+              details: name,
+              metadata: createEmptyMetadata(),
+            };
+            serverTestContext.serverResponseProvider = () => ({ error });
+
+            const transport =
+              createOtlpGrpcExporterTransport(simpleClientConfig);
+            const result = (await transport.send(
+              Buffer.from([1, 2, 3]),
+              timeoutMillis
+            )) as ExportResponseFailure;
+
+            assert.strictEqual(result.status, 'failure');
+            assert.ok(types.isNativeError(result.error));
+            assert.strictEqual((result.error as ServiceError).code, code);
+          });
+        }
+
+        it('returns failure for RESOURCE_EXHAUSTED without RetryInfo', async function () {
+          const error: ServiceError = {
+            name: 'ServiceError',
+            message: 'resource exhausted',
+            code: status.RESOURCE_EXHAUSTED,
+            details: 'quota exceeded',
+            metadata: createEmptyMetadata(),
+          };
+          serverTestContext.serverResponseProvider = () => ({ error });
+
+          const transport = createOtlpGrpcExporterTransport(simpleClientConfig);
+          const result = (await transport.send(
+            Buffer.from([1, 2, 3]),
+            timeoutMillis
+          )) as ExportResponseFailure;
+
+          assert.strictEqual(result.status, 'failure');
+          assert.strictEqual(
+            (result.error as ServiceError).code,
+            status.RESOURCE_EXHAUSTED
+          );
+        });
+
+        it('returns retryable with retryInMillis for RESOURCE_EXHAUSTED with RetryInfo', async function () {
+          const error: ServiceError = {
+            name: 'ServiceError',
+            message: 'resource exhausted',
+            code: status.RESOURCE_EXHAUSTED,
+            details: 'throttled',
+            metadata: createRetryInfoMetadata(
+              status.RESOURCE_EXHAUSTED,
+              1,
+              500_000_000
+            ),
+          };
+          serverTestContext.serverResponseProvider = () => ({ error });
+
+          const transport = createOtlpGrpcExporterTransport(simpleClientConfig);
+          const result = (await transport.send(
+            Buffer.from([1, 2, 3]),
+            timeoutMillis
+          )) as ExportResponseRetryable;
+
+          assert.strictEqual(result.status, 'retryable');
+          assert.strictEqual(result.retryInMillis, 1500);
+          assert.strictEqual(
+            (result.error as ServiceError).code,
+            status.RESOURCE_EXHAUSTED
+          );
+        });
+
+        it('extracts retryInMillis from RetryInfo on other retryable codes', async function () {
+          const error: ServiceError = {
+            name: 'ServiceError',
+            message: 'unavailable',
+            code: status.UNAVAILABLE,
+            details: 'temporarily unavailable',
+            metadata: createRetryInfoMetadata(status.UNAVAILABLE, 2),
+          };
+          serverTestContext.serverResponseProvider = () => ({ error });
+
+          const transport = createOtlpGrpcExporterTransport(simpleClientConfig);
+          const result = (await transport.send(
+            Buffer.from([1, 2, 3]),
+            timeoutMillis
+          )) as ExportResponseRetryable;
+
+          assert.strictEqual(result.status, 'retryable');
+          assert.strictEqual(result.retryInMillis, 2000);
+        });
+
+        it('delegate retries transient UNAVAILABLE error and succeeds', async function () {
+          let attempts = 0;
+          serverTestContext.serverResponseProvider = () => {
+            attempts++;
+            if (attempts === 1) {
+              const error: ServiceError = {
+                name: 'ServiceError',
+                message: 'unavailable',
+                code: status.UNAVAILABLE,
+                details: 'try again',
+                metadata: createRetryInfoMetadata(
+                  status.UNAVAILABLE,
+                  0,
+                  50_000_000
+                ),
+              };
+              return { error };
+            }
+            return { error: null, buffer: Buffer.from([]) };
+          };
+
+          const mockSerializer: FakeSerializer = {
+            serializeRequest: sinon.stub().returns(Buffer.from([1, 2, 3])),
+            deserializeResponse: sinon.stub().returns({}),
+          };
+
+          const delegate = createOtlpGrpcExportDelegate(
+            {
+              url: simpleClientConfig.address,
+              metadata: simpleClientConfig.metadata,
+              credentials: simpleClientConfig.credentials,
+              compression: simpleClientConfig.compression,
+              concurrencyLimit: 10,
+              timeoutMillis,
+            },
+            mockSerializer,
+            'test_grpc_exporter',
+            { name: 'log', countItems: () => 1 },
+            undefined,
+            simpleClientConfig.grpcName,
+            simpleClientConfig.grpcPath
+          );
+
+          await new Promise<void>(resolve =>
+            delegate.export(internalRepresentation, result => {
+              assert.strictEqual(result.code, ExportResultCode.SUCCESS);
+              resolve();
+            })
+          );
+
+          assert.strictEqual(serverTestContext.requests.length, 2);
+          await delegate.shutdown();
+        });
+
+        it('delegate retries RESOURCE_EXHAUSTED with RetryInfo and honors retry_delay', async function () {
+          let attempts = 0;
+          const retryDelayMs = 150;
+          serverTestContext.serverResponseProvider = () => {
+            attempts++;
+            if (attempts === 1) {
+              const error: ServiceError = {
+                name: 'ServiceError',
+                message: 'throttled',
+                code: status.RESOURCE_EXHAUSTED,
+                details: 'throttled',
+                metadata: createRetryInfoMetadata(
+                  status.RESOURCE_EXHAUSTED,
+                  0,
+                  retryDelayMs * 1_000_000
+                ),
+              };
+              return { error };
+            }
+            return { error: null, buffer: Buffer.from([]) };
+          };
+
+          const mockSerializer: FakeSerializer = {
+            serializeRequest: sinon.stub().returns(Buffer.from([1, 2, 3])),
+            deserializeResponse: sinon.stub().returns({}),
+          };
+
+          const delegate = createOtlpGrpcExportDelegate(
+            {
+              url: simpleClientConfig.address,
+              metadata: simpleClientConfig.metadata,
+              credentials: simpleClientConfig.credentials,
+              compression: simpleClientConfig.compression,
+              concurrencyLimit: 10,
+              timeoutMillis,
+            },
+            mockSerializer,
+            'test_grpc_exporter',
+            { name: 'log', countItems: () => 1 },
+            undefined,
+            simpleClientConfig.grpcName,
+            simpleClientConfig.grpcPath
+          );
+
+          const start = Date.now();
+          await new Promise<void>(resolve =>
+            delegate.export(internalRepresentation, result => {
+              assert.strictEqual(result.code, ExportResultCode.SUCCESS);
+              resolve();
+            })
+          );
+          const elapsed = Date.now() - start;
+
+          assert.strictEqual(serverTestContext.requests.length, 2);
+          assert.ok(
+            elapsed >= retryDelayMs - 20,
+            `expected elapsed (${elapsed}ms) to honor RetryInfo delay (${retryDelayMs}ms)`
+          );
+          await delegate.shutdown();
+        });
+
+        it('delegate does not retry RESOURCE_EXHAUSTED without RetryInfo', async function () {
+          serverTestContext.serverResponseProvider = () => ({
+            error: {
+              name: 'ServiceError',
+              message: 'resource exhausted',
+              code: status.RESOURCE_EXHAUSTED,
+              details: 'quota exceeded',
+              metadata: createEmptyMetadata(),
+            } as ServiceError,
+          });
+
+          const mockSerializer: FakeSerializer = {
+            serializeRequest: sinon.stub().returns(Buffer.from([1, 2, 3])),
+            deserializeResponse: sinon.stub().returns({}),
+          };
+
+          const delegate = createOtlpGrpcExportDelegate(
+            {
+              url: simpleClientConfig.address,
+              metadata: simpleClientConfig.metadata,
+              credentials: simpleClientConfig.credentials,
+              compression: simpleClientConfig.compression,
+              concurrencyLimit: 10,
+              timeoutMillis,
+            },
+            mockSerializer,
+            'test_grpc_exporter',
+            { name: 'log', countItems: () => 1 },
+            undefined,
+            simpleClientConfig.grpcName,
+            simpleClientConfig.grpcPath
+          );
+
+          await new Promise<void>(resolve =>
+            delegate.export(internalRepresentation, result => {
+              assert.strictEqual(result.code, ExportResultCode.FAILED);
+              resolve();
+            })
+          );
+
+          assert.strictEqual(serverTestContext.requests.length, 1);
+          await delegate.shutdown();
+        });
+
+        it('delegate does not retry non-retryable gRPC errors', async function () {
+          serverTestContext.serverResponseProvider = () => ({
+            error: {
+              name: 'ServiceError',
+              message: 'invalid argument',
+              code: status.INVALID_ARGUMENT,
+              details: 'bad request',
+              metadata: createEmptyMetadata(),
+            } as ServiceError,
+          });
+
+          const mockSerializer: FakeSerializer = {
+            serializeRequest: sinon.stub().returns(Buffer.from([1, 2, 3])),
+            deserializeResponse: sinon.stub().returns({}),
+          };
+
+          const delegate = createOtlpGrpcExportDelegate(
+            {
+              url: simpleClientConfig.address,
+              metadata: simpleClientConfig.metadata,
+              credentials: simpleClientConfig.credentials,
+              compression: simpleClientConfig.compression,
+              concurrencyLimit: 10,
+              timeoutMillis,
+            },
+            mockSerializer,
+            'test_grpc_exporter',
+            { name: 'log', countItems: () => 1 },
+            undefined,
+            simpleClientConfig.grpcName,
+            simpleClientConfig.grpcPath
+          );
+
+          await new Promise<void>(resolve =>
+            delegate.export(internalRepresentation, result => {
+              assert.strictEqual(result.code, ExportResultCode.FAILED);
+              resolve();
+            })
+          );
+
+          assert.strictEqual(serverTestContext.requests.length, 1);
+          await delegate.shutdown();
+        });
+
+        it('delegate does not retry when RetryInfo delay exceeds timeoutMillis', async function () {
+          serverTestContext.serverResponseProvider = () => ({
+            error: {
+              name: 'ServiceError',
+              message: 'unavailable',
+              code: status.UNAVAILABLE,
+              details: 'overloaded',
+              metadata: createRetryInfoMetadata(status.UNAVAILABLE, 60),
+            } as ServiceError,
+          });
+
+          const mockSerializer: FakeSerializer = {
+            serializeRequest: sinon.stub().returns(Buffer.from([1, 2, 3])),
+            deserializeResponse: sinon.stub().returns({}),
+          };
+
+          const delegate = createOtlpGrpcExportDelegate(
+            {
+              url: simpleClientConfig.address,
+              metadata: simpleClientConfig.metadata,
+              credentials: simpleClientConfig.credentials,
+              compression: simpleClientConfig.compression,
+              concurrencyLimit: 10,
+              timeoutMillis: 500,
+            },
+            mockSerializer,
+            'test_grpc_exporter',
+            { name: 'log', countItems: () => 1 },
+            undefined,
+            simpleClientConfig.grpcName,
+            simpleClientConfig.grpcPath
+          );
+
+          await new Promise<void>(resolve =>
+            delegate.export(internalRepresentation, result => {
+              assert.strictEqual(result.code, ExportResultCode.FAILED);
+              resolve();
+            })
+          );
+
+          assert.strictEqual(serverTestContext.requests.length, 1);
+          await delegate.shutdown();
         });
       });
     });

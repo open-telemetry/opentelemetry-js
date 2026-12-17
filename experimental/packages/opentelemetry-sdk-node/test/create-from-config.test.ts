@@ -190,7 +190,8 @@ describe('create-from-config', () => {
           assert.equal(resolvedHeaders.shared, 'from-headers');
           assert.equal(resolvedHeaders['list-only'], 'hello world');
         } else {
-          const metadata = exporter._delegate._transport._parameters.metadata();
+          const metadata =
+            exporter._delegate._transport._transport._parameters.metadata();
           assert.deepStrictEqual(metadata.get('shared'), ['from-headers']);
           assert.deepStrictEqual(metadata.get('list-only'), ['hello world']);
         }
@@ -249,7 +250,7 @@ describe('create-from-config', () => {
           });
 
           const credentials =
-            exporter._delegate._transport._parameters.credentials();
+            exporter._delegate._transport._transport._parameters.credentials();
           assert.strictEqual(credentials._isSecure(), item.expectSecure);
           if (item.expectSecure) {
             sinon.assert.calledOnceWithMatch(
@@ -280,7 +281,8 @@ describe('create-from-config', () => {
           'https://wrong-host.example:9999';
         try {
           const exporter = createExporter({ tls: { insecure: true } });
-          const address = exporter._delegate._transport._parameters.address;
+          const address =
+            exporter._delegate._transport._transport._parameters.address;
           assert.strictEqual(address, 'localhost:4317');
         } finally {
           if (originalEndpoint === undefined) {
