@@ -74,7 +74,7 @@ export function sendWithHttp(
           // triggers ECONNRESET on req.on('error'), so, resolving first makes that
           // a no-op. res.on('error') does not fire because destroy() is called
           // without an error argument.
-          resolve({ status: 'failure', error: sizeError });
+          finish({ status: 'failure', error: sizeError });
           res.destroy();
           return;
         }
@@ -83,7 +83,7 @@ export function sendWithHttp(
 
       res.on('end', () => {
         if (res.statusCode && res.statusCode <= 299) {
-          resolve({
+          finish({
             status: 'success',
             data: Buffer.concat(responseData),
           });
@@ -91,7 +91,7 @@ export function sendWithHttp(
           res.statusCode &&
           isExportHTTPErrorRetryable(res.statusCode)
         ) {
-          resolve({
+          finish({
             status: 'retryable',
             retryInMillis: parseRetryAfterToMills(res.headers['retry-after']),
           });
@@ -101,7 +101,7 @@ export function sendWithHttp(
             res.statusCode,
             Buffer.concat(responseData).toString()
           );
-          resolve({
+          finish({
             status: 'failure',
             error,
           });
@@ -110,24 +110,24 @@ export function sendWithHttp(
 
       res.on('error', (error: Error) => {
         // Note: 'end' may still be emitted after 'error' on the same response object, since we're resolving a promise,
-        // the first call to resolve() will determine the final state.
+        // the first call to finish() will determine the final state.
         if (res.statusCode && res.statusCode <= 299) {
           // If the response is successful but an error occurs while reading the response,
           // we consider it a success since the data has been sent successfully.
-          resolve({
+          finish({
             status: 'success',
           });
         } else if (
           res.statusCode &&
           isExportHTTPErrorRetryable(res.statusCode)
         ) {
-          resolve({
+          finish({
             status: 'retryable',
             error: error,
             retryInMillis: parseRetryAfterToMills(res.headers['retry-after']),
           });
         } else {
-          resolve({
+          finish({
             status: 'failure',
             error,
           });
@@ -135,9 +135,27 @@ export function sendWithHttp(
       });
     });
 
+    let settled = false;
+    const timer = setTimeout(() => {
+      req.destroy();
+      finish({
+        status: 'retryable',
+        error: new Error('Request timed out'),
+      });
+    }, timeoutMillis);
+
+    const finish = (result: ExportResponse) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+
     req.setTimeout(timeoutMillis, () => {
       req.destroy();
-      resolve({
+      finish({
         status: 'retryable',
         error: new Error('Request timed out'),
       });
@@ -145,12 +163,12 @@ export function sendWithHttp(
 
     req.on('error', (error: Error) => {
       if (isHttpTransportNetworkErrorRetryable(error)) {
-        resolve({
+        finish({
           status: 'retryable',
           error,
         });
       } else {
-        resolve({
+        finish({
           status: 'failure',
           error,
         });
@@ -158,7 +176,7 @@ export function sendWithHttp(
     });
 
     compressAndSend(req, compression, data, (error: Error) => {
-      resolve({
+      finish({
         status: 'failure',
         error,
       });

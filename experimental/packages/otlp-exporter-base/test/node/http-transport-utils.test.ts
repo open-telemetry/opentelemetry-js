@@ -4,6 +4,7 @@
  */
 import * as http from 'http';
 import * as assert from 'assert';
+import { PassThrough } from 'stream';
 import {
   compressAndSend,
   sendWithHttp,
@@ -73,5 +74,34 @@ describe('sendWithHttp', function () {
       sentUserAgent,
       `Transport-User-Agent/1.2.3 OTel-OTLP-Exporter-JavaScript/${VERSION}`
     );
+  });
+
+  it('bounds request by timeoutMillis even if socket never connects', async function () {
+    const fakeReq = new PassThrough() as unknown as http.ClientRequest;
+    let destroyed = false;
+    fakeReq.destroy = (() => {
+      destroyed = true;
+      return fakeReq;
+    }) as any;
+    fakeReq.setTimeout = (() => fakeReq) as any;
+
+    const hangingRequestFn: any = () => fakeReq;
+
+    const result = await sendWithHttp(
+      hangingRequestFn,
+      'http://10.255.255.1:4318/v1/traces',
+      {},
+      'none',
+      undefined,
+      new http.Agent(),
+      Buffer.from([1, 2, 3]),
+      25
+    );
+
+    assert.strictEqual(destroyed, true);
+    assert.strictEqual(result.status, 'retryable');
+    if (result.status === 'retryable') {
+      assert.strictEqual(result.error?.message, 'Request timed out');
+    }
   });
 });
