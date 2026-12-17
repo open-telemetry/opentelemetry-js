@@ -14,6 +14,11 @@ import {
   SimpleLogRecordProcessor,
 } from './../../src';
 import { MultiLogRecordProcessor } from './../../src/MultiLogRecordProcessor';
+import {
+  loggingErrorHandler,
+  setGlobalErrorHandler,
+} from '@opentelemetry/core';
+import { isSettledAfterTick, withResolvers } from './utils';
 
 class TestProcessor implements LogRecordProcessor {
   shutdownCalled = false;
@@ -220,5 +225,85 @@ describe('MultiLogRecordProcessor', () => {
       await processor2.shutdown();
       assert.ok(!multiProcessor.enabled({ context, instrumentationScope }));
     });
+  });
+
+  describe('when a log record processor fails', () => {
+    function stubProcessor(
+      overrides: Partial<LogRecordProcessor>
+    ): LogRecordProcessor {
+      return {
+        onEmit: () => {},
+        forceFlush: () => Promise.resolve(),
+        shutdown: () => Promise.resolve(),
+        ...overrides,
+      };
+    }
+
+    let reported: unknown[];
+    beforeEach(() => {
+      reported = [];
+      setGlobalErrorHandler(error => reported.push(error));
+    });
+    afterEach(() => {
+      setGlobalErrorHandler(loggingErrorHandler());
+    });
+
+    for (const method of ['shutdown', 'forceFlush'] as const) {
+      describe(method, () => {
+        it('should wait for every log record processor before rejecting', async () => {
+          const failure = new Error('failed');
+          const slow = withResolvers<void>();
+          const { multiProcessor } = setup([
+            stubProcessor({ [method]: () => Promise.reject(failure) }),
+            stubProcessor({ [method]: () => slow.promise }),
+          ]);
+
+          const result = multiProcessor[method]();
+
+          assert.strictEqual(await isSettledAfterTick(result), false);
+          slow.resolve();
+          await assert.rejects(result, error => error === failure);
+        });
+
+        it('should reject with the first failure in processor order and report the others', async () => {
+          const first = new Error('first');
+          const second = new Error('second');
+          const { multiProcessor } = setup([
+            stubProcessor({
+              [method]: () =>
+                new Promise<void>((_resolve, reject) =>
+                  setTimeout(() => reject(first))
+                ),
+            }),
+            stubProcessor({ [method]: () => Promise.reject(second) }),
+          ]);
+
+          await assert.rejects(
+            multiProcessor[method](),
+            error => error === first
+          );
+          assert.deepStrictEqual(reported, [second]);
+        });
+
+        it('should call every log record processor when one throws synchronously', async () => {
+          const failure = new Error('failed');
+          const other = sinon.stub().resolves();
+          const { multiProcessor } = setup([
+            stubProcessor({
+              [method]: () => {
+                throw failure;
+              },
+            }),
+            stubProcessor({ [method]: other }),
+          ]);
+
+          await assert.rejects(
+            multiProcessor[method](),
+            error => error === failure
+          );
+          sinon.assert.calledOnce(other);
+        });
+      });
+    }
   });
 });

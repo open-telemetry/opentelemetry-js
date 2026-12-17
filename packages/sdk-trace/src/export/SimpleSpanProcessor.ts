@@ -48,19 +48,17 @@ export class SimpleSpanProcessor implements SpanProcessor {
   }
 
   async forceFlush(): Promise<void> {
-    let pendingExportError: unknown;
-    let pendingExportRejected = false;
-    try {
-      await Promise.all(Array.from(this._pendingExports));
-    } catch (err) {
-      pendingExportError = err;
-      pendingExportRejected = true;
-    }
+    // Wait for every pending export, not just until the first one fails.
+    // Failures were already passed to the global error handler in `onEnd`.
+    const results = await Promise.allSettled(Array.from(this._pendingExports));
     if (this._exporter.forceFlush) {
       await this._exporter.forceFlush();
     }
-    if (pendingExportRejected) {
-      throw pendingExportError;
+    const failure = results.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected'
+    );
+    if (failure !== undefined) {
+      throw failure.reason;
     }
   }
 

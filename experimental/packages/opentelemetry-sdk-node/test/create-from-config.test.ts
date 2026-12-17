@@ -9,6 +9,7 @@ import * as sinon from 'sinon';
 
 import type {
   ConfigurationModel,
+  ExperimentalTracerConfiguratorConfigModel,
   LogRecordExporterConfigModel,
   LogRecordProcessorConfigModel,
   MeterProviderConfigModel,
@@ -16,8 +17,8 @@ import type {
   SamplerConfigModel,
   SpanExporterConfigModel,
   TracerProviderConfigModel,
-} from '@opentelemetry/configuration';
-import { parseConfigFile } from '@opentelemetry/configuration';
+} from '@opentelemetry/sdk-config';
+import { parseConfigFile } from '@opentelemetry/sdk-config';
 import type { SpanExporter, SpanLimits } from '@opentelemetry/sdk-trace';
 import {
   BatchSpanProcessor,
@@ -75,9 +76,9 @@ import {
 import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
 import { mergeComponentProviderRegistries } from '../src/component-provider';
 
-const reg = mergeComponentProviderRegistries([
-  getBuiltinComponentProviderRegistry(),
-]);
+const reg = mergeComponentProviderRegistries(
+  getBuiltinComponentProviderRegistry()
+);
 
 describe('create-from-config', () => {
   describe('headers_list exporter wiring', function () {
@@ -195,6 +196,99 @@ describe('create-from-config', () => {
         }
 
         sinon.assert.notCalled(warnStub);
+      });
+    }
+  });
+
+  describe('otlp_grpc tls.insecure vs endpoint scheme', function () {
+    const resource = resourceFromAttributes({});
+
+    const createExporters: Record<
+      string,
+      (otlp_grpc: {
+        endpoint?: string;
+        tls?: { insecure?: boolean; ca_file?: string };
+      }) => any
+    > = {
+      log: otlp_grpc => createLogRecordExporterFromConfig(reg, { otlp_grpc }),
+      metric: otlp_grpc =>
+        createPushMetricExporterFromConfig(reg, { otlp_grpc }),
+      trace: otlp_grpc =>
+        (
+          createTracerProviderFromConfig(reg, resource, {
+            processors: [{ simple: { exporter: { otlp_grpc } } }],
+          }) as any
+        )._activeSpanProcessor._spanProcessors[0]._exporter,
+    };
+
+    // The schema says tls.insecure is "Only applicable when .endpoint is
+    // provided without http or https scheme"; an https:// endpoint must
+    // keep TLS.
+    const schemeCorpus: {
+      endpoint: string | undefined;
+      expectSecure: boolean;
+    }[] = [
+      { endpoint: undefined, expectSecure: false },
+      { endpoint: 'localhost:4317', expectSecure: false },
+      { endpoint: 'http://localhost:4317', expectSecure: false },
+      { endpoint: 'https://localhost:4317', expectSecure: true },
+      { endpoint: ' HTTPS://localhost:4317', expectSecure: true },
+    ];
+
+    afterEach(function () {
+      sinon.restore();
+    });
+
+    for (const [signal, createExporter] of Object.entries(createExporters)) {
+      for (const item of schemeCorpus) {
+        it(`${signal} OTLP gRPC: insecure:true with endpoint ${JSON.stringify(item.endpoint)} -> _isSecure()=${item.expectSecure}`, function () {
+          const warnStub = sinon.stub(diag, 'warn');
+          const exporter = createExporter({
+            endpoint: item.endpoint,
+            tls: { insecure: true },
+          });
+
+          const credentials =
+            exporter._delegate._transport._parameters.credentials();
+          assert.strictEqual(credentials._isSecure(), item.expectSecure);
+          if (item.expectSecure) {
+            sinon.assert.calledOnceWithMatch(
+              warnStub,
+              sinon.match(/tls\.insecure is ignored/)
+            );
+          } else {
+            sinon.assert.notCalled(warnStub);
+          }
+        });
+      }
+
+      it(`${signal} OTLP gRPC: insecure:true with https endpoint still loads tls.ca_file`, function () {
+        sinon.stub(diag, 'warn');
+        assert.throws(
+          () =>
+            createExporter({
+              endpoint: 'https://localhost:4317',
+              tls: { insecure: true, ca_file: '/no-such-file.pem' },
+            }),
+          /could not load "tls\.ca_file" from config:.*no such file/
+        );
+      });
+
+      it(`${signal} OTLP gRPC: omitted endpoint does not fall back to OTEL_EXPORTER_OTLP_ENDPOINT`, function () {
+        const originalEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+        process.env.OTEL_EXPORTER_OTLP_ENDPOINT =
+          'https://wrong-host.example:9999';
+        try {
+          const exporter = createExporter({ tls: { insecure: true } });
+          const address = exporter._delegate._transport._parameters.address;
+          assert.strictEqual(address, 'localhost:4317');
+        } finally {
+          if (originalEndpoint === undefined) {
+            delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+          } else {
+            process.env.OTEL_EXPORTER_OTLP_ENDPOINT = originalEndpoint;
+          }
+        }
       });
     }
   });
@@ -1047,6 +1141,146 @@ describe('create-from-config', () => {
       );
     });
 
+    it('view_matching_mode/development composable merges matching views', async function () {
+      const warnSpy = sinon.spy(diag, 'warn');
+      let provider: MeterProvider | undefined;
+      try {
+        const meter_provider: MeterProviderConfigModel = {
+          readers: [{ periodic: { exporter: { console: null } } }],
+          'view_matching_mode/development': 'composable',
+          views: [
+            {
+              selector: { instrument_name: 'my_counter' },
+              stream: {
+                description: 'composed description',
+                attribute_keys: {
+                  included: ['a', 'b'],
+                },
+              },
+            },
+            {
+              selector: { instrument_name: '*' },
+              stream: {
+                attribute_keys: {
+                  excluded: ['b'],
+                },
+                aggregation_cardinality_limit: 2,
+              },
+            },
+          ],
+        };
+        provider = createMeterProviderFromConfig(reg, resource, meter_provider);
+
+        assert.ok(provider instanceof MeterProvider);
+        assert.strictEqual(warnSpy.callCount, 0);
+
+        const meter = provider.getMeter('test-meter');
+        const counter = meter.createCounter('my_counter');
+        counter.add(4, { a: '1', b: '2', c: '3' });
+        counter.add(2, { a: '2', b: '2', c: '3' });
+        counter.add(3, { a: '3', b: '2', c: '3' });
+
+        const collector = (provider as any)._sharedState.metricCollectors[0];
+        const { resourceMetrics, errors } = await collector.collect();
+        assert.strictEqual(errors.length, 0);
+        assert.strictEqual(resourceMetrics.scopeMetrics.length, 1);
+        assert.strictEqual(resourceMetrics.scopeMetrics[0].metrics.length, 1);
+        const metric = resourceMetrics.scopeMetrics[0].metrics[0];
+        assert.strictEqual(metric.descriptor.name, 'my_counter');
+        assert.strictEqual(
+          metric.descriptor.description,
+          'composed description'
+        );
+        assert.strictEqual(metric.dataPoints.length, 2);
+        assert.deepStrictEqual(metric.dataPoints[0].attributes, { a: '1' });
+        assert.strictEqual(metric.dataPoints[0].value, 4);
+        assert.deepStrictEqual(metric.dataPoints[1].attributes, {
+          'otel.metric.overflow': true,
+        });
+        assert.strictEqual(metric.dataPoints[1].value, 5);
+      } finally {
+        await provider?.shutdown();
+        warnSpy.restore();
+      }
+    });
+
+    it('view_matching_mode/development composable allows explicit empty description to clear earlier description', async function () {
+      let provider: MeterProvider | undefined;
+      try {
+        provider = createMeterProviderFromConfig(reg, resource, {
+          readers: [{ periodic: { exporter: { console: null } } }],
+          'view_matching_mode/development': 'composable',
+          views: [
+            {
+              selector: { instrument_name: 'my_counter' },
+              stream: { description: 'initial description' },
+            },
+            {
+              selector: { instrument_name: '*' },
+              stream: { description: '' },
+            },
+          ],
+        });
+
+        const meter = provider.getMeter('test-meter');
+        meter.createCounter('my_counter', { description: 'original' }).add(1);
+
+        const collector = (provider as any)._sharedState.metricCollectors[0];
+        const { resourceMetrics, errors } = await collector.collect();
+        assert.strictEqual(errors.length, 0);
+        assert.strictEqual(resourceMetrics.scopeMetrics[0].metrics.length, 1);
+        assert.strictEqual(
+          resourceMetrics.scopeMetrics[0].metrics[0].descriptor.description,
+          ''
+        );
+      } finally {
+        await provider?.shutdown();
+      }
+    });
+
+    it('view_matching_mode/development independent and null keep matching views separate without warning', async function () {
+      const warnSpy = sinon.spy(diag, 'warn');
+      let independentProvider: MeterProvider | undefined;
+      let nullProvider: MeterProvider | undefined;
+      try {
+        const views = [
+          {
+            selector: { instrument_name: 'my_counter' },
+            stream: { name: 'renamed_counter' },
+          },
+          {
+            selector: { instrument_name: '*' },
+            stream: { description: 'wildcard view' },
+          },
+        ];
+        independentProvider = createMeterProviderFromConfig(reg, resource, {
+          readers: [{ periodic: { exporter: { console: null } } }],
+          'view_matching_mode/development': 'independent',
+          views,
+        });
+        nullProvider = createMeterProviderFromConfig(reg, resource, {
+          readers: [{ periodic: { exporter: { console: null } } }],
+          'view_matching_mode/development': null,
+          views,
+        });
+        assert.ok(independentProvider instanceof MeterProvider);
+        assert.ok(nullProvider instanceof MeterProvider);
+        assert.strictEqual(warnSpy.callCount, 0);
+
+        for (const provider of [independentProvider, nullProvider]) {
+          provider.getMeter('test-meter').createCounter('my_counter').add(1);
+          const collector = (provider as any)._sharedState.metricCollectors[0];
+          const { resourceMetrics, errors } = await collector.collect();
+          assert.strictEqual(errors.length, 0);
+          assert.strictEqual(resourceMetrics.scopeMetrics[0].metrics.length, 2);
+        }
+      } finally {
+        await independentProvider?.shutdown();
+        await nullProvider?.shutdown();
+        warnSpy.restore();
+      }
+    });
+
     describe('throws for various unsupported or invalid meter_provider config cases', function () {
       const corpus: {
         testName: string;
@@ -1199,6 +1433,15 @@ describe('create-from-config', () => {
           assertThrowsError:
             /unknown MetricProducer name in configuration: "some_unknown_producer"/,
         },
+        {
+          testName: 'unknown view_matching_mode/development',
+          meter_provider: {
+            readers: [{ periodic: { exporter: { otlp_http: null } } }],
+            'view_matching_mode/development': 'merge_all' as any,
+          },
+          assertThrowsError:
+            /unknown view_matching_mode\/development in configuration: "merge_all"/,
+        },
       ];
 
       for (const item of corpus) {
@@ -1208,6 +1451,27 @@ describe('create-from-config', () => {
           }, item.assertThrowsError);
         });
       }
+
+      it('fails fast on unknown view_matching_mode/development before creating readers', function () {
+        const exporterFactory = sinon.spy(() => new ConsoleMetricExporter());
+        const customReg = mergeComponentProviderRegistries(
+          getBuiltinComponentProviderRegistry(),
+          [
+            {
+              PushMetricExporter: {
+                spy_exporter: exporterFactory,
+              },
+            },
+          ]
+        );
+        assert.throws(() => {
+          createMeterProviderFromConfig(customReg, resource, {
+            readers: [{ periodic: { exporter: { spy_exporter: null } } }],
+            'view_matching_mode/development': 'merge_all' as any,
+          });
+        }, /unknown view_matching_mode\/development in configuration: "merge_all"/);
+        assert.strictEqual(exporterFactory.callCount, 0);
+      });
     });
   });
 
@@ -1334,6 +1598,206 @@ describe('create-from-config', () => {
 
   describe('createTracerProviderFromConfig', () => {
     const resource = resourceFromAttributes({ foo: 'bar' });
+
+    describe('tracer_configurator/development', () => {
+      const corpus: {
+        name: string;
+        config: ExperimentalTracerConfiguratorConfigModel | undefined;
+        enabled: string[];
+        disabled: string[];
+      }[] = [
+        {
+          name: 'omitted configuration',
+          config: undefined,
+          enabled: ['library'],
+          disabled: [],
+        },
+        {
+          name: 'empty configuration',
+          config: {},
+          enabled: ['library'],
+          disabled: [],
+        },
+        {
+          name: 'disabled default',
+          config: { default_config: { enabled: false } },
+          enabled: [],
+          disabled: ['library'],
+        },
+        {
+          name: 'exact, case-sensitive, whole-name matching',
+          config: {
+            tracers: [{ name: 'library', config: { enabled: false } }],
+          },
+          enabled: ['Library', 'library-extra', 'prefix-library', 'library\n'],
+          disabled: ['library'],
+        },
+        {
+          name: 'exact names containing wildcard characters',
+          config: {
+            tracers: [
+              { name: 'star-*', config: { enabled: false } },
+              { name: 'question-?', config: { enabled: false } },
+            ],
+          },
+          enabled: ['Star-*', 'Question-?', 'question-', 'question-ab'],
+          disabled: [
+            'star-*',
+            'question-?',
+            'star-',
+            'star-value',
+            'question-a',
+          ],
+        },
+        {
+          name: 'star and question-mark wildcards',
+          config: {
+            tracers: [
+              { name: 'library-*', config: { enabled: false } },
+              { name: 'worker-?', config: { enabled: false } },
+            ],
+          },
+          enabled: ['worker-', 'worker-ab', 'Library-test'],
+          disabled: [
+            'library-',
+            'library-test',
+            'library-\n',
+            'worker-a',
+            'worker-\n',
+            'worker-\u{1f680}',
+          ],
+        },
+        {
+          name: 'literal regular-expression metacharacters',
+          config: {
+            tracers: [
+              { name: 'lib.[a](b){c}+^$|\\', config: { enabled: false } },
+            ],
+          },
+          enabled: ['libXabc', 'libXa(b){c}+^$|\\'],
+          disabled: ['lib.[a](b){c}+^$|\\'],
+        },
+        {
+          name: 'first matching entry wins',
+          config: {
+            default_config: { enabled: false },
+            tracers: [
+              { name: 'library-*', config: { enabled: true } },
+              { name: 'library-specific', config: { enabled: false } },
+            ],
+          },
+          enabled: ['library-specific', 'library-other'],
+          disabled: ['unmatched'],
+        },
+        {
+          name: 'matched empty config uses spec defaults, not default_config',
+          config: {
+            default_config: { enabled: false },
+            tracers: [{ name: 'library', config: {} }],
+          },
+          enabled: ['library'],
+          disabled: ['unmatched'],
+        },
+        {
+          name: 'empty default config enables unmatched tracers',
+          config: {
+            default_config: {},
+            tracers: [{ name: 'disabled', config: { enabled: false } }],
+          },
+          enabled: ['library'],
+          disabled: ['disabled'],
+        },
+        {
+          name: 'wildcard-only pattern matches every scope',
+          config: { tracers: [{ name: '*', config: { enabled: false } }] },
+          enabled: [],
+          disabled: ['', 'library', 'another-library', '\n'],
+        },
+        {
+          name: 'empty pattern only matches the empty name',
+          config: { tracers: [{ name: '', config: { enabled: false } }] },
+          enabled: ['library', '\n'],
+          disabled: [''],
+        },
+        {
+          name: 'consecutive stars still require a character for question mark',
+          config: {
+            tracers: [{ name: 'lib-**?**', config: { enabled: false } }],
+          },
+          enabled: ['', 'lib-', 'Lib-a'],
+          disabled: ['lib-a', 'lib-ab', 'lib-\n', 'lib-\u{1f680}'],
+        },
+        {
+          name: 'matches Unicode literals and counts question marks by code point',
+          config: {
+            tracers: [{ name: '\u{1f680}-??', config: { enabled: false } }],
+          },
+          enabled: [
+            '\u{1f680}-',
+            '\u{1f680}-a',
+            '\u{1f680}-\u{1f680}',
+            '\u{1f680}-abc',
+          ],
+          disabled: ['\u{1f680}-ab', '\u{1f680}-\u{1f680}a', '\u{1f680}-\n\n'],
+        },
+      ];
+
+      for (const item of corpus) {
+        it(item.name, async () => {
+          const warn = sinon.spy(diag, 'warn');
+          const provider = createTracerProviderFromConfig(reg, resource, {
+            processors: [],
+            'tracer_configurator/development': item.config,
+          });
+          try {
+            for (const name of item.enabled) {
+              const span = provider.getTracer(name).startSpan('test');
+              assert.strictEqual(span.isRecording(), true, name);
+              span.end();
+            }
+            for (const name of item.disabled) {
+              const span = provider.getTracer(name).startSpan('test');
+              assert.strictEqual(span.isRecording(), false, name);
+              span.end();
+            }
+            sinon.assert.notCalled(warn);
+          } finally {
+            warn.restore();
+            await provider.shutdown();
+          }
+        });
+      }
+
+      it('warns about unhandled default and matched tracer config properties', async () => {
+        const config = {
+          default_config: { enabled: false, default_option: true },
+          tracers: [
+            {
+              name: 'library',
+              config: { enabled: true, matcher_option: true },
+            },
+          ],
+        };
+        const warn = sinon.spy(diag, 'warn');
+        const provider = createTracerProviderFromConfig(reg, resource, {
+          processors: [],
+          'tracer_configurator/development': config,
+        });
+        try {
+          assert.deepStrictEqual(warn.args, [
+            [
+              'Config warning: some specified ExperimentalTracerConfig configuration properties were not handled by SDK setup: ["default_option"]',
+            ],
+            [
+              'Config warning: some specified ExperimentalTracerConfig configuration properties were not handled by SDK setup: ["matcher_option"]',
+            ],
+          ]);
+        } finally {
+          warn.restore();
+          await provider.shutdown();
+        }
+      });
+    });
 
     it('basic console exporter', function () {
       const tracer_provider: TracerProviderConfigModel = {
@@ -1514,6 +1978,10 @@ describe('create-from-config', () => {
       {
         sampler: { always_on: null },
         repr: 'AlwaysOnSampler',
+      },
+      {
+        sampler: { always_record: { root: { trace_id_ratio_based: null } } },
+        repr: 'AlwaysRecordSampler{TraceIdRatioBased{1}}',
       },
       {
         sampler: { trace_id_ratio_based: { ratio: 0.5 } },

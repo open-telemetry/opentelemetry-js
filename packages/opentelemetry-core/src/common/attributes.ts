@@ -72,6 +72,14 @@ const DEFAULT_ATTRIBUTE_LIMITS: AttributeLimits = {
   attributeValueLengthLimit: Infinity,
 };
 
+/**
+ * The maximum depth of nested arrays and maps in an attribute value. Depth
+ * starts at 1 for the top-level attribute value and increments when descending
+ * into array elements or map values. Array or map values deeper than the limit
+ * are replaced with an empty value (`null`).
+ */
+const ATTRIBUTE_VALUE_DEPTH_LIMIT = 64;
+
 type MaybeAddAttributeOpts = {
   key: string;
   value: AnyValue;
@@ -130,12 +138,26 @@ function maybeAddAttributeInternal(
     return AddAttributeDecision.DROP_LIMIT_REACHED;
   }
 
-  if (!isValidValue(opts.value)) {
+  const value = opts.value;
+  let attributeValueLengthLimit = opts.limits.attributeValueLengthLimit;
+  if (
+    attributeValueLengthLimit > 0 &&
+    (typeof value === 'number' ||
+      typeof value === 'boolean' ||
+      (typeof value === 'string' && value.length <= attributeValueLengthLimit))
+  ) {
+    // Fast path for primitives that need no validation, copy, or truncation.
+    opts.attributes[opts.key] = value;
+    return isNewKey
+      ? AddAttributeDecision.ADD_NEW
+      : AddAttributeDecision.ADD_OVERWRITE_EXISTING;
+  }
+
+  if (!isValidValue(value)) {
     diag.warn(`Invalid attribute value set for key: ${opts.key}`);
     return AddAttributeDecision.DROP_INVALID;
   }
 
-  let attributeValueLengthLimit = opts.limits.attributeValueLengthLimit;
   if (attributeValueLengthLimit <= 0) {
     diag.warn(
       `Invalid attributeValueLengthLimit: must be positive, got ${attributeValueLengthLimit} (ignoring)`
@@ -217,7 +239,11 @@ function cleanAttributesInternal(
   }
 
   let count = 0;
-  for (const [key, val] of Object.entries(inAttributes)) {
+  const obj = inAttributes as Record<string, unknown>;
+  const keys = Object.keys(obj);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    const val = obj[key];
     if (val === undefined) {
       // Silently drop undefined values.
       continue;
@@ -229,6 +255,16 @@ function cleanAttributesInternal(
     if (key.length === 0) {
       diag.warn(`Invalid attribute key: ${key}`);
       droppedAttributesCount++;
+      continue;
+    }
+    if (
+      typeof val === 'number' ||
+      typeof val === 'boolean' ||
+      (typeof val === 'string' && val.length <= attributeValueLengthLimit)
+    ) {
+      // Fast path for primitives that need no validation, copy, or truncation.
+      attributes[key] = val;
+      count++;
       continue;
     }
     if (!isValidValue(val)) {
@@ -261,12 +297,22 @@ function cleanAttributesInternal(
  * @returns true if the value is a valid AnyValue, false otherwise
  */
 export function isAnyValue(val: unknown): boolean {
-  return isAnyValueInternal(val, new WeakSet());
+  switch (typeof val) {
+    case 'string':
+    case 'number':
+    case 'boolean':
+      return true;
+    case 'object':
+      return isAnyValueInternal(val, new WeakSet(), 1);
+    default:
+      return false;
+  }
 }
 
 function isAnyValueInternal(
   val: unknown,
-  visited: WeakSet<object>
+  visited: WeakSet<object>,
+  depth: number
 ): val is AnyValue {
   // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/typeof#description
   switch (typeof val) {
@@ -297,28 +343,39 @@ function isAnyValueInternal(
     return true;
   }
 
-  // This leaves objects and arrays. Check for circular references. Only the
-  // values on the path currently being walked are tracked, so a value that is
-  // referenced more than once without forming a cycle remains valid: it still
-  // serializes to a finite tree.
+  // This leaves objects and arrays. Those nested deeper than the limit are
+  // not walked, which bounds the recursion: `copyAndTruncAnyValue` replaces
+  // them with an empty value, whatever they hold.
+  if (depth > ATTRIBUTE_VALUE_DEPTH_LIMIT) {
+    return true;
+  }
+
+  // Check for circular references. Only the values on the path currently
+  // being walked are tracked, so a value that is referenced more than once
+  // without forming a cycle remains valid: it still serializes to a finite
+  // tree.
   if (visited.has(val)) {
     // Circular reference detected - reject it
     return false;
   }
   visited.add(val);
-  const isValid = isAnyValueObject(val, visited);
+  const isValid = isAnyValueObject(val, visited, depth);
   visited.delete(val);
   return isValid;
 }
 
-function isAnyValueObject(val: object, visited: WeakSet<object>): boolean {
+function isAnyValueObject(
+  val: object,
+  visited: WeakSet<object>,
+  depth: number
+): boolean {
   // Arrays (can contain any AnyValue, including heterogeneous)
   if (Array.isArray(val)) {
     for (const item of val) {
       // Special case: `undefined` in an array is allowed because it has
       // meaning (the array index of subsequent items). It gets serialized
       // as an empty value, the same as `null`.
-      if (item !== undefined && !isAnyValueInternal(item, visited)) {
+      if (item !== undefined && !isAnyValueInternal(item, visited, depth + 1)) {
         return false;
       }
     }
@@ -337,7 +394,7 @@ function isAnyValueObject(val: object, visited: WeakSet<object>): boolean {
     // Allow undefined properties on an object. This allows the pattern of
     // building structured objects with optional fields. The undefined
     // properties will be dropped by `cleanAttributes` and `maybeAddAttribute`.
-    if (v !== undefined && !isAnyValueInternal(v, visited)) {
+    if (v !== undefined && !isAnyValueInternal(v, visited, depth + 1)) {
       return false;
     }
   }
@@ -350,13 +407,21 @@ function isAnyValueObject(val: object, visited: WeakSet<object>): boolean {
  * https://opentelemetry.io/docs/specs/otel/common/#attribute-limits
  *
  * For arrays and objects, this also returns a deep copy to avoid mutating data
- * passed in by calling code.
+ * passed in by calling code. Arrays and objects nested deeper than
+ * `ATTRIBUTE_VALUE_DEPTH_LIMIT` are replaced with an empty value (`null`).
  *
  * @param {AnyValue} val - The attribute value. We are assuming this has
  *    already been guarded by `isAnyValue`. This filters out non-plain objects,
  *    like RegExp & Date, and circular references.
+ * @param {number} limit - The attribute value length limit.
+ * @param {number} depth - The depth of `val` in the attribute value, starting
+ *    at 1 for the attribute value itself.
  */
-function copyAndTruncAnyValue(val: AnyValue, limit: number): AnyValue {
+function copyAndTruncAnyValue(
+  val: AnyValue,
+  limit: number,
+  depth = 1
+): AnyValue {
   // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/typeof#description
   switch (typeof val) {
     // Currently some of these aren't allowed AnyValue's, but having these
@@ -397,9 +462,14 @@ function copyAndTruncAnyValue(val: AnyValue, limit: number): AnyValue {
     }
   }
 
+  // This leaves arrays and plain objects.
+  if (depth > ATTRIBUTE_VALUE_DEPTH_LIMIT) {
+    return null;
+  }
+
   // Arrays
   if (Array.isArray(val)) {
-    return val.map(elem => copyAndTruncAnyValue(elem, limit));
+    return val.map(elem => copyAndTruncAnyValue(elem, limit, depth + 1));
   }
 
   // Plain objects
@@ -410,7 +480,7 @@ function copyAndTruncAnyValue(val: AnyValue, limit: number): AnyValue {
     // Silently drop undefined properties. They are allowed by isAnyValue()
     // with the expectation they will be dropped here.
     if (v !== undefined) {
-      truncObj[k] = copyAndTruncAnyValue(obj[k], limit);
+      truncObj[k] = copyAndTruncAnyValue(obj[k], limit, depth + 1);
     }
   }
   return truncObj;
