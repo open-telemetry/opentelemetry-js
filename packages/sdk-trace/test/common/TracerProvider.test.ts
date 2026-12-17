@@ -405,6 +405,71 @@ describe('TracerProvider', () => {
         'Span processor did not completed within timeout period of 30000 ms'
       );
     });
+
+    it('should invoke remaining processors and clear timeout when forceFlush throws synchronously', async () => {
+      const clock = sinon.useFakeTimers();
+      const syncError = new Error('sync flush failure');
+      let secondCalled = false;
+      const tracerProvider = new TracerProvider({
+        spanProcessors: [
+          {
+            onStart: () => {},
+            onEnd: () => {},
+            forceFlush: () => {
+              throw syncError;
+            },
+            shutdown: () => Promise.resolve(),
+          },
+          {
+            onStart: () => {},
+            onEnd: () => {},
+            forceFlush: () => {
+              secondCalled = true;
+              return Promise.resolve();
+            },
+            shutdown: () => Promise.resolve(),
+          },
+        ],
+      });
+
+      const rejection = await tracerProvider
+        .forceFlush({ timeoutMillis: 1000 })
+        .catch(error => error);
+
+      assert.strictEqual(secondCalled, true);
+      assert.strictEqual(clock.countTimers(), 0);
+      assert.deepStrictEqual(rejection, [syncError]);
+    });
+
+    it('should invoke all processors present at start even if a processor mutates the list', async () => {
+      const spanProcessors: any[] = [];
+      let secondCalled = false;
+      spanProcessors.push(
+        {
+          onStart: () => {},
+          onEnd: () => {},
+          forceFlush: () => {
+            spanProcessors.pop();
+            return Promise.resolve();
+          },
+          shutdown: () => Promise.resolve(),
+        },
+        {
+          onStart: () => {},
+          onEnd: () => {},
+          forceFlush: () => {
+            secondCalled = true;
+            return Promise.resolve();
+          },
+          shutdown: () => Promise.resolve(),
+        }
+      );
+
+      const tracerProvider = new TracerProvider({ spanProcessors });
+      await tracerProvider.forceFlush();
+
+      assert.strictEqual(secondCalled, true);
+    });
   });
 
   describe('.shutdown()', () => {
