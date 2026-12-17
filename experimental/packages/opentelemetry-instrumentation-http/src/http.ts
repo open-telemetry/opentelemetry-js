@@ -45,6 +45,7 @@ import {
   ATTR_SERVER_ADDRESS,
   ATTR_SERVER_PORT,
   ATTR_URL_SCHEME,
+  ERROR_TYPE_VALUE_OTHER,
   METRIC_HTTP_CLIENT_REQUEST_DURATION,
   METRIC_HTTP_SERVER_REQUEST_DURATION,
 } from '@opentelemetry/semantic-conventions';
@@ -887,13 +888,17 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       )
     );
 
+    const statusCode = response.headersSent ? response.statusCode : undefined;
     span.setAttributes(attributes).setStatus({
-      code: parseResponseStatus(SpanKind.SERVER, response.statusCode),
+      code: parseResponseStatus(SpanKind.SERVER, statusCode),
     });
 
-    const errorType = parseErrorType(SpanKind.SERVER, response.statusCode);
+    const errorType = response.headersSent
+      ? parseErrorType(SpanKind.SERVER, response.statusCode)
+      : ERROR_TYPE_VALUE_OTHER;
     if (errorType !== undefined) {
       span.setAttribute(ATTR_ERROR_TYPE, errorType);
+      metricAttributes[ATTR_ERROR_TYPE] ??= errorType;
     }
 
     const route = attributes[ATTR_HTTP_ROUTE];
