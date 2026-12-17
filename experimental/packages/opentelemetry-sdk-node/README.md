@@ -390,6 +390,49 @@ The old names are deprecated and remain supported as fallbacks during the transi
 For example, replace `OTEL_SPAN_ATTRIBUTE_PER_EVENT_COUNT_LIMIT=64` with `OTEL_EVENT_ATTRIBUTE_COUNT_LIMIT=64`.
 An explicitly configured `spanLimits` value overrides the corresponding environment value.
 
+## Declarative Configuration
+
+To configure `startNodeSdk()` with YAML, set the `OTEL_CONFIG_FILE` environment
+variable to the path of a YAML file that follows the OpenTelemetry declarative
+configuration schema. See the [OpenTelemetry specification](https://opentelemetry.io/docs/specs/otel/configuration/#declarative-configuration)
+for details.
+
+### TracerConfigurator
+
+Use `tracer_provider.tracer_configurator/development` to enable or disable
+individual tracers. This example disables tracers whose names start with
+`noisy-` and leaves all other tracers enabled:
+
+```yaml
+file_format: "1.1"
+tracer_provider:
+  tracer_configurator/development:
+    default_config:
+      enabled: true
+    tracers:
+      - name: "noisy-*"
+        config:
+          enabled: false
+  processors:
+    - batch:
+        exporter:
+          otlp_http:
+            endpoint: http://localhost:4318/v1/traces
+```
+
+```js
+const { startNodeSdk } = require('@opentelemetry/sdk-node');
+const sdk = startNodeSdk();
+```
+
+Matching is case-sensitive and uses the first matching entry. Each entry checks
+for an exact name match before wildcard matching. `*` matches any number of
+characters and `?` matches one character. Unmatched tracers use
+`default_config`. A missing `enabled` value defaults to `true`, including in a
+matched entry's `config`. Disabled tracers preserve parent context without
+recording spans. This feature is opt-in and experimental. Configuration is
+evaluated once per tracer and cannot be changed at runtime.
+
 ## Useful links
 
 - For more information on OpenTelemetry, visit: <https://opentelemetry.io/>

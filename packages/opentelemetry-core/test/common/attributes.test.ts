@@ -189,6 +189,309 @@ describe('attributes', () => {
     }
   });
 
+  // Returns `levels` nested arrays (`[[[...]]]`) or objects (`{a:{a:{...}}}`)
+  // with `leaf` as the only entry of the innermost one.
+  function nest(kind: 'array' | 'object', levels: number, leaf?: unknown): any {
+    let val = leaf;
+    for (let i = 0; i < levels; i++) {
+      if (kind === 'array') {
+        val = val === undefined ? [] : [val];
+      } else {
+        val = val === undefined ? {} : { a: val };
+      }
+    }
+    return val;
+  }
+
+  // Returns the value `levels` levels into `val`.
+  function descend(val: any, levels: number): unknown {
+    for (let i = 0; i < levels; i++) {
+      val = Array.isArray(val) ? val[0] : val.a;
+    }
+    return val;
+  }
+
+  describe('attribute value depth limit', () => {
+    const DEPTH_LIMIT = 64;
+
+    for (const kind of ['array', 'object'] as const) {
+      it(`keeps ${kind}s nested up to the limit`, () => {
+        const value = nest(kind, DEPTH_LIMIT, 'leaf');
+        assert.equal(isAnyValue(value), true);
+
+        const { attributes, droppedAttributesCount } = cleanAttributes(
+          { value },
+          NO_ATTR_LIMITS
+        );
+        assert.deepStrictEqual(attributes, { value });
+        assert.equal(droppedAttributesCount, 0);
+      });
+
+      it(`replaces ${kind}s nested deeper than the limit with null`, () => {
+        const value = nest(kind, DEPTH_LIMIT + 1, 'leaf');
+        const expected = nest(kind, DEPTH_LIMIT, null);
+        assert.equal(isAnyValue(value), true);
+
+        const { attributes, droppedAttributesCount } = cleanAttributes(
+          { value },
+          NO_ATTR_LIMITS
+        );
+        assert.deepStrictEqual(attributes, { value: expected });
+        assert.equal(droppedAttributesCount, 0);
+
+        const added: Attributes = {};
+        const decision = maybeAddAttribute({
+          key: 'value',
+          value,
+          attributes: added,
+          limits: NO_ATTR_LIMITS,
+          currentAttributesCount: 0,
+        });
+        assert.equal(decision, AddAttributeDecision.ADD_NEW);
+        assert.deepStrictEqual(added, { value: expected });
+      });
+
+      it(`does not overflow the stack on very deeply nested ${kind}s`, () => {
+        // Far more levels than fit on the call stack with one or more frames
+        // per level.
+        const value = nest(kind, 200_000);
+        assert.equal(isAnyValue(value), true);
+
+        const { attributes, droppedAttributesCount } = cleanAttributes(
+          { value, other: 'kept' },
+          NO_ATTR_LIMITS
+        );
+        assert.equal(droppedAttributesCount, 0);
+        assert.strictEqual(attributes?.other, 'kept');
+        assert.strictEqual(descend(attributes?.value, DEPTH_LIMIT), null);
+
+        const added: Attributes = {};
+        const decision = maybeAddAttribute({
+          key: 'value',
+          value,
+          attributes: added,
+          limits: NO_ATTR_LIMITS,
+          currentAttributesCount: 0,
+        });
+        assert.equal(decision, AddAttributeDecision.ADD_NEW);
+        assert.strictEqual(descend(added.value, DEPTH_LIMIT), null);
+      });
+    }
+
+    it('keeps scalars and byte arrays at the deepest level', () => {
+      const bytes = new Uint8Array([1, 2, 3]);
+      const value = nest('array', DEPTH_LIMIT - 1, [1, 'two', true, bytes]);
+      const { attributes } = cleanAttributes({ value }, NO_ATTR_LIMITS);
+      assert.deepStrictEqual(attributes, { value });
+    });
+
+    it('still rejects invalid values and cycles within the limit', () => {
+      assert.equal(isAnyValue(nest('array', DEPTH_LIMIT, () => {})), false);
+      assert.equal(isAnyValue(nest('object', DEPTH_LIMIT, 1n)), false);
+      assert.equal(
+        isAnyValue(nest('array', DEPTH_LIMIT - 1, new Date())),
+        false
+      );
+      const circle: any = nest('array', DEPTH_LIMIT - 1);
+      (descend(circle, DEPTH_LIMIT - 2) as unknown[]).push(circle);
+      assert.equal(isAnyValue(circle), false);
+    });
+
+    it('supports a custom attributeValueDepthLimit greater than 64', () => {
+      const customLimit = 70;
+      const limits = {
+        attributeCountLimit: Infinity,
+        attributeValueLengthLimit: Infinity,
+        attributeValueDepthLimit: customLimit,
+      };
+
+      for (const kind of ['array', 'object'] as const) {
+        const atLimit = nest(kind, customLimit, 'leaf');
+        const beyondLimit = nest(kind, customLimit + 1, 'leaf');
+        const expected = nest(kind, customLimit, null);
+
+        const cleanAt = cleanAttributes({ value: atLimit }, limits);
+        assert.deepStrictEqual(cleanAt.attributes, { value: atLimit });
+        assert.equal(cleanAt.droppedAttributesCount, 0);
+
+        const cleanBeyond = cleanAttributes({ value: beyondLimit }, limits);
+        assert.deepStrictEqual(cleanBeyond.attributes, { value: expected });
+        assert.equal(cleanBeyond.droppedAttributesCount, 0);
+
+        const added: Attributes = {};
+        const decision = maybeAddAttribute({
+          key: 'value',
+          value: beyondLimit,
+          attributes: added,
+          limits,
+          currentAttributesCount: 0,
+        });
+        assert.equal(decision, AddAttributeDecision.ADD_NEW);
+        assert.deepStrictEqual(added, { value: expected });
+      }
+    });
+
+    for (const kind of ['array', 'object'] as const) {
+      it(`is stack-safe on very deeply nested ${kind}s with explicit, high, and unlimited depth limits`, () => {
+        const veryDeep = nest(kind, 200_000);
+        const explicitDefaultLimits = {
+          attributeCountLimit: Infinity,
+          attributeValueLengthLimit: Infinity,
+          attributeValueDepthLimit: DEPTH_LIMIT,
+        };
+        const { attributes: defaultCleaned, droppedAttributesCount } =
+          cleanAttributes({ value: veryDeep }, explicitDefaultLimits);
+        assert.equal(droppedAttributesCount, 0);
+        assert.strictEqual(descend(defaultCleaned?.value, DEPTH_LIMIT), null);
+
+        // Deep nesting beyond JS call-stack limits with unlimited and high limits.
+        const deepLevels = 25_000;
+        const deep = nest(kind, deepLevels, 'leaf');
+        for (const attributeValueDepthLimit of [-1, Infinity, 30_000]) {
+          const limits = {
+            attributeCountLimit: Infinity,
+            attributeValueLengthLimit: Infinity,
+            attributeValueDepthLimit,
+          };
+          const { attributes, droppedAttributesCount: dropped } =
+            cleanAttributes({ value: deep }, limits);
+          assert.equal(dropped, 0);
+          assert.strictEqual(descend(attributes?.value, deepLevels), 'leaf');
+
+          const added: Attributes = {};
+          const decision = maybeAddAttribute({
+            key: 'value',
+            value: deep,
+            attributes: added,
+            limits,
+            currentAttributesCount: 0,
+          });
+          assert.equal(decision, AddAttributeDecision.ADD_NEW);
+          assert.strictEqual(descend(added.value, deepLevels), 'leaf');
+        }
+      });
+    }
+
+    it('accepts invalid values and cycles inside containers beyond depthLimit while rejecting them within depthLimit', () => {
+      const limits2 = {
+        attributeCountLimit: Infinity,
+        attributeValueLengthLimit: Infinity,
+        attributeValueDepthLimit: 2,
+      };
+
+      // Invalid values inside containers at depth 3 (> 2) are not walked and become null.
+      const overDepthInvalid = cleanAttributes(
+        {
+          arr: [[[() => {}]]],
+          obj: { a: { b: { bad: new Date(), big: 1n } } },
+        },
+        limits2
+      );
+      assert.deepStrictEqual(overDepthInvalid.attributes, {
+        arr: [[null]],
+        obj: { a: { b: null } },
+      });
+      assert.equal(overDepthInvalid.droppedAttributesCount, 0);
+
+      // Cycle at depth 3 (> 2) is cut off and replaced with null.
+      const overDepthCycle: any = [[]];
+      overDepthCycle[0].push(overDepthCycle);
+      const cleanCycleOver = cleanAttributes(
+        { cycle: overDepthCycle },
+        limits2
+      );
+      assert.deepStrictEqual(cleanCycleOver.attributes, { cycle: [[null]] });
+      assert.equal(cleanCycleOver.droppedAttributesCount, 0);
+
+      // Cycle within depthLimit (depth 2 <= 2) is rejected.
+      const withinCycle: any = [];
+      withinCycle.push(withinCycle);
+      const cleanCycleWithin = cleanAttributes({ cycle: withinCycle }, limits2);
+      assert.deepStrictEqual(cleanCycleWithin.attributes, {});
+      assert.equal(cleanCycleWithin.droppedAttributesCount, 1);
+
+      const addedCycle: Attributes = {};
+      assert.equal(
+        maybeAddAttribute({
+          key: 'cycle',
+          value: withinCycle,
+          attributes: addedCycle,
+          limits: limits2,
+          currentAttributesCount: 0,
+        }),
+        AddAttributeDecision.DROP_INVALID
+      );
+
+      // With depthLimit: 0, non-containers remain invalid while containers become null.
+      const limits0 = {
+        attributeCountLimit: Infinity,
+        attributeValueLengthLimit: Infinity,
+        attributeValueDepthLimit: 0,
+      };
+      const zeroRes = cleanAttributes(
+        { date: new Date(), fn: () => {}, arr: [() => {}], obj: { a: 1 } },
+        limits0
+      );
+      assert.deepStrictEqual(zeroRes.attributes, { arr: null, obj: null });
+      assert.equal(zeroRes.droppedAttributesCount, 2);
+
+      // With custom depthLimit > 64, invalid values/cycles between 65 and depthLimit are rejected.
+      const limits70 = {
+        attributeCountLimit: Infinity,
+        attributeValueLengthLimit: Infinity,
+        attributeValueDepthLimit: 70,
+      };
+      const deepInvalid = nest('array', 68, () => {});
+      const deepCycle: any = nest('array', 68);
+      (descend(deepCycle, 67) as unknown[]).push(deepCycle);
+      const deepInvalidRes = cleanAttributes(
+        { deepInvalid, deepCycle },
+        limits70
+      );
+      assert.deepStrictEqual(deepInvalidRes.attributes, {});
+      assert.equal(deepInvalidRes.droppedAttributesCount, 2);
+    });
+
+    it('preserves DAG object reuse across branches and truncates only over-depth occurrences', () => {
+      const shared = { x: 'hello' };
+      const dag = {
+        shallow: shared,
+        deeper: [shared],
+      };
+      const { attributes, droppedAttributesCount } = cleanAttributes(
+        { dag },
+        {
+          attributeCountLimit: Infinity,
+          attributeValueLengthLimit: 3,
+          attributeValueDepthLimit: 2,
+        }
+      );
+      assert.equal(droppedAttributesCount, 0);
+      assert.deepStrictEqual(attributes, {
+        dag: {
+          // dag (depth 1) -> shallow (depth 2) is kept and length-truncated.
+          shallow: { x: 'hel' },
+          // dag (depth 1) -> deeper (depth 2) -> shared (depth 3 > 2) becomes null.
+          deeper: [null],
+        },
+      });
+
+      const { attributes: fullDag } = cleanAttributes(
+        { both: [shared, shared] },
+        {
+          attributeCountLimit: Infinity,
+          attributeValueLengthLimit: Infinity,
+          attributeValueDepthLimit: 3,
+        }
+      );
+      assert.deepStrictEqual(fullDag, { both: [shared, shared] });
+      assert.notStrictEqual(
+        (fullDag?.both as unknown[])[0],
+        (fullDag?.both as unknown[])[1]
+      );
+    });
+  });
+
   describe('isSimpleAttributeValue', () => {
     for (const [k, v] of Object.entries(attrTypesSimple)) {
       it(`${k} -> true`, () => {
@@ -414,19 +717,26 @@ describe('attributes', () => {
       assert.deepStrictEqual(attributes, { arr: null, map: null, scalar: 'a' });
     });
 
-    it('ignores an undefined or negative attributeValueDepthLimit', () => {
-      const deep = { a: [{ b: [{ c: 'd' }] }] };
+    it('defaults an undefined attributeValueDepthLimit to 64 and disables it when negative or Infinity', () => {
+      const overDefault = nest('array', 65, 'leaf');
+      const expectedDefault = nest('array', 64, null);
       const limits = {
         attributeCountLimit: Infinity,
         attributeValueLengthLimit: Infinity,
       };
 
-      for (const attributeValueDepthLimit of [undefined, -1]) {
+      const { attributes: defaultAttrs } = cleanAttributes(
+        { deep: overDefault },
+        { ...limits, attributeValueDepthLimit: undefined }
+      );
+      assert.deepStrictEqual(defaultAttrs, { deep: expectedDefault });
+
+      for (const attributeValueDepthLimit of [-1, Infinity]) {
         const { attributes } = cleanAttributes(
-          { deep },
+          { deep: overDefault },
           { ...limits, attributeValueDepthLimit }
         );
-        assert.deepStrictEqual(attributes, { deep });
+        assert.deepStrictEqual(attributes, { deep: overDefault });
       }
     });
 

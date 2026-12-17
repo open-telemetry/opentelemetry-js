@@ -68,18 +68,36 @@ export type AttributeLimits = {
    * Maximum allowed depth for array and map attribute values.
    * Depth starts at 1 for the top-level attribute value and increments when
    * descending into an array element or map value. An array or map beyond the
-   * limit is replaced with an empty value.
-   * Defaults to 64. A negative value disables depth limiting.
+   * limit is replaced with an empty value (`null`).
+   * Defaults to 64. A negative value or `Infinity` disables depth limiting.
    */
   attributeValueDepthLimit?: number;
 };
+
+/**
+ * The maximum depth of nested arrays and maps in an attribute value. Depth
+ * starts at 1 for the top-level attribute value and increments when descending
+ * into array elements or map values. Array or map values deeper than the limit
+ * are replaced with an empty value (`null`).
+ */
+const ATTRIBUTE_VALUE_DEPTH_LIMIT = 64;
 
 // https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#attribute-limits
 const DEFAULT_ATTRIBUTE_LIMITS: AttributeLimits = {
   attributeCountLimit: 128,
   attributeValueLengthLimit: Infinity,
-  attributeValueDepthLimit: 64,
+  attributeValueDepthLimit: ATTRIBUTE_VALUE_DEPTH_LIMIT,
 };
+
+function resolveDepthLimit(limit?: number): number {
+  if (limit === undefined) {
+    return ATTRIBUTE_VALUE_DEPTH_LIMIT;
+  }
+  if (limit < 0 || Number.isNaN(limit)) {
+    return Infinity;
+  }
+  return limit;
+}
 
 type MaybeAddAttributeOpts = {
   key: string;
@@ -104,7 +122,12 @@ type MaybeAddAttributeOpts = {
 export function maybeAddAttribute(
   opts: MaybeAddAttributeOpts
 ): AddAttributeDecision {
-  return maybeAddAttributeInternal(opts, isAnyValue);
+  const depthLimit = resolveDepthLimit(opts.limits.attributeValueDepthLimit);
+  return maybeAddAttributeInternal(
+    opts,
+    v => isAnyValueWithDepthLimit(v, depthLimit),
+    depthLimit
+  );
 }
 
 /**
@@ -114,12 +137,14 @@ export function maybeAddAttribute(
 export function maybeAddSimpleAttribute(
   opts: MaybeAddAttributeOpts
 ): AddAttributeDecision {
-  return maybeAddAttributeInternal(opts, isSimpleAttributeValue);
+  const depthLimit = resolveDepthLimit(opts.limits.attributeValueDepthLimit);
+  return maybeAddAttributeInternal(opts, isSimpleAttributeValue, depthLimit);
 }
 
 function maybeAddAttributeInternal(
   opts: MaybeAddAttributeOpts,
-  isValidValue: (value: unknown) => boolean
+  isValidValue: (value: unknown) => boolean,
+  depthLimit: number
 ): AddAttributeDecision {
   if (opts.value === undefined) {
     // Silently drop undefined values.
@@ -168,7 +193,7 @@ function maybeAddAttributeInternal(
   opts.attributes[opts.key] = copyAndTruncAnyValue(
     opts.value,
     attributeValueLengthLimit,
-    opts.limits.attributeValueDepthLimit
+    depthLimit
   );
   if (isNewKey) {
     return AddAttributeDecision.ADD_NEW;
@@ -200,7 +225,13 @@ export function cleanAttributes(
   attributes?: Attributes;
   droppedAttributesCount?: number;
 } {
-  return cleanAttributesInternal(inAttributes, limits, isAnyValue);
+  const depthLimit = resolveDepthLimit(limits.attributeValueDepthLimit);
+  return cleanAttributesInternal(
+    inAttributes,
+    limits,
+    v => isAnyValueWithDepthLimit(v, depthLimit),
+    depthLimit
+  );
 }
 
 /**
@@ -214,13 +245,20 @@ export function cleanSimpleAttributes(
   attributes?: Attributes;
   droppedAttributesCount?: number;
 } {
-  return cleanAttributesInternal(inAttributes, limits, isSimpleAttributeValue);
+  const depthLimit = resolveDepthLimit(limits.attributeValueDepthLimit);
+  return cleanAttributesInternal(
+    inAttributes,
+    limits,
+    isSimpleAttributeValue,
+    depthLimit
+  );
 }
 
 function cleanAttributesInternal(
   inAttributes: unknown,
   limits: AttributeLimits,
-  isValidValue: (value: unknown) => boolean
+  isValidValue: (value: unknown) => boolean,
+  depthLimit: number
 ): {
   attributes?: Attributes;
   droppedAttributesCount?: number;
@@ -277,7 +315,7 @@ function cleanAttributesInternal(
     attributes[key] = copyAndTruncAnyValue(
       val,
       attributeValueLengthLimit,
-      limits.attributeValueDepthLimit
+      depthLimit
     );
     count++;
   }
@@ -303,22 +341,18 @@ function cleanAttributesInternal(
  * @returns true if the value is a valid AnyValue, false otherwise
  */
 export function isAnyValue(val: unknown): boolean {
-  switch (typeof val) {
-    case 'string':
-    case 'number':
-    case 'boolean':
-      return true;
-    case 'object':
-      return isAnyValueInternal(val, new WeakSet());
-    default:
-      return false;
-  }
+  return isAnyValueWithDepthLimit(val, ATTRIBUTE_VALUE_DEPTH_LIMIT);
 }
 
-function isAnyValueInternal(
-  val: unknown,
-  visited: WeakSet<object>
-): val is AnyValue {
+type ValidationFrame =
+  { exit: false; obj: object; depth: number } | { exit: true; obj: object };
+
+function isPlainObject(val: object): boolean {
+  const obj = val as Record<string, unknown>;
+  return obj.constructor === Object || obj.constructor === undefined;
+}
+
+function isPrimitiveOrByteArray(val: unknown): boolean | undefined {
   // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/typeof#description
   switch (typeof val) {
     case 'undefined':
@@ -331,161 +365,241 @@ function isAnyValueInternal(
     case 'boolean':
       return true;
     case 'object':
-      // Handled below.
-      break;
+      if (val === null || val instanceof Uint8Array) {
+        return true;
+      }
+      return undefined;
     default:
       // JavaScript added a new primitive type!?
       // Default to *not* supporting this new type as an AnyValue.
       return false;
   }
-
-  if (val === null) {
-    return true;
-  }
-
-  // Byte arrays
-  if (val instanceof Uint8Array) {
-    return true;
-  }
-
-  // This leaves objects and arrays. Check for circular references. Only the
-  // values on the path currently being walked are tracked, so a value that is
-  // referenced more than once without forming a cycle remains valid: it still
-  // serializes to a finite tree.
-  if (visited.has(val)) {
-    // Circular reference detected - reject it
-    return false;
-  }
-  visited.add(val);
-  const isValid = isAnyValueObject(val, visited);
-  visited.delete(val);
-  return isValid;
 }
 
-function isAnyValueObject(val: object, visited: WeakSet<object>): boolean {
-  // Arrays (can contain any AnyValue, including heterogeneous)
-  if (Array.isArray(val)) {
-    for (const item of val) {
-      // Special case: `undefined` in an array is allowed because it has
-      // meaning (the array index of subsequent items). It gets serialized
-      // as an empty value, the same as `null`.
-      if (item !== undefined && !isAnyValueInternal(item, visited)) {
-        return false;
-      }
-    }
+function pushValidChildOrCheck(
+  childVal: unknown,
+  childDepth: number,
+  depthLimit: number,
+  stack: ValidationFrame[]
+): boolean {
+  if (childVal === undefined) {
+    return true;
+  }
+  const quick = isPrimitiveOrByteArray(childVal);
+  if (quick !== undefined) {
+    return quick;
+  }
+  const child = childVal as object;
+  if (!Array.isArray(child) && !isPlainObject(child)) {
+    return false;
+  }
+  // Containers nested deeper than the limit are not walked:
+  // `copyAndTruncAnyValue` replaces them with an empty value (`null`).
+  if (childDepth <= depthLimit) {
+    stack.push({ exit: false, obj: child, depth: childDepth });
+  }
+  return true;
+}
+
+function isAnyValueWithDepthLimit(
+  val: unknown,
+  depthLimit: number
+): val is AnyValue {
+  const quick = isPrimitiveOrByteArray(val);
+  if (quick !== undefined) {
+    return quick;
+  }
+
+  const root = val as object;
+  if (!Array.isArray(root) && !isPlainObject(root)) {
+    return false;
+  }
+  if (1 > depthLimit) {
     return true;
   }
 
-  // Only accept plain objects (not objects like Date, RegExp, Error, etc.).
-  const obj = val as Record<string, unknown>;
-  if (obj.constructor !== Object && obj.constructor !== undefined) {
-    return false;
-  }
+  // Check for circular references. Only the values on the path currently
+  // being walked are tracked (via enter/exit frames), so a value that is
+  // referenced more than once without forming a cycle remains valid: it still
+  // serializes to a finite tree.
+  const visited = new WeakSet<object>();
+  const stack: ValidationFrame[] = [{ exit: false, obj: root, depth: 1 }];
 
-  // Plain objects
-  for (const k of Object.keys(obj)) {
-    const v = obj[k];
-    // Allow undefined properties on an object. This allows the pattern of
-    // building structured objects with optional fields. The undefined
-    // properties will be dropped by `cleanAttributes` and `maybeAddAttribute`.
-    if (v !== undefined && !isAnyValueInternal(v, visited)) {
+  while (stack.length > 0) {
+    const frame = stack.pop()!;
+    if (frame.exit) {
+      visited.delete(frame.obj);
+      continue;
+    }
+
+    const { obj, depth } = frame;
+    if (visited.has(obj)) {
+      // Circular reference detected - reject it
       return false;
+    }
+    visited.add(obj);
+    stack.push({ exit: true, obj });
+
+    const childDepth = depth + 1;
+    if (Array.isArray(obj)) {
+      for (let i = obj.length - 1; i >= 0; i--) {
+        // Special case: `undefined` in an array is allowed because it has
+        // meaning (the array index of subsequent items). It gets serialized
+        // as an empty value, the same as `null`.
+        if (!pushValidChildOrCheck(obj[i], childDepth, depthLimit, stack)) {
+          return false;
+        }
+      }
+    } else {
+      const rec = obj as Record<string, unknown>;
+      const keys = Object.keys(rec);
+      for (let i = keys.length - 1; i >= 0; i--) {
+        // Allow undefined properties on an object. This allows the pattern of
+        // building structured objects with optional fields. The undefined
+        // properties will be dropped by `cleanAttributes` and
+        // `maybeAddAttribute`.
+        if (
+          !pushValidChildOrCheck(rec[keys[i]], childDepth, depthLimit, stack)
+        ) {
+          return false;
+        }
+      }
     }
   }
 
   return true;
 }
 
+type CopyFrame =
+  | { isArray: true; src: AnyValue[]; dst: AnyValue[]; depth: number }
+  | {
+      isArray: false;
+      src: Record<string, AnyValue>;
+      dst: Record<string, AnyValue>;
+      depth: number;
+    };
+
+function isScalarOrByteArray(val: unknown): boolean {
+  return typeof val !== 'object' || val === null || val instanceof Uint8Array;
+}
+
+function copyAndTruncScalarOrBytes(
+  val: AnyValue,
+  lengthLimit: number
+): AnyValue {
+  if (typeof val === 'string') {
+    return val.length <= lengthLimit ? val : val.substring(0, lengthLimit);
+  }
+  if (val instanceof Uint8Array) {
+    return val.length <= lengthLimit ? val : val.slice(0, lengthLimit);
+  }
+  return val;
+}
+
+function copyAnyValueChild(
+  val: AnyValue,
+  lengthLimit: number,
+  depthLimit: number,
+  depth: number,
+  stack: CopyFrame[]
+): AnyValue {
+  if (isScalarOrByteArray(val)) {
+    return copyAndTruncScalarOrBytes(val, lengthLimit);
+  }
+  if (depth > depthLimit) {
+    return null;
+  }
+  if (Array.isArray(val)) {
+    const dst: AnyValue[] = new Array(val.length);
+    stack.push({ isArray: true, src: val, dst, depth });
+    return dst;
+  }
+  const dst: Record<string, AnyValue> = {};
+  stack.push({
+    isArray: false,
+    src: val as Record<string, AnyValue>,
+    dst,
+    depth,
+  });
+  return dst;
+}
+
 /**
- * Attribute value length limiting/truncation per:
+ * Attribute value length and depth limiting/truncation per:
  * https://opentelemetry.io/docs/specs/otel/common/#attribute-limits
  *
  * For arrays and objects, this also returns a deep copy to avoid mutating data
- * passed in by calling code.
+ * passed in by calling code. Arrays and objects nested deeper than
+ * `depthLimit` are replaced with an empty value (`null`).
  *
  * @param {AnyValue} val - The attribute value. We are assuming this has
- *    already been guarded by `isAnyValue`. This filters out non-plain objects,
- *    like RegExp & Date, and circular references.
- * @param {number} limit - The attribute value length limit.
- * @param {number} [depthLimit] - The maximum allowed depth for arrays and maps.
- *    Depth starts at 1 for the top-level value. An array or map beyond the
- *    limit is replaced with an empty value. Undefined or negative disables
- *    depth limiting.
- * @param {number} [depth=1] - The depth of `val`, used internally for recursion.
+ *    already been guarded by `isAnyValueWithDepthLimit` (or
+ *    `isSimpleAttributeValue`). This filters out non-plain objects, like
+ *    RegExp & Date, and circular references within `depthLimit`.
+ * @param {number} lengthLimit - The attribute value length limit.
+ * @param {number} depthLimit - The resolved maximum allowed depth for arrays
+ *    and maps (defaulting `undefined` to 64 and negative values to `Infinity`
+ *    via `resolveDepthLimit` before calling).
  */
 function copyAndTruncAnyValue(
   val: AnyValue,
-  limit: number,
-  depthLimit?: number,
-  depth = 1
+  lengthLimit: number,
+  depthLimit: number
 ): AnyValue {
-  // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/typeof#description
-  switch (typeof val) {
-    // Currently some of these aren't allowed AnyValue's, but having these
-    // here is resilient for later changes (e.g. allowing bigint) and they help
-    // with type narrowing.
-    case 'number':
-    case 'boolean':
-    case 'undefined':
-    case 'bigint':
-    case 'symbol':
-    case 'function':
-      return val;
-    case 'string':
-      if (val.length <= limit) {
-        return val;
-      } else {
-        return val.substring(0, limit);
-      }
-    case 'object':
-      // Handled below.
-      break;
-    default:
-      // JavaScript added a new primitive type!?
-      // Assume we cannot meaningfully copy/trunc this new type.
-      return val;
-  }
-
-  if (val === null) {
-    return val;
-  }
-
-  // Byte arrays
-  if (val instanceof Uint8Array) {
-    if (val.length <= limit) {
-      return val;
-    } else {
-      return val.slice(0, limit);
-    }
+  // Fast path for primitives, null, undefined, and byte arrays without
+  // allocating a traversal stack.
+  if (isScalarOrByteArray(val)) {
+    return copyAndTruncScalarOrBytes(val, lengthLimit);
   }
 
   // Arrays and plain objects are the only remaining AnyValue types, and are
   // the only ones the depth limit applies to. A container deeper than the
   // limit is replaced with null (the JavaScript empty value per the spec).
-  if (depthLimit !== undefined && depthLimit >= 0 && depth > depthLimit) {
+  if (1 > depthLimit) {
     return null;
   }
-  const childDepth = depth + 1;
 
-  // Arrays
-  if (Array.isArray(val)) {
-    return val.map(elem =>
-      copyAndTruncAnyValue(elem, limit, depthLimit, childDepth)
-    );
-  }
+  const stack: CopyFrame[] = [];
+  const root = copyAnyValueChild(val, lengthLimit, depthLimit, 1, stack);
 
-  // Plain objects
-  const truncObj: Record<string, AnyValue> = {};
-  const obj = val as Record<string, AnyValue>;
-  for (const k of Object.keys(obj)) {
-    const v = obj[k];
-    // Silently drop undefined properties. They are allowed by isAnyValue()
-    // with the expectation they will be dropped here.
-    if (v !== undefined) {
-      truncObj[k] = copyAndTruncAnyValue(v, limit, depthLimit, childDepth);
+  while (stack.length > 0) {
+    const frame = stack.pop()!;
+    const childDepth = frame.depth + 1;
+    if (frame.isArray) {
+      const { src, dst } = frame;
+      for (let i = 0; i < src.length; i++) {
+        if (i in src) {
+          dst[i] = copyAnyValueChild(
+            src[i],
+            lengthLimit,
+            depthLimit,
+            childDepth,
+            stack
+          );
+        }
+      }
+    } else {
+      const { src, dst } = frame;
+      const keys = Object.keys(src);
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        const v = src[k];
+        // Silently drop undefined properties. They are allowed by isAnyValue()
+        // with the expectation they will be dropped here.
+        if (v !== undefined) {
+          dst[k] = copyAnyValueChild(
+            v,
+            lengthLimit,
+            depthLimit,
+            childDepth,
+            stack
+          );
+        }
+      }
     }
   }
-  return truncObj;
+
+  return root;
 }
 
 /**

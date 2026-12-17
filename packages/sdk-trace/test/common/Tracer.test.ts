@@ -426,5 +426,57 @@ describe('Tracer', () => {
 
       assert.deepStrictEqual(span.attributes, { deep });
     });
+
+    function nestArrays(levels: number, leaf?: unknown): any {
+      let val = leaf;
+      for (let i = 0; i < levels; i++) {
+        val = val === undefined ? [] : [val];
+      }
+      return val;
+    }
+
+    function descendArrays(val: any, levels: number): unknown {
+      for (let i = 0; i < levels; i++) {
+        val = val[0];
+      }
+      return val;
+    }
+
+    it('should apply the default depth limit of 64 to deeply nested initial span attributes without overflowing the stack', () => {
+      const tracer = getTestTracerImpl();
+      const deep = nestArrays(200_000);
+      const span = tracer.startSpan('my-span', {
+        attributes: { deep, other: 'kept' },
+      }) as Span;
+
+      assert.strictEqual(span.attributes.other, 'kept');
+      assert.strictEqual(descendArrays(span.attributes.deep, 64), null);
+    });
+
+    it('should support a custom attributeValueDepthLimit greater than 64 on initial span attributes', () => {
+      const tracer = getTestTracerWithSpanLimits({
+        attributeValueDepthLimit: 70,
+      });
+      const within = nestArrays(70, 'leaf');
+      const beyond = nestArrays(71, 'leaf');
+      const span = tracer.startSpan('my-span', {
+        attributes: { within, beyond },
+      }) as Span;
+
+      assert.deepStrictEqual(span.attributes.within, within);
+      assert.strictEqual(descendArrays(span.attributes.beyond, 70), null);
+    });
+
+    it('should allow very deep initial span attributes when attributeValueDepthLimit is negative', () => {
+      const tracer = getTestTracerWithSpanLimits({
+        attributeValueDepthLimit: -1,
+      });
+      const deep = nestArrays(25_000, 'leaf');
+      const span = tracer.startSpan('my-span', {
+        attributes: { deep },
+      }) as Span;
+
+      assert.strictEqual(descendArrays(span.attributes.deep, 25_000), 'leaf');
+    });
   });
 });

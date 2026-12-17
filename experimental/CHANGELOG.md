@@ -11,6 +11,19 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :rocket: Features
 
+* feat(sdk-node): pass `attribute_value_depth_limit` from declarative config to the tracer and logger providers [#7324](https://github.com/open-telemetry/opentelemetry-js/issues/7324) @Goldloli
+
+### :bug: Bug Fixes
+
+### :books: Documentation
+
+### :house: Internal
+
+## 0.303.0
+
+### :rocket: Features
+
+* feat(sdk-node): support `tracer_configurator/development` in declarative configuration [#6960](https://github.com/open-telemetry/opentelemetry-js/issues/6960)
 * feat(sdk-node): add `idGenerator` option to `startNodeSdk()` [#7461](https://github.com/open-telemetry/opentelemetry-js/pull/7461) @sautrikroy17
 
 ### :bug: Bug Fixes
@@ -24,6 +37,9 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 * fix(sdk-node): in declarative configuration, an omitted `otlp_grpc` exporter endpoint now defaults to `http://localhost:4317` instead of falling back to `OTEL_EXPORTER_OTLP_*_ENDPOINT` environment variables [#7467](https://github.com/open-telemetry/opentelemetry-js/pull/7467) @maryliag
 * fix(exporter-prometheus): escape attribute values in a single pass and serialize each histogram data point's attributes once per data point instead of once per line, reducing memory and CPU usage during scrapes [#7478](https://github.com/open-telemetry/opentelemetry-js/pull/7478) @maryliag
 * fix(exporter-prometheus): respond with a 500 when the metrics serializer throws (for example, a `RangeError` when the response would exceed V8's maximum string length), instead of leaving the error unhandled [#7478](https://github.com/open-telemetry/opentelemetry-js/pull/7478) @maryliag
+* fix(instrumentation-grpc): record `server.port` only when the target has an integer port in `[0, 65535]`, and record `rpc.grpc.status_code` only when the code is a non-negative integer [#7497](https://github.com/open-telemetry/opentelemetry-js/pull/7497) @maryliag
+* fix(instrumentation-http): record `server.port` only when it is an integer in `[0, 65535]`, instead of coercing any value through `Number()` [#7496](https://github.com/open-telemetry/opentelemetry-js/pull/7496) @maryliag
+* fix(otlp-transformer): in OTLP/JSON, encode `NaN`, `Infinity` and `-Infinity` as the ProtoJSON strings `"NaN"`, `"Infinity"` and `"-Infinity"` instead of `null`, and route integer-valued numbers above `Number.MAX_SAFE_INTEGER` through the `doubleValue` branch so they do not reach the wire as out-of-range `intValue` [#7495](https://github.com/open-telemetry/opentelemetry-js/pull/7495) @maryliag
 
 ### :books: Documentation
 
@@ -48,7 +64,6 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 * feat(sdk-node): wire up `meter_provider.view_matching_mode/development` in declarative config [#7413](https://github.com/open-telemetry/opentelemetry-js/pull/7413) @dashpole
 * feat(sdk-node): a `customizeConfig` option to `startNodeSdk()` [#7375](https://github.com/open-telemetry/opentelemetry-js/pull/7375) @trentm
 * feat(sdk-node): support passing in custom component providers [#7352](https://github.com/open-telemetry/opentelemetry-js/pull/7352) @trentm
-* feat(sdk-node): pass `attribute_value_depth_limit` from declarative config to the tracer and logger providers [#7324](https://github.com/open-telemetry/opentelemetry-js/issues/7324) @Goldloli
 * feat(sdk-config): export all generated schema types [#7351](https://github.com/open-telemetry/opentelemetry-js/pull/7351) @trentm
 * feat(sdk-node): wire up `always_record` in declarative config to create an AlwaysRecord sampler [#7322](https://github.com/open-telemetry/opentelemetry-js/pull/7322) @trentm
 * feat(sdk-config): add support for parsing `file_format: "1.2"` declarative config files

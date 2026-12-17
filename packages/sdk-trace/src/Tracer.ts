@@ -44,6 +44,7 @@ const NO_ATTR_LIMITS = {
  * This class represents a basic tracer.
  */
 export class Tracer implements APITracer {
+  private readonly _enabled: boolean;
   private readonly _sampler: Sampler;
   private readonly _spanLimits: Required<SpanLimits>;
   private readonly _idGenerator: IdGenerator;
@@ -61,6 +62,8 @@ export class Tracer implements APITracer {
     options: TracerOptions
   ) {
     this.instrumentationScope = instrumentationScope;
+    this._enabled =
+      options.tracerConfigurator?.(instrumentationScope)?.enabled ?? true;
     this._sampler = options.sampler;
     this._spanLimits = options.spanLimits;
     this._resource = options.resource;
@@ -88,6 +91,15 @@ export class Tracer implements APITracer {
       context = trace.deleteSpan(context);
     }
     const parentSpan = trace.getSpan(context);
+
+    if (!this._enabled) {
+      const parentSpanContext = parentSpan?.spanContext();
+      return trace.wrapSpanContext(
+        parentSpanContext && trace.isSpanContextValid(parentSpanContext)
+          ? parentSpanContext
+          : INVALID_SPAN_CONTEXT
+      );
+    }
 
     if (isTracingSuppressed(context)) {
       diag.debug('Instrumentation suppressed, returning Noop Span');
@@ -122,9 +134,13 @@ export class Tracer implements APITracer {
       };
     });
 
-    // `NO_ATTR_LIMITS` to avoid applying limits until after `shouldSample`.
-    // The second `cleanAttributes` below will apply user limits.
-    const attrsData1 = cleanAttributes(options.attributes, NO_ATTR_LIMITS);
+    // `NO_ATTR_LIMITS` to avoid applying count/length limits until after
+    // `shouldSample`. Pass `attributeValueDepthLimit` so custom limits
+    // (> 64 or negative) are honored while default 64 bounds deep copying.
+    const attrsData1 = cleanAttributes(options.attributes, {
+      ...NO_ATTR_LIMITS,
+      attributeValueDepthLimit: this._spanLimits.attributeValueDepthLimit,
+    });
     const attributes = attrsData1.attributes ?? {};
 
     // Make sampling decision.
