@@ -132,6 +132,7 @@ Its own properties live under `instrumentation/development.js.@opentelemetry/ins
 
 Config property | Type | Instrumentation option
 --------------- | ---- | ----------------------
+`enabled` | boolean | `enabled`
 `disable_incoming_request_instrumentation` | boolean | `disableIncomingRequestInstrumentation`
 `disable_outgoing_request_instrumentation` | boolean | `disableOutgoingRequestInstrumentation`
 `require_parent_for_incoming_spans` | boolean | `requireParentforIncomingSpans`

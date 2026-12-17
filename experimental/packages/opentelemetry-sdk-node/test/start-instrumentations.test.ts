@@ -51,6 +51,16 @@ class TestInstrumentation extends InstrumentationBase<TestConfig> {
   }
 }
 
+// An instrumentation with no setConfigProvider().
+class PlainInstrumentation extends InstrumentationBase {
+  constructor(name: string) {
+    super(name, '1.0.0', {});
+  }
+  init() {
+    return [];
+  }
+}
+
 describe('startNodeSDK declarative instrumentation config', function () {
   const origEnv = { ...process.env };
   let sdk: { shutdown: () => Promise<void> } | undefined;
@@ -98,5 +108,14 @@ describe('startNodeSDK declarative instrumentation config', function () {
     assert.deepStrictEqual(instrumentations[0].getConfig().captureHeaders, [
       'content-type',
     ]);
+  });
+
+  it('disables an instrumentation with enabled: false in the file', function () {
+    const disabled = new PlainInstrumentation('@otel/disabled-by-file');
+    const other = new PlainInstrumentation('@otel/not-in-file');
+    sdk = startNodeSDK({ instrumentations: [disabled, other] });
+
+    assert.strictEqual(disabled.isEnabled(), false);
+    assert.strictEqual(other.isEnabled(), true);
   });
 });

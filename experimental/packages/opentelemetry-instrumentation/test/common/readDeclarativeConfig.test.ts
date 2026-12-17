@@ -127,6 +127,20 @@ describe('readDeclarativeConfig', function () {
     assert.match(warnings[0], /unhandled.*typo_key/);
   });
 
+  it('does not report enabled as unhandled', function () {
+    readDeclarativeConfig({
+      configProvider: provider({
+        '@otel/test': { enabled: false, server_name: 'srv' },
+      }),
+      instrumentationName: '@otel/test',
+      reader: (own): Partial<TestCfg> => ({
+        serverName: own.getString('server_name'),
+      }),
+      diag,
+    });
+    assert.deepStrictEqual(warnings, []);
+  });
+
   it('treats an explicit null as unset, without warning', function () {
     const config = readDeclarativeConfig({
       configProvider: provider({

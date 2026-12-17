@@ -4,9 +4,40 @@
  */
 
 import type { TracerProvider, MeterProvider } from '@opentelemetry/api';
+import { diag } from '@opentelemetry/api';
 import type { Instrumentation } from './types';
 import type { LoggerProvider } from '@opentelemetry/api';
 import type { ConfigProvider } from '@opentelemetry/api-config';
+
+/**
+ * Returns the `enabled` property from an instrumentation's declarative config,
+ * or `undefined` when it is unset or not a boolean. Never throws.
+ */
+function getDeclarativeEnabled(
+  configProvider: ConfigProvider,
+  instrumentationName: string
+): boolean | undefined {
+  const propName = `instrumentation/development.js.${instrumentationName}.enabled`;
+  let val: unknown;
+  try {
+    val = configProvider.getInstrumentationConfig(instrumentationName)?.enabled;
+  } catch (err) {
+    diag.warn(
+      `error reading declarative config property "${propName}": ${err}`
+    );
+    return undefined;
+  }
+  if (val === undefined || val === null) {
+    return undefined;
+  }
+  if (typeof val !== 'boolean') {
+    diag.warn(
+      `unexpected type for declarative config property "${propName}": expected "boolean", got "${typeof val}"`
+    );
+    return undefined;
+  }
+  return val;
+}
 
 /**
  * Enable instrumentations
@@ -37,6 +68,18 @@ export function enableInstrumentations(
     }
     if (loggerProvider && instrumentation.setLoggerProvider) {
       instrumentation.setLoggerProvider(loggerProvider);
+    }
+    // Declarative `enabled: false` wins over the in-code option. `true` needs
+    // no handling, because the code below enables every instrumentation.
+    if (
+      configProvider &&
+      getDeclarativeEnabled(
+        configProvider,
+        instrumentation.instrumentationName
+      ) === false
+    ) {
+      instrumentation.disable();
+      continue;
     }
     // instrumentations have been already enabled during creation
     // so enable only if user prevented that by setting enabled to false
