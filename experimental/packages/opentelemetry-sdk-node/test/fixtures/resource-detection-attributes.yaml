@@ -1,0 +1,12 @@
+file_format: "1.2"
+disabled: false
+resource:
+  detection/development:
+    attributes:
+      excluded:
+        - host.name
+        - process.command*
+    detectors:
+      - host:
+      - process:
+      - service:
