@@ -9,11 +9,27 @@ import { hrTimeToNanoseconds } from '@opentelemetry/core';
 import { hexToBinary } from './hex-to-binary';
 import { encodeBase64 } from '#platform';
 
+/**
+ * Converts an HrTime to nanoseconds since the epoch, as held by an OTLP
+ * timestamp (fixed64).
+ *
+ * A time that is not finite or before the epoch becomes 0, which OTLP defines as
+ * unknown, and a time after the fixed64 range becomes the maximum of that range.
+ */
 export function hrTimeToNanos(hrTime: HrTime): bigint {
+  const seconds = Math.trunc(hrTime[0]);
+  const subsecondNanos = Math.trunc(hrTime[1]);
+  if (!Number.isFinite(seconds) || !Number.isFinite(subsecondNanos)) {
+    return BigInt(0);
+  }
+
   const NANOSECONDS = BigInt(1_000_000_000);
-  return (
-    BigInt(Math.trunc(hrTime[0])) * NANOSECONDS + BigInt(Math.trunc(hrTime[1]))
-  );
+  const nanos = BigInt(seconds) * NANOSECONDS + BigInt(subsecondNanos);
+  if (BigInt.asUintN(64, nanos) === nanos) {
+    return nanos;
+  }
+  // Clamp to the fixed64 range, [0, 2^64 - 1].
+  return nanos < BigInt(0) ? BigInt(0) : BigInt.asUintN(64, BigInt(-1));
 }
 
 export function toLongBits(value: bigint): LongBits {

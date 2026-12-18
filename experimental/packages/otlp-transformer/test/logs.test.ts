@@ -591,6 +591,29 @@ describe('Logs', () => {
       assert.deepStrictEqual(actual, expected);
     });
 
+    it('serializes a record with an invalid or out of range time without failing the batch', () => {
+      const invalidTime = new Date('x').getTime();
+      const records = [
+        log_1_1_1,
+        { ...log_1_1_1, hrTime: [invalidTime, invalidTime] as HrTime },
+        // 9999-12-31T00:00:00Z
+        { ...log_1_1_1, hrTime: [253_402_214_400, 0] as HrTime },
+        // 1969-12-31T00:00:00Z
+        { ...log_1_1_1, hrTime: [-86_400, 0] as HrTime },
+      ] as ReadableLogRecord[];
+
+      const serialized = JsonLogsSerializer.serializeRequest(records);
+
+      const decoder = new TextDecoder();
+      const actual = JSON.parse(decoder.decode(serialized));
+      assert.deepStrictEqual(
+        actual.resourceLogs[0].scopeLogs[0].logRecords.map(
+          (record: { timeUnixNano: string }) => record.timeUnixNano
+        ),
+        ['1680253513123241635', '0', '18446744073709551615', '0']
+      );
+    });
+
     it('deserializes a response', () => {
       const expectedResponse = {
         partialSuccess: {

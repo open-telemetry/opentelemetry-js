@@ -15,6 +15,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :bug: Bug Fixes
 
+* fix(otlp-transformer): keep JSON timestamps within the `fixed64` range, so that a record with an invalid or out of range time no longer fails the export of its whole batch [#7490](https://github.com/open-telemetry/opentelemetry-js/pull/7490) @maryliag
+
 ### :books: Documentation
 
 ### :house: Internal

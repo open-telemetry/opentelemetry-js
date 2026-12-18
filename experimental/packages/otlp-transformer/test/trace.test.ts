@@ -799,6 +799,24 @@ describe('Trace', () => {
       JsonTraceSerializer.serializeRequest([span]);
     });
 
+    it('hrtime is not finite or out of the fixed64 range', () => {
+      const invalidTime = new Date('x').getTime();
+      const span = createSpan(resource_1, scope_1);
+      (span as any).startTime = [invalidTime, invalidTime];
+      // 9999-12-31T00:00:00Z
+      (span as any).endTime = [253_402_214_400, 0];
+      // 1969-12-31T00:00:00Z
+      (span as any).events[0].time = [-86_400, 0];
+      const serialized = JsonTraceSerializer.serializeRequest([span]);
+
+      const decoder = new TextDecoder();
+      const actual = JSON.parse(decoder.decode(serialized)).resourceSpans[0]
+        .scopeSpans[0].spans[0];
+      assert.strictEqual(actual.startTimeUnixNano, '0');
+      assert.strictEqual(actual.endTimeUnixNano, '18446744073709551615');
+      assert.strictEqual(actual.events[0].timeUnixNano, '0');
+    });
+
     it('deserializes a response', () => {
       const expectedResponse = {
         partialSuccess: {
