@@ -569,6 +569,8 @@ describe('HttpInstrumentation', () => {
       for (const [name, headers] of [
         ['a numeric header name', ['Host', hostname, 5, 'a']],
         ['an odd number of entries', ['Host', hostname, 'X']],
+        ['an incomplete header pair', [['Host', hostname], ['X']]],
+        ['an undefined entry in a header value array', ['X', [undefined]]],
         [
           'an undefined propagation header value',
           ['Host', hostname, DummyPropagation.SPAN_CONTEXT_KEY, undefined],
