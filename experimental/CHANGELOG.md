@@ -15,6 +15,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :bug: Bug Fixes
 
+* fix(instrumentation-fetch): measure the merged `Request` body size when `measureRequestSize` is enabled and `fetch()` is called with a `Request` and an `init` object [#7482](https://github.com/open-telemetry/opentelemetry-js/pull/7482) @parksb
+
 ### :books: Documentation
 
 ### :house: Internal
