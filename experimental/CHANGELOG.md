@@ -15,6 +15,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :bug: Bug Fixes
 
+* fix(instrumentation-http): avoid recording 200 status on aborted server requests [#7506](https://github.com/open-telemetry/opentelemetry-js/pull/7506) @luckyjakhar
+
 ### :books: Documentation
 
 ### :house: Internal

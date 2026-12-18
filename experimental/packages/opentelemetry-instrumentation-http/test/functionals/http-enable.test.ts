@@ -32,10 +32,12 @@ import {
   ATTR_URL_FULL,
   ATTR_URL_PATH,
   ATTR_URL_SCHEME,
+  ERROR_TYPE_VALUE_OTHER,
   HTTP_REQUEST_METHOD_VALUE_GET,
 } from '@opentelemetry/semantic-conventions';
 import * as assert from 'assert';
 import * as nock from 'nock';
+import * as net from 'net';
 import * as path from 'path';
 import { HttpInstrumentation } from '../../src/http';
 import type { HttpInstrumentationConfig } from '../../src/types';
@@ -1158,6 +1160,44 @@ describe('HttpInstrumentation', () => {
         assert.strictEqual(spans[0].kind, SpanKind.SERVER);
         assert.strictEqual(spans[0].status.code, SpanStatusCode.ERROR);
         assert.strictEqual(spans[0].status.message, 'listener error');
+      });
+
+      it('should not record status code and should set error.type when server request is aborted before headers are sent', async () => {
+        const localServer = http.createServer((req, res) => {
+          req.resume();
+          req.on('end', () => res.end('ok'));
+        });
+
+        await new Promise<void>(resolve => {
+          localServer.listen(0, () => {
+            const address = localServer.address() as net.AddressInfo;
+            const socket = net.connect(address.port, '127.0.0.1', () => {
+              socket.write(
+                'POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 10\r\n\r\nhello'
+              );
+            });
+
+            localServer.once('request', (_req, res) => {
+              socket.destroy();
+              res.on('close', () => {
+                localServer.close(() => resolve());
+              });
+            });
+          });
+        });
+
+        const spans = memoryExporter.getFinishedSpans();
+        const serverSpan = spans.find(s => s.kind === SpanKind.SERVER);
+        assert.ok(serverSpan);
+        assert.strictEqual(
+          serverSpan.attributes[ATTR_HTTP_RESPONSE_STATUS_CODE],
+          undefined
+        );
+        assert.strictEqual(
+          serverSpan.attributes[ATTR_ERROR_TYPE],
+          ERROR_TYPE_VALUE_OTHER
+        );
+        assert.strictEqual(serverSpan.status.code, SpanStatusCode.ERROR);
       });
 
       it('should not throw with cyrillic characters in the request path', async () => {
