@@ -17,6 +17,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
+* fix(sdk-trace): ensure `TracerProvider.forceFlush` invokes all processors and clears timeouts on sync throw [#7507](https://github.com/open-telemetry/opentelemetry-js/pull/7507) @luckyjakhar
+
 ### :books: Documentation
 
 ### :house: Internal
