@@ -99,6 +99,15 @@ export const JSON_ENCODER: Encoder = {
 };
 
 /**
+ * Maximum size (64 KiB) of an OTLP/JSON export response that will be parsed.
+ * An export response carries at most a partial success (a count and a message),
+ * but `JSON.parse()` builds every value of the document it is given, known
+ * field or not, and that value can take many times the memory of its text.
+ * Larger responses are not parsed and are treated as an empty response.
+ */
+export const MAX_JSON_RESPONSE_SIZE = 64 * 1024;
+
+/**
  * Maximum depth of nested arrays and maps the OTLP serializers will descend
  * into. Depth 1 is the top-level value. Nested levels beyond this are
  * serialized as an empty AnyValue.
