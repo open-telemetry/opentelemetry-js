@@ -11,6 +11,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :rocket: Features
 
+* feat(instrumentation): add `getMapping()`, `getMappingArray()` and `getKeys()` to the `readDeclarativeConfig()` reader, so instrumentations can read mappings and arrays of mappings from declarative config [#7489](https://github.com/open-telemetry/opentelemetry-js/pull/7489) @mwear
 * feat(sdk-node): support `resource.detection/development.attributes` (`included` / `excluded`) in declarative config [#7428](https://github.com/open-telemetry/opentelemetry-js/pull/7428) @vignesh2027
 
 ### :bug: Bug Fixes
@@ -40,6 +41,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 * fix(instrumentation-grpc): record `server.port` only when the target has an integer port in `[0, 65535]`, and record `rpc.grpc.status_code` only when the code is a non-negative integer [#7497](https://github.com/open-telemetry/opentelemetry-js/pull/7497) @maryliag
 * fix(instrumentation-http): record `server.port` only when it is an integer in `[0, 65535]`, instead of coercing any value through `Number()` [#7496](https://github.com/open-telemetry/opentelemetry-js/pull/7496) @maryliag
 * fix(otlp-transformer): in OTLP/JSON, encode `NaN`, `Infinity` and `-Infinity` as the ProtoJSON strings `"NaN"`, `"Infinity"` and `"-Infinity"` instead of `null`, and route integer-valued numbers above `Number.MAX_SAFE_INTEGER` through the `doubleValue` branch so they do not reach the wire as out-of-range `intValue` [#7495](https://github.com/open-telemetry/opentelemetry-js/pull/7495) @maryliag
+* fix(otlp-transformer): limit the depth of nested array and map values that the OTLP serializers descend into to 30 levels; deeper arrays and maps are written as an empty value, applying to attributes, log record bodies, and any other `AnyValue` the serializers touch [#7501](https://github.com/open-telemetry/opentelemetry-js/pull/7501) @maryliag
 
 ### :books: Documentation
 
