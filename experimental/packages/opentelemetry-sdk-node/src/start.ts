@@ -10,7 +10,12 @@ import {
 } from '@opentelemetry/sdk-config';
 import type { ConfigProvider } from '@opentelemetry/api-config';
 import { config as configApi } from '@opentelemetry/api-config';
-import type { ContextManager, TextMapPropagator } from '@opentelemetry/api';
+import type {
+  ContextManager,
+  DiagLogger,
+  DiagLogLevel,
+  TextMapPropagator,
+} from '@opentelemetry/api';
 import {
   context,
   diag,
@@ -96,6 +101,22 @@ export function startNodeSdk(sdkOptions?: StartSdkOptions): NodeSdk {
   }
 }
 
+/**
+ * Register the SDK's diag logger: the application's own logger when one is
+ * given, else a `DiagConsoleLogger`. The application asked for its logger to
+ * be used, so replacing an earlier registration isn't warned about.
+ */
+function setDiagLogger(
+  logLevel: DiagLogLevel | undefined,
+  diagLogger?: DiagLogger
+) {
+  if (diagLogger) {
+    diag.setLogger(diagLogger, { logLevel, suppressOverrideMessage: true });
+  } else {
+    diag.setLogger(new DiagConsoleLogger(), { logLevel });
+  }
+}
+
 function startNodeSdkFromEnv(opts?: StartSdkFromEnvOptions): NodeSdk {
   if (getBooleanFromEnv('OTEL_SDK_DISABLED')) {
     return NOOP_SDK;
@@ -104,7 +125,7 @@ function startNodeSdkFromEnv(opts?: StartSdkFromEnvOptions): NodeSdk {
   const logLevelStr =
     opts?.logLevel ?? getStringFromEnv('OTEL_LOG_LEVEL') ?? 'info';
   const logLevel = diagLogLevelFromString(logLevelStr);
-  diag.setLogger(new DiagConsoleLogger(), { logLevel });
+  setDiagLogger(logLevel, opts?.diagLogger);
 
   const instrumentations = opts?.instrumentations?.flat();
   if (instrumentations) {
@@ -207,7 +228,7 @@ function startNodeSdkFromConfig(opts: StartSdkFromConfigOptions): NodeSdk {
   } catch (configErr) {
     // Set the diag logger, otherwise the diag.error will typically not be shown.
     const logLevel = diagLogLevelFromSeverityNumberConfig();
-    diag.setLogger(new DiagConsoleLogger(), { logLevel });
+    setDiagLogger(logLevel, opts.diagLogger);
     diag.error(
       `Could not load OpenTelemetry configuration, SDK will not be setup: ${configErr.message}`
     );
@@ -219,7 +240,7 @@ function startNodeSdkFromConfig(opts: StartSdkFromConfigOptions): NodeSdk {
   }
 
   const logLevel = diagLogLevelFromSeverityNumberConfig(config.log_level);
-  diag.setLogger(new DiagConsoleLogger(), { logLevel });
+  setDiagLogger(logLevel, opts.diagLogger);
 
   let components: SdkComponents;
   try {
