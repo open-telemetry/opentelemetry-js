@@ -17,7 +17,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
-* fix(exporter-zipkin): round the span timestamp to whole microseconds, as `duration` and annotation timestamps already are [#PRNUM](https://github.com/open-telemetry/opentelemetry-js/pull/PRNUM) @ketan-2905
+* fix(exporter-zipkin): round the span timestamp to whole microseconds, as `duration` and annotation timestamps already are [#7509](https://github.com/open-telemetry/opentelemetry-js/pull/7509) @ketan-2905
 
 ### :books: Documentation
 
