@@ -19,6 +19,12 @@ import type {
   IExporterTransport,
 } from '@opentelemetry/otlp-exporter-base';
 import { createServiceClientConstructor } from './create-service-client-constructor';
+import {
+  extractRetryInfo,
+  GRPC_DEADLINE_EXCEEDED,
+  GRPC_RESOURCE_EXHAUSTED,
+  isGrpcErrorRetryable,
+} from './grpc-retry-info';
 import { VERSION } from './version';
 
 const DEFAULT_USER_AGENT = `OTel-OTLP-Exporter-JavaScript/${VERSION}`;
@@ -33,7 +39,6 @@ function createUserAgent(userAgent: string | undefined) {
 // values taken from '@grpc/grpc-js` so that we don't need to require/import it.
 const GRPC_COMPRESSION_NONE = 0;
 const GRPC_COMPRESSION_GZIP = 2;
-const GRPC_DEADLINE_EXCEEDED = 4;
 
 /**
  * The maximum number of deadline exceeded errors that will be tolerated before the client is closed.
@@ -178,17 +183,40 @@ export class GrpcExporterTransport implements IExporterTransport {
         { deadline: deadline },
         (err: ServiceError, response: Buffer) => {
           if (err) {
-            resolve({
-              status: 'failure',
-              error: err,
-            });
-
             if (err.code === GRPC_DEADLINE_EXCEEDED) {
               this._deadlineExceededCount++;
               if (this._deadlineExceededCount > MAX_DEADLINE_EXCEEDED_COUNT) {
                 this._client?.close();
                 this._client = undefined;
               }
+            }
+
+            if (isGrpcErrorRetryable(err.code)) {
+              const retryInfo = extractRetryInfo(err.metadata);
+              resolve({
+                status: 'retryable',
+                error: err,
+                retryInMillis: retryInfo?.retryInMillis,
+              });
+            } else if (err.code === GRPC_RESOURCE_EXHAUSTED) {
+              const retryInfo = extractRetryInfo(err.metadata);
+              if (retryInfo !== undefined) {
+                resolve({
+                  status: 'retryable',
+                  error: err,
+                  retryInMillis: retryInfo.retryInMillis,
+                });
+              } else {
+                resolve({
+                  status: 'failure',
+                  error: err,
+                });
+              }
+            } else {
+              resolve({
+                status: 'failure',
+                error: err,
+              });
             }
           } else {
             resolve({
