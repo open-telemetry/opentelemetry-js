@@ -106,3 +106,15 @@ export const JSON_ENCODER: Encoder = {
  * Larger responses are not parsed and are treated as an empty response.
  */
 export const MAX_JSON_RESPONSE_SIZE = 64 * 1024;
+
+/**
+ * Maximum depth of nested arrays and maps the OTLP serializers will descend
+ * into. Depth 1 is the top-level value. Nested levels beyond this are
+ * serialized as an empty AnyValue.
+ *
+ * An OTLP protobuf map level adds 3 nested messages, and a logs export
+ * carries 5 messages above the attribute value. protobufjs decodes up to
+ * 100 by default, so a value of depth 30 serializes to 30 * 3 + 5 = 95
+ * nested messages — within that limit with headroom.
+ */
+export const MAX_ANY_VALUE_DEPTH = 30;

@@ -5,7 +5,11 @@
 
 import { toAnyValue } from '../src/common/internal';
 import * as assert from 'assert';
-import { JSON_ENCODER, PROTOBUF_ENCODER } from '../src/common/utils';
+import {
+  JSON_ENCODER,
+  MAX_ANY_VALUE_DEPTH,
+  PROTOBUF_ENCODER,
+} from '../src/common/utils';
 
 describe('common', () => {
   describe('toAnyValue', () => {
@@ -99,6 +103,66 @@ describe('common', () => {
         toAnyValue(Number.MAX_SAFE_INTEGER, JSON_ENCODER),
         { intValue: Number.MAX_SAFE_INTEGER }
       );
+    });
+
+    // Arrays and maps nested deeper than the limit become an empty AnyValue
+    // so the serialized output stays decodable by receivers with their own
+    // nesting limits, and so the recursion is bounded.
+    describe('depth limit', () => {
+      // Builds `levels` nested arrays with `leaf` at the innermost one.
+      function nestArrays(levels: number, leaf: unknown): unknown {
+        let v: unknown = leaf;
+        for (let i = 0; i < levels; i++) v = [v];
+        return v;
+      }
+
+      // Builds `levels` nested objects (`{a:{a:...}}`) with `leaf`.
+      function nestObjects(levels: number, leaf: unknown): unknown {
+        let v: unknown = leaf;
+        for (let i = 0; i < levels; i++) v = { a: v };
+        return v;
+      }
+
+      for (const encoder of [JSON_ENCODER, PROTOBUF_ENCODER] as const) {
+        const label = encoder === JSON_ENCODER ? 'JSON' : 'protobuf';
+
+        it(`${label}: encodes arrays at the depth limit all the way through`, () => {
+          // MAX nested arrays: the array at depth MAX is still within the
+          // limit, and its scalar leaf bypasses the depth check.
+          const input = nestArrays(MAX_ANY_VALUE_DEPTH, 'leaf');
+          let node: any = toAnyValue(input, encoder);
+          for (let i = 0; i < MAX_ANY_VALUE_DEPTH; i++) {
+            assert.ok(node.arrayValue, `expected arrayValue at level ${i}`);
+            node = node.arrayValue.values[0];
+          }
+          assert.deepStrictEqual(node, { stringValue: 'leaf' });
+        });
+
+        it(`${label}: cuts arrays past the depth limit off with an empty AnyValue`, () => {
+          // MAX+1 nested arrays: the array at depth MAX+1 is replaced with
+          // {} before its contents are walked.
+          const input = nestArrays(MAX_ANY_VALUE_DEPTH + 1, 'leaf');
+          let node: any = toAnyValue(input, encoder);
+          for (let i = 0; i < MAX_ANY_VALUE_DEPTH; i++) {
+            node = node.arrayValue.values[0];
+          }
+          assert.deepStrictEqual(node, {});
+        });
+
+        it(`${label}: cuts objects past the depth limit off with an empty AnyValue`, () => {
+          const input = nestObjects(MAX_ANY_VALUE_DEPTH + 1, 'leaf');
+          let node: any = toAnyValue(input, encoder);
+          for (let i = 0; i < MAX_ANY_VALUE_DEPTH; i++) {
+            node = node.kvlistValue.values[0].value;
+          }
+          assert.deepStrictEqual(node, {});
+        });
+
+        it(`${label}: does not overflow the stack on very deeply nested arrays`, () => {
+          const input = nestArrays(200_000, 'leaf');
+          assert.doesNotThrow(() => toAnyValue(input, encoder));
+        });
+      }
     });
   });
 

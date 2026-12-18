@@ -65,15 +65,11 @@ export class W3CBaggagePropagator implements TextMapPropagator {
         );
       }
     } else {
-      [count] = parseBaggageHeaderString(
-        headerValue,
-        baggage,
-        count,
-        totalSize
-      );
+      parseBaggageHeaderString(headerValue, baggage, count, totalSize);
     }
 
-    if (count === 0) {
+    // count includes entries that were rejected, so inspect the record instead
+    if (Object.keys(baggage).length === 0) {
       return context;
     }
 
