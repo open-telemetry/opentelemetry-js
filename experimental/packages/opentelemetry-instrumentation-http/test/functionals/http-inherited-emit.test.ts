@@ -18,6 +18,7 @@ import * as http from 'http';
 import type * as https from 'https';
 import type { AddressInfo } from 'net';
 import { HttpInstrumentation } from '../../src/http';
+import { itModulePatchingOnly } from '../utils/modulePatching';
 
 const memoryExporter = new InMemorySpanExporter();
 
@@ -83,66 +84,72 @@ describe('http.Server.prototype.emit when https inherits it', () => {
     memoryExporter.reset();
   });
 
-  it('keeps http.Server.prototype.emit wrapped and creates one SERVER span per server', async () => {
-    assert.ok(httpDefinition?.patch);
-    assert.ok(httpsDefinition?.patch);
+  itModulePatchingOnly(
+    'keeps http.Server.prototype.emit wrapped and creates one SERVER span per server',
+    async () => {
+      assert.ok(httpDefinition?.patch);
+      assert.ok(httpsDefinition?.patch);
 
-    // A runtime shape where https servers reuse http.Server.prototype.emit.
-    class InheritingServer extends http.Server {}
-    const fakeHttps = { Server: InheritingServer } as unknown as typeof https;
+      // A runtime shape where https servers reuse http.Server.prototype.emit.
+      class InheritingServer extends http.Server {}
+      const fakeHttps = { Server: InheritingServer } as unknown as typeof https;
 
-    httpDefinition.patch!(http);
-    try {
-      httpsDefinition.patch!(fakeHttps);
-
-      assert.strictEqual(
-        isWrapped(http.Server.prototype.emit),
-        true,
-        'patching https must not unwrap http.Server.prototype.emit'
-      );
-      assert.strictEqual(
-        Object.prototype.propertyIsEnumerable.call(
-          InheritingServer.prototype,
-          'emit'
-        ),
-        false,
-        'wrapped emit on inheriting Server.prototype should stay non-enumerable'
-      );
-
-      const httpServer = http.createServer((_request, response) => {
-        response.end('ok');
-      });
-      await listen(httpServer);
+      httpDefinition.patch!(http);
       try {
-        await get(httpServer);
-        await settle();
-        assert.strictEqual(serverSpans().length, 1);
-      } finally {
-        await close(httpServer);
-      }
+        httpsDefinition.patch!(fakeHttps);
 
-      memoryExporter.reset();
+        assert.strictEqual(
+          isWrapped(http.Server.prototype.emit),
+          true,
+          'patching https must not unwrap http.Server.prototype.emit'
+        );
+        assert.strictEqual(
+          Object.prototype.propertyIsEnumerable.call(
+            InheritingServer.prototype,
+            'emit'
+          ),
+          false,
+          'wrapped emit on inheriting Server.prototype should stay non-enumerable'
+        );
 
-      const inheritingServer = new InheritingServer((_request, response) => {
-        response.end('ok');
-      });
-      await listen(inheritingServer);
-      try {
-        await get(inheritingServer);
-        await settle();
-        assert.strictEqual(serverSpans().length, 1);
+        const httpServer = http.createServer((_request, response) => {
+          response.end('ok');
+        });
+        await listen(httpServer);
+        try {
+          await get(httpServer);
+          await settle();
+          assert.strictEqual(serverSpans().length, 1);
+        } finally {
+          await close(httpServer);
+        }
+
+        memoryExporter.reset();
+
+        const inheritingServer = new InheritingServer((_request, response) => {
+          response.end('ok');
+        });
+        await listen(inheritingServer);
+        try {
+          await get(inheritingServer);
+          await settle();
+          assert.strictEqual(serverSpans().length, 1);
+        } finally {
+          await close(inheritingServer);
+        }
       } finally {
-        await close(inheritingServer);
-      }
-    } finally {
-      if (isWrapped(http.Server.prototype.emit)) {
-        httpDefinition.unpatch!(http);
-      }
-      if (
-        Object.prototype.hasOwnProperty.call(InheritingServer.prototype, 'emit')
-      ) {
-        httpsDefinition.unpatch!(fakeHttps);
+        if (isWrapped(http.Server.prototype.emit)) {
+          httpDefinition.unpatch!(http);
+        }
+        if (
+          Object.prototype.hasOwnProperty.call(
+            InheritingServer.prototype,
+            'emit'
+          )
+        ) {
+          httpsDefinition.unpatch!(fakeHttps);
+        }
       }
     }
-  });
+  );
 });
