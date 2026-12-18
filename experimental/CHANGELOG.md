@@ -62,6 +62,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :rocket: Features
 
+* feat(instrumentation-http): add opt-in incoming request body capture as `http.request.body.content` with the experimental `captureIncomingRequestBody` and `incomingRequestBodyMaxSize` options [#7400](https://github.com/open-telemetry/opentelemetry-js/pull/7400) @anuraaga
 * feat(sdk-node): wire up `meter_provider.view_matching_mode/development` in declarative config [#7413](https://github.com/open-telemetry/opentelemetry-js/pull/7413) @dashpole
 * feat(sdk-node): a `customizeConfig` option to `startNodeSdk()` [#7375](https://github.com/open-telemetry/opentelemetry-js/pull/7375) @trentm
 * feat(sdk-node): support passing in custom component providers [#7352](https://github.com/open-telemetry/opentelemetry-js/pull/7352) @trentm
