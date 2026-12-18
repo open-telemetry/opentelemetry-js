@@ -356,7 +356,7 @@ describe('readDeclarativeConfig', function () {
     assert.match(warnings[0], /error reading declarative config.*boom/);
   });
 
-  describe('getStructured', function () {
+  describe('getMapping', function () {
     it('reads a nested mapping', function () {
       const config = readDeclarativeConfig({
         configProvider: provider({
@@ -364,7 +364,7 @@ describe('readDeclarativeConfig', function () {
         }),
         instrumentationName: '@otel/test',
         reader: (own): Partial<TestCfg> => ({
-          limits: { maxLen: own.getStructured('limits')?.getNumber('max_len') },
+          limits: { maxLen: own.getMapping('limits')?.getNumber('max_len') },
         }),
         diag,
       });
@@ -379,8 +379,8 @@ describe('readDeclarativeConfig', function () {
         configProvider: provider({ '@otel/test': { limits: null } }),
         instrumentationName: '@otel/test',
         reader: (own): Partial<TestCfg> => {
-          missing = own.getStructured('nope');
-          nulled = own.getStructured('limits');
+          missing = own.getMapping('nope');
+          nulled = own.getMapping('limits');
           return {};
         },
         diag,
@@ -398,7 +398,7 @@ describe('readDeclarativeConfig', function () {
         }),
         instrumentationName: '@otel/test',
         reader: (own): Partial<TestCfg> => {
-          results.push(own.getStructured('a'), own.getStructured('b'));
+          results.push(own.getMapping('a'), own.getMapping('b'));
           return {};
         },
         diag,
@@ -421,7 +421,7 @@ describe('readDeclarativeConfig', function () {
         }),
         instrumentationName: '@otel/test',
         reader: (own): Partial<TestCfg> => ({
-          limits: { maxLen: own.getStructured('limits')?.getNumber('max_len') },
+          limits: { maxLen: own.getMapping('limits')?.getNumber('max_len') },
         }),
         diag,
       });
@@ -442,7 +442,7 @@ describe('readDeclarativeConfig', function () {
           headersToSpanAttributes: {
             client: {
               requestHeaders: general
-                .getStructured('http.client')
+                .getMapping('http.client')
                 ?.getStringArray('request_captured_headers'),
             },
           },
@@ -456,8 +456,8 @@ describe('readDeclarativeConfig', function () {
     });
   });
 
-  describe('getStructuredList', function () {
-    it('reads a list of mappings', function () {
+  describe('getMappingArray', function () {
+    it('reads an array of mappings', function () {
       const config = readDeclarativeConfig({
         configProvider: provider({
           '@otel/test': {
@@ -466,7 +466,7 @@ describe('readDeclarativeConfig', function () {
         }),
         instrumentationName: '@otel/test',
         reader: (own): Partial<TestCfg> => ({
-          routes: own.getStructuredList('routes')?.map(r => ({
+          routes: own.getMappingArray('routes')?.map(r => ({
             path: r.getString('path'),
             port: r.getNumber('port'),
           })),
@@ -488,7 +488,7 @@ describe('readDeclarativeConfig', function () {
         configProvider: provider({ '@otel/test': { routes: [] } }),
         instrumentationName: '@otel/test',
         reader: (own): Partial<TestCfg> => {
-          routes = own.getStructuredList('routes');
+          routes = own.getMappingArray('routes');
           return {};
         },
         diag,
@@ -504,8 +504,8 @@ describe('readDeclarativeConfig', function () {
         instrumentationName: '@otel/test',
         reader: (own): Partial<TestCfg> => {
           results.push(
-            own.getStructuredList('routes'),
-            own.getStructuredList('nope')
+            own.getMappingArray('routes'),
+            own.getMappingArray('nope')
           );
           return {};
         },
@@ -528,9 +528,9 @@ describe('readDeclarativeConfig', function () {
         instrumentationName: '@otel/test',
         reader: (own): Partial<TestCfg> => {
           results.push(
-            own.getStructuredList('a'),
-            own.getStructuredList('b'),
-            own.getStructuredList('c')
+            own.getMappingArray('a'),
+            own.getMappingArray('b'),
+            own.getMappingArray('c')
           );
           return {};
         },
@@ -542,7 +542,7 @@ describe('readDeclarativeConfig', function () {
       );
       assert.strictEqual(typeWarnings.length, 3);
       for (const w of typeWarnings) {
-        assert.match(w, /expected list of mappings/);
+        assert.match(w, /expected array of mappings/);
       }
     });
 
@@ -556,7 +556,7 @@ describe('readDeclarativeConfig', function () {
         instrumentationName: '@otel/test',
         reader: (own): Partial<TestCfg> => ({
           routes: own
-            .getStructuredList('routes')
+            .getMappingArray('routes')
             ?.map(r => ({ path: r.getString('path') })),
         }),
         diag,
@@ -595,7 +595,7 @@ describe('readDeclarativeConfig', function () {
     });
   });
 
-  describe('getPropertyKeys', function () {
+  describe('getKeys', function () {
     it('returns the keys present on the node', function () {
       let keys: string[] | undefined;
       let nestedKeys: string[] | undefined;
@@ -605,8 +605,8 @@ describe('readDeclarativeConfig', function () {
         }),
         instrumentationName: '@otel/test',
         reader: (own): Partial<TestCfg> => {
-          keys = own.getPropertyKeys();
-          nestedKeys = own.getStructured('c')?.getPropertyKeys();
+          keys = own.getKeys();
+          nestedKeys = own.getMapping('c')?.getKeys();
           return {};
         },
         diag,
@@ -620,7 +620,7 @@ describe('readDeclarativeConfig', function () {
         configProvider: provider({ '@otel/test': { a: 1 } }),
         instrumentationName: '@otel/test',
         reader: (own): Partial<TestCfg> => {
-          own.getPropertyKeys();
+          own.getKeys();
           return {};
         },
         diag,
@@ -634,7 +634,7 @@ describe('readDeclarativeConfig', function () {
   describe('winston-shaped severity mapping', function () {
     const name = '@opentelemetry/instrumentation-winston';
 
-    it('reads a list of mappings', function () {
+    it('reads an array of mappings', function () {
       // severity_mapping:
       //   - level: verbose
       //     severity: debug
@@ -651,7 +651,7 @@ describe('readDeclarativeConfig', function () {
         }),
         instrumentationName: name,
         reader: (own): Partial<TestCfg> => {
-          const entries = own.getStructuredList('severity_mapping');
+          const entries = own.getMappingArray('severity_mapping');
           if (!entries) return {};
           const severityMapping: Record<string, string> = {};
           for (const entry of entries) {
@@ -683,10 +683,10 @@ describe('readDeclarativeConfig', function () {
         }),
         instrumentationName: name,
         reader: (own): Partial<TestCfg> => {
-          const mapping = own.getStructured('severity_mapping');
+          const mapping = own.getMapping('severity_mapping');
           if (!mapping) return {};
           const severityMapping: Record<string, string> = {};
-          for (const level of mapping.getPropertyKeys()) {
+          for (const level of mapping.getKeys()) {
             const severity = mapping.getString(level);
             if (severity !== undefined) {
               severityMapping[level] = severity;

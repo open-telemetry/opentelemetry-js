@@ -57,13 +57,13 @@ function isArrayOf(arr: unknown, isElement: (el: unknown) => boolean): boolean {
   return Array.isArray(arr) && arr.every(isElement);
 }
 
-function isMappingList(val: unknown): val is Record<string, unknown>[] {
+function isMappingArray(val: unknown): val is Record<string, unknown>[] {
   return isArrayOf(val, isPlainObject);
 }
 
 /**
  * Flattens all keys of a nested object into dotted string paths. Descends into
- * non-empty lists of mappings, with `[i]` marking each item.
+ * non-empty arrays of mappings, with `[i]` marking each item.
  */
 function flattenedKeys(node: ConfigProperties, prefix = ''): string[] {
   return Object.keys(node).reduce((acc: string[], key) => {
@@ -72,7 +72,7 @@ function flattenedKeys(node: ConfigProperties, prefix = ''): string[] {
 
     if (isPlainObject(val)) {
       acc.push(...flattenedKeys(val, currPath));
-    } else if (isMappingList(val) && val.length > 0) {
+    } else if (isMappingArray(val) && val.length > 0) {
       val.forEach((item, i) => {
         acc.push(...flattenedKeys(item, `${currPath}[${i}]`));
       });
@@ -88,7 +88,7 @@ function flattenedKeys(node: ConfigProperties, prefix = ''): string[] {
  * Typed reads over one declarative config node. Each getter takes a dotted path
  * relative to the node and returns the value only when it is present and of the
  * expected type. A type mismatch warns; a missing or null property is silent, so
- * the instrumentation keeps its existing value. Mappings and lists of mappings
+ * the instrumentation keeps its existing value. Mappings and arrays of mappings
  * are returned as nested readers, so their properties are read the same way.
  */
 export interface ConfigPropertiesReader {
@@ -99,14 +99,14 @@ export interface ConfigPropertiesReader {
   getBooleanArray(path: string): boolean[] | undefined;
   getNumberArray(path: string): number[] | undefined;
   /** Returns a reader over the mapping at `path`. */
-  getStructured(path: string): ConfigPropertiesReader | undefined;
-  /** Returns a reader per item of the list of mappings at `path`. */
-  getStructuredList(path: string): ConfigPropertiesReader[] | undefined;
+  getMapping(path: string): ConfigPropertiesReader | undefined;
+  /** Returns a reader per item of the array of mappings at `path`. */
+  getMappingArray(path: string): ConfigPropertiesReader[] | undefined;
   /**
    * Returns the keys present on this node, for mappings with arbitrary keys.
    * Does not mark any property as read.
    */
-  getPropertyKeys(): string[];
+  getKeys(): string[];
 }
 
 /**
@@ -208,7 +208,7 @@ class NodeReader implements ConfigPropertiesReader {
     );
   }
 
-  getStructured(path: string): ConfigPropertiesReader | undefined {
+  getMapping(path: string): ConfigPropertiesReader | undefined {
     const node = this._read<Record<string, unknown>>(
       path,
       'mapping',
@@ -217,18 +217,18 @@ class NodeReader implements ConfigPropertiesReader {
     return node && this._child(node, `${this._prefix}.${path}`);
   }
 
-  getStructuredList(path: string): ConfigPropertiesReader[] | undefined {
+  getMappingArray(path: string): ConfigPropertiesReader[] | undefined {
     const items = this._read<Record<string, unknown>[]>(
       path,
-      'list of mappings',
-      isMappingList
+      'array of mappings',
+      isMappingArray
     );
     return items?.map((item, i) =>
       this._child(item, `${this._prefix}.${path}[${i}]`)
     );
   }
 
-  getPropertyKeys(): string[] {
+  getKeys(): string[] {
     return Object.keys(this._node);
   }
 
