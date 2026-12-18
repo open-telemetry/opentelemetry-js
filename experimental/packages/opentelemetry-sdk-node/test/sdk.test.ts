@@ -1,17 +1,6 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 import {
@@ -20,13 +9,12 @@ import {
   trace,
   diag,
   DiagLogLevel,
+  logs,
   metrics,
   DiagConsoleLogger,
+  createNoopMeter,
 } from '@opentelemetry/api';
-import {
-  AsyncHooksContextManager,
-  AsyncLocalStorageContextManager,
-} from '@opentelemetry/context-async-hooks';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import {
   AggregationTemporality,
@@ -40,33 +28,31 @@ import { OTLPMetricExporter as OTLPGrpcMetricExporter } from '@opentelemetry/exp
 import { OTLPMetricExporter as OTLPProtoMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto';
 import { OTLPMetricExporter as OTLPHttpMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 import { PrometheusExporter as PrometheusMetricExporter } from '@opentelemetry/exporter-prometheus';
-import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
+import { AlwaysOnSampler, TracerProvider } from '@opentelemetry/sdk-trace';
 import {
   assertServiceInstanceIdIsUUID,
   assertServiceResource,
 } from './util/resource-assertions';
+import type { IdGenerator, SpanProcessor } from '@opentelemetry/sdk-trace';
 import {
   ConsoleSpanExporter,
   SimpleSpanProcessor,
   BatchSpanProcessor,
   NoopSpanProcessor,
-  IdGenerator,
   AlwaysOffSampler,
-  SpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
+} from '@opentelemetry/sdk-trace';
 import * as assert from 'assert';
 import * as Sinon from 'sinon';
 import { NodeSDK } from '../src';
+import type { DetectedResource } from '@opentelemetry/resources';
 import {
   envDetector,
   processDetector,
   hostDetector,
   serviceInstanceIdDetector,
-  DetectedResource,
   defaultResource,
 } from '@opentelemetry/resources';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
-import { logs } from '@opentelemetry/api-logs';
 import {
   SimpleLogRecordProcessor,
   InMemoryLogRecordExporter,
@@ -81,6 +67,13 @@ import { OTLPTraceExporter as OTLPGrpcTraceExporter } from '@opentelemetry/expor
 import { ZipkinExporter } from '@opentelemetry/exporter-zipkin';
 
 import { ATTR_HOST_NAME, ATTR_PROCESS_PID } from '../src/semconv';
+
+// The noop meter hands out shared singleton instruments, so these can be used
+// to check whether a self-observability metric is a noop without reaching into
+// the API's internals.
+const noopMeter = createNoopMeter();
+const NOOP_COUNTER_METRIC = noopMeter.createCounter('noop');
+const NOOP_HISTOGRAM_METRIC = noopMeter.createHistogram('noop');
 
 function assertDefaultContextManagerRegistered() {
   assert.ok(
@@ -97,7 +90,15 @@ function assertDefaultPropagatorRegistered() {
   ]);
 }
 
-describe('Node SDK', () => {
+function clearOTelEnv() {
+  for (const key of Object.keys(process.env)) {
+    if (key.startsWith('OTEL_')) {
+      delete process.env[key];
+    }
+  }
+}
+
+describe('NodeSDK', () => {
   let setGlobalTracerProviderSpy: Sinon.SinonSpy;
   let setGlobalLoggerProviderSpy: Sinon.SinonSpy;
 
@@ -113,7 +114,7 @@ describe('Node SDK', () => {
     setGlobalLoggerProviderSpy = Sinon.spy(logs, 'setGlobalLoggerProvider');
 
     // need to set these to none, since the default value is 'otlp'. Tests either
-    // provide exporters programatically or reset to an appropriate value.
+    // provide exporters programmatically or reset to an appropriate value.
     process.env.OTEL_TRACES_EXPORTER = 'none';
     process.env.OTEL_LOGS_EXPORTER = 'none';
     process.env.OTEL_METRICS_EXPORTER = 'none';
@@ -121,6 +122,8 @@ describe('Node SDK', () => {
 
   afterEach(() => {
     Sinon.restore();
+    delete process.env.OTEL_EXPORTER_PROMETHEUS_HOST;
+    delete process.env.OTEL_EXPORTER_PROMETHEUS_PORT;
   });
 
   describe('Basic Registration', () => {
@@ -203,8 +206,7 @@ describe('Node SDK', () => {
 
       assert.strictEqual(setGlobalTracerProviderSpy.callCount, 1);
       assert.ok(
-        setGlobalTracerProviderSpy.lastCall.args[0] instanceof
-          NodeTracerProvider
+        setGlobalTracerProviderSpy.lastCall.args[0] instanceof TracerProvider
       );
       await sdk.shutdown();
     });
@@ -226,8 +228,7 @@ describe('Node SDK', () => {
         'tracer provider should have changed once'
       );
       assert.ok(
-        setGlobalTracerProviderSpy.lastCall.args[0] instanceof
-          NodeTracerProvider
+        setGlobalTracerProviderSpy.lastCall.args[0] instanceof TracerProvider
       );
       await sdk.shutdown();
     });
@@ -238,8 +239,8 @@ describe('Node SDK', () => {
       const sdk = new NodeSDK({
         spanProcessors: [
           new NoopSpanProcessor(),
-          new SimpleSpanProcessor(exporter),
-          new BatchSpanProcessor(exporter),
+          new SimpleSpanProcessor({ exporter }),
+          new BatchSpanProcessor({ exporter }),
         ],
         autoDetectResources: false,
       });
@@ -249,11 +250,11 @@ describe('Node SDK', () => {
       assertDefaultContextManagerRegistered();
       assertDefaultPropagatorRegistered();
 
-      const nodeTracerProvider = setGlobalTracerProviderSpy.lastCall.args[0];
+      const tracerProvider = setGlobalTracerProviderSpy.lastCall.args[0];
       assert.strictEqual(setGlobalTracerProviderSpy.callCount, 1);
-      assert.ok(nodeTracerProvider instanceof NodeTracerProvider);
+      assert.ok(tracerProvider instanceof TracerProvider);
 
-      const spanProcessor = nodeTracerProvider['_activeSpanProcessor'] as any;
+      const spanProcessor = tracerProvider['_activeSpanProcessor'] as any;
 
       assert.ok(
         spanProcessor.constructor.name === 'MultiSpanProcessor',
@@ -283,7 +284,7 @@ describe('Node SDK', () => {
       });
 
       const sdk = new NodeSDK({
-        metricReader: metricReader,
+        metricReaders: [metricReader],
         autoDetectResources: false,
       });
 
@@ -343,62 +344,6 @@ describe('Node SDK', () => {
       await sdk.shutdown();
     });
 
-    it('should show deprecation warning when using metricReader option', async () => {
-      const exporter = new ConsoleMetricExporter();
-      const metricReader = new PeriodicExportingMetricReader({
-        exporter: exporter,
-        exportIntervalMillis: 100,
-        exportTimeoutMillis: 100,
-      });
-
-      const warnSpy = Sinon.spy(diag, 'warn');
-
-      const sdk = new NodeSDK({
-        metricReader: metricReader,
-        autoDetectResources: false,
-      });
-
-      sdk.start();
-
-      // Verify deprecation warning was shown
-      Sinon.assert.calledWith(
-        warnSpy,
-        "The 'metricReader' option is deprecated. Please use 'metricReaders' instead."
-      );
-
-      assert.ok(metrics.getMeterProvider() instanceof MeterProvider);
-
-      await sdk.shutdown();
-    });
-
-    it('should not show deprecation warning when using metricReaders option', async () => {
-      const exporter = new ConsoleMetricExporter();
-      const metricReader = new PeriodicExportingMetricReader({
-        exporter: exporter,
-        exportIntervalMillis: 100,
-        exportTimeoutMillis: 100,
-      });
-
-      const warnSpy = Sinon.spy(diag, 'warn');
-
-      const sdk = new NodeSDK({
-        metricReaders: [metricReader],
-        autoDetectResources: false,
-      });
-
-      sdk.start();
-
-      // Verify no metricReader deprecation warning was shown
-      Sinon.assert.neverCalledWith(
-        warnSpy,
-        "The 'metricReader' option is deprecated. Please use 'metricReaders' instead."
-      );
-
-      assert.ok(metrics.getMeterProvider() instanceof MeterProvider);
-
-      await sdk.shutdown();
-    });
-
     it('should not register meter provider when metricReaders is empty array', async () => {
       const sdk = new NodeSDK({
         metricReaders: [],
@@ -420,39 +365,55 @@ describe('Node SDK', () => {
       await sdk.shutdown();
     });
 
-    it('should register a meter provider to the tracer provider if both initialized and metrics enabled', async () => {
+    it('should configure components for SDK metrics if enabled', async () => {
       process.env.OTEL_NODE_EXPERIMENTAL_SDK_METRICS = 'true';
-      const exporter = new ConsoleMetricExporter();
-      const metricReader = new PeriodicExportingMetricReader({
-        exporter: exporter,
-        exportIntervalMillis: 100,
-        exportTimeoutMillis: 100,
-      });
+      process.env.OTEL_TRACES_EXPORTER = 'console';
+      process.env.OTEL_LOGS_EXPORTER = 'console';
+      process.env.OTEL_METRICS_EXPORTER = 'console';
 
-      const sdk = new NodeSDK({
-        metricReader: metricReader,
-        traceExporter: new ConsoleSpanExporter(),
-        autoDetectResources: false,
-      });
+      const sdk = new NodeSDK();
 
       sdk.start();
 
-      assertDefaultContextManagerRegistered();
-      assertDefaultPropagatorRegistered();
-
       assert.strictEqual(setGlobalTracerProviderSpy.callCount, 1);
       const tracerProvider = setGlobalTracerProviderSpy.lastCall.args[0];
-      assert.ok(tracerProvider instanceof NodeTracerProvider);
+      assert.ok(tracerProvider instanceof TracerProvider);
       assert.ok(
-        (tracerProvider as any)._config.meterProvider instanceof MeterProvider
+        (tracerProvider as any)._tracerOptions.meterProvider instanceof
+          MeterProvider
+      );
+      assert.notDeepEqual(
+        (tracerProvider as any)._activeSpanProcessor._spanProcessors[0]._metrics
+          .processedSpans,
+        NOOP_COUNTER_METRIC
       );
 
-      assert.ok(metrics.getMeterProvider() instanceof MeterProvider);
+      const loggerProvider = setGlobalLoggerProviderSpy.lastCall.args[0];
+      assert.notDeepEqual(
+        (loggerProvider as any)['_sharedState'].loggerMetrics.createdLogs,
+        NOOP_COUNTER_METRIC
+      );
+      assert.notDeepEqual(
+        (loggerProvider as any)['_sharedState'].registeredLogRecordProcessors[0]
+          ._metrics.processedLogs,
+        NOOP_COUNTER_METRIC
+      );
+
+      const meterProvider = metrics.getMeterProvider();
+      assert.ok(meterProvider instanceof MeterProvider);
+      assert.notDeepEqual(
+        (meterProvider as any)['_sharedState'].metricCollectors[0]._metricReader
+          ._selfObsMetrics.collectionDuration,
+        NOOP_HISTOGRAM_METRIC
+      );
 
       await sdk.shutdown();
     });
 
-    it('should not register a meter provider to the tracer provider if both initialized but metrics disabled', async () => {
+    it('should configure initialized components for SDK metrics if enabled', async () => {
+      process.env.OTEL_NODE_EXPERIMENTAL_SDK_METRICS = 'true';
+      process.env.OTEL_LOGS_EXPORTER = 'console';
+
       const exporter = new ConsoleMetricExporter();
       const metricReader = new PeriodicExportingMetricReader({
         exporter: exporter,
@@ -461,33 +422,93 @@ describe('Node SDK', () => {
       });
 
       const sdk = new NodeSDK({
-        metricReader: metricReader,
+        metricReaders: [metricReader],
         traceExporter: new ConsoleSpanExporter(),
         autoDetectResources: false,
       });
 
       sdk.start();
 
-      assertDefaultContextManagerRegistered();
-      assertDefaultPropagatorRegistered();
+      assert.strictEqual(setGlobalTracerProviderSpy.callCount, 1);
+      const tracerProvider = setGlobalTracerProviderSpy.lastCall.args[0];
+      assert.ok(tracerProvider instanceof TracerProvider);
+
+      const loggerProvider = setGlobalLoggerProviderSpy.lastCall.args[0];
+      assert.notDeepEqual(
+        (loggerProvider as any)['_sharedState'].loggerMetrics.createdLogs,
+        NOOP_COUNTER_METRIC
+      );
+      assert.notDeepEqual(
+        (loggerProvider as any)['_sharedState'].registeredLogRecordProcessors[0]
+          ._metrics.processedLogs,
+        NOOP_COUNTER_METRIC
+      );
+
+      assert.ok(metrics.getMeterProvider() instanceof MeterProvider);
+      assert.notDeepEqual(
+        (metricReader as any)._selfObsMetrics.collectionDuration,
+        NOOP_HISTOGRAM_METRIC
+      );
+
+      await sdk.shutdown();
+    });
+
+    it('should not configure components for SDK metrics if disabled', async () => {
+      const exporter = new ConsoleMetricExporter();
+      const metricReader = new PeriodicExportingMetricReader({
+        exporter: exporter,
+        exportIntervalMillis: 100,
+        exportTimeoutMillis: 100,
+      });
+
+      const sdk = new NodeSDK({
+        metricReaders: [metricReader],
+        traceExporter: new ConsoleSpanExporter(),
+        logRecordProcessors: [
+          new SimpleLogRecordProcessor({
+            exporter: new InMemoryLogRecordExporter(),
+          }),
+        ],
+        autoDetectResources: false,
+      });
+
+      sdk.start();
 
       assert.strictEqual(setGlobalTracerProviderSpy.callCount, 1);
       const tracerProvider = setGlobalTracerProviderSpy.lastCall.args[0];
-      assert.ok(tracerProvider instanceof NodeTracerProvider);
-      assert.equal((tracerProvider as any)._config.meterProvider, undefined);
+      const tracer = tracerProvider.getTracer('testing');
+      assert.deepEqual(
+        (tracer as any)._tracerMetrics.startedSpans,
+        NOOP_COUNTER_METRIC
+      );
+
+      const loggerProvider = setGlobalLoggerProviderSpy.lastCall.args[0];
+      assert.deepEqual(
+        (loggerProvider as any)['_sharedState'].loggerMetrics.createdLogs,
+        NOOP_COUNTER_METRIC
+      );
+      assert.deepEqual(
+        (loggerProvider as any)['_sharedState'].registeredLogRecordProcessors[0]
+          ._metrics.processedLogs,
+        NOOP_COUNTER_METRIC
+      );
 
       assert.ok(metrics.getMeterProvider() instanceof MeterProvider);
+      assert.deepEqual(
+        (metricReader as any)._selfObsMetrics.collectionDuration,
+        NOOP_HISTOGRAM_METRIC
+      );
 
       await sdk.shutdown();
     });
 
     it('should register a logger provider if a log record processor is provided', async () => {
       const logRecordExporter = new InMemoryLogRecordExporter();
-      const logRecordProcessor = new SimpleLogRecordProcessor(
-        logRecordExporter
-      );
+      const logRecordProcessor = new SimpleLogRecordProcessor({
+        exporter: logRecordExporter,
+      });
       const sdk = new NodeSDK({
-        logRecordProcessor: logRecordProcessor,
+        logRecordProcessors: [logRecordProcessor],
         autoDetectResources: false,
       });
 
@@ -510,12 +531,12 @@ describe('Node SDK', () => {
 
     it('should register a logger provider if multiple log record processors are provided', async () => {
       const logRecordExporter = new InMemoryLogRecordExporter();
-      const simpleLogRecordProcessor = new SimpleLogRecordProcessor(
-        logRecordExporter
-      );
-      const batchLogRecordProcessor = new BatchLogRecordProcessor(
-        logRecordExporter
-      );
+      const simpleLogRecordProcessor = new SimpleLogRecordProcessor({
+        exporter: logRecordExporter,
+      });
+      const batchLogRecordProcessor = new BatchLogRecordProcessor({
+        exporter: logRecordExporter,
+      });
       const sdk = new NodeSDK({
         logRecordProcessors: [
           simpleLogRecordProcessor,
@@ -548,7 +569,8 @@ describe('Node SDK', () => {
 
     it('should register a context manager if only a context manager is provided', async () => {
       // arrange
-      const expectedContextManager = new AsyncHooksContextManager();
+      class MycontextManager extends AsyncLocalStorageContextManager {}
+      const expectedContextManager = new MycontextManager();
       const sdk = new NodeSDK({
         contextManager: expectedContextManager,
       });
@@ -663,7 +685,7 @@ describe('Node SDK', () => {
     });
 
     const sdk = new NodeSDK({
-      metricReader: metricReader,
+      metricReaders: [metricReader],
       views: [
         {
           name: 'test-view',
@@ -715,6 +737,39 @@ describe('Node SDK', () => {
 
     await sdk.shutdown();
     delete process.env.OTEL_TRACES_EXPORTER;
+  });
+
+  describe('shutdown', () => {
+    it('should wait for every provider before rejecting', async () => {
+      const failure = new Error('final export failed');
+      let meterProviderFinished = false;
+      Sinon.stub(TracerProvider.prototype, 'shutdown').rejects(failure);
+      Sinon.stub(MeterProvider.prototype, 'shutdown').callsFake(
+        () =>
+          new Promise<void>(resolve =>
+            setTimeout(() => {
+              meterProviderFinished = true;
+              resolve();
+            }, 10)
+          )
+      );
+      const sdk = new NodeSDK({
+        spanProcessors: [new NoopSpanProcessor()],
+        metricReaders: [
+          new PeriodicExportingMetricReader({
+            exporter: new ConsoleMetricExporter(),
+          }),
+        ],
+        autoDetectResources: false,
+      });
+      sdk.start();
+
+      await assert.rejects(sdk.shutdown(), error => {
+        assert.strictEqual(error, failure);
+        assert.strictEqual(meterProviderFinished, true);
+        return true;
+      });
+    });
   });
 
   describe('detectResources', async () => {
@@ -984,10 +1039,20 @@ describe('Node SDK', () => {
     });
   });
 
-  describe('configureServiceInstanceId', async () => {
+  describe('service.instance.id resource attribute', async () => {
     afterEach(function () {
       delete process.env.OTEL_NODE_RESOURCE_DETECTORS;
       delete process.env.OTEL_RESOURCE_ATTRIBUTES;
+    });
+
+    it('should be added by default', async () => {
+      const sdk = new NodeSDK();
+      sdk.start();
+      const resource = sdk['_resource'];
+      await resource.waitForAsyncAttributes?.();
+
+      assertServiceInstanceIdIsUUID(resource);
+      await sdk.shutdown();
     });
 
     it('should configure service instance id via OTEL_RESOURCE_ATTRIBUTES env var', async () => {
@@ -1056,7 +1121,7 @@ describe('Node SDK', () => {
       await sdk.shutdown();
     });
 
-    it('should configure service instance id with service instance id from env variable taking priority over random UUID, based on order', async () => {
+    it('service.instance.id from "env" detector wins if it is last', async () => {
       process.env.OTEL_RESOURCE_ATTRIBUTES =
         'service.instance.id=custom-service,service.name=my-service';
       process.env.OTEL_NODE_RESOURCE_DETECTORS = 'serviceinstance,env';
@@ -1075,7 +1140,7 @@ describe('Node SDK', () => {
       await sdk.shutdown();
     });
 
-    it('should configure service instance id with service instance id from env variable taking priority over random UUID, based on order', async () => {
+    it('"serviceinstance" detector beats "env" if it is last', async () => {
       process.env.OTEL_RESOURCE_ATTRIBUTES =
         'service.instance.id=custom-service,service.name=my-service';
       process.env.OTEL_NODE_RESOURCE_DETECTORS = 'env,serviceinstance';
@@ -1122,7 +1187,7 @@ describe('Node SDK', () => {
       });
 
       const sdk = new NodeSDK({
-        metricReader: metricReader,
+        metricReaders: [metricReader],
         autoDetectResources: false,
       });
       sdk.start();
@@ -1180,10 +1245,12 @@ describe('Node SDK', () => {
 
     it('should configure IdGenerator via config', async () => {
       const idGenerator = new CustomIdGenerator();
-      const spanProcessor = new SimpleSpanProcessor(new ConsoleSpanExporter());
+      const spanProcessor = new SimpleSpanProcessor({
+        exporter: new ConsoleSpanExporter(),
+      });
       const sdk = new NodeSDK({
         idGenerator,
-        spanProcessor,
+        spanProcessors: [spanProcessor],
       });
       sdk.start();
 
@@ -1348,9 +1415,9 @@ describe('Node SDK', () => {
       process.env.OTEL_LOGRECORD_ATTRIBUTE_VALUE_LENGTH_LIMIT = '10';
 
       const logRecordExporter = new InMemoryLogRecordExporter();
-      const logRecordProcessor = new SimpleLogRecordProcessor(
-        logRecordExporter
-      );
+      const logRecordProcessor = new SimpleLogRecordProcessor({
+        exporter: logRecordExporter,
+      });
       const sdk = new NodeSDK({
         logRecordProcessors: [logRecordProcessor],
         autoDetectResources: false,
@@ -1661,14 +1728,43 @@ describe('Node SDK', () => {
 
     it('should use prometheus if that is set', async () => {
       process.env.OTEL_METRICS_EXPORTER = 'prometheus';
+      process.env.OTEL_EXPORTER_PROMETHEUS_HOST = '127.0.0.1';
+      process.env.OTEL_EXPORTER_PROMETHEUS_PORT = '1234';
       delete process.env.OTEL_EXPORTER_OTLP_METRICS_PROTOCOL;
+      const startServerStub = Sinon.stub(
+        PrometheusMetricExporter.prototype,
+        'startServer'
+      ).resolves();
       const sdk = new NodeSDK();
       sdk.start();
       const meterProvider = metrics.getMeterProvider();
       const sharedState = (meterProvider as any)['_sharedState'];
-      assert.ok(
-        sharedState.metricCollectors[0]._metricReader instanceof
-          PrometheusMetricExporter
+      const metricReader = sharedState.metricCollectors[0]._metricReader;
+      assert.ok(metricReader instanceof PrometheusMetricExporter);
+      assert.strictEqual(metricReader['_host'], '127.0.0.1');
+      assert.strictEqual(metricReader['_port'], 1234);
+      Sinon.assert.calledOnce(startServerStub);
+      await sdk.shutdown();
+    });
+
+    it('should use prometheus defaults for invalid environment values', async () => {
+      process.env.OTEL_METRICS_EXPORTER = 'prometheus';
+      process.env.OTEL_EXPORTER_PROMETHEUS_HOST = ' ';
+      process.env.OTEL_EXPORTER_PROMETHEUS_PORT = 'invalid';
+      delete process.env.OTEL_EXPORTER_OTLP_METRICS_PROTOCOL;
+      Sinon.stub(PrometheusMetricExporter.prototype, 'startServer').resolves();
+      const sdk = new NodeSDK();
+      sdk.start();
+      const meterProvider = metrics.getMeterProvider();
+      const sharedState = (meterProvider as any)['_sharedState'];
+      const metricReader = sharedState.metricCollectors[0]._metricReader;
+      assert.strictEqual(
+        metricReader['_host'],
+        PrometheusMetricExporter.DEFAULT_OPTIONS.host
+      );
+      assert.strictEqual(
+        metricReader['_port'],
+        PrometheusMetricExporter.DEFAULT_OPTIONS.port
       );
       await sdk.shutdown();
     });
@@ -1715,7 +1811,7 @@ describe('Node SDK', () => {
     const getSdkSpanProcessors = (sdk: NodeSDK) => {
       const tracerProvider = sdk['_tracerProvider'];
 
-      assert.ok(tracerProvider instanceof NodeTracerProvider);
+      assert.ok(tracerProvider instanceof TracerProvider);
 
       const activeSpanProcessor = tracerProvider['_activeSpanProcessor'];
 
@@ -1768,10 +1864,10 @@ describe('Node SDK', () => {
     });
 
     it('should ignore default env exporter when user provides span processor in sdk config', async () => {
-      const traceExporter = new ConsoleSpanExporter();
-      const spanProcessor = new SimpleSpanProcessor(traceExporter);
+      const exporter = new ConsoleSpanExporter();
+      const spanProcessor = new SimpleSpanProcessor({ exporter });
       const sdk = new NodeSDK({
-        spanProcessor,
+        spanProcessors: [spanProcessor],
       });
       sdk.start();
       const listOfProcessors = getSdkSpanProcessors(sdk);
@@ -1808,7 +1904,8 @@ describe('Node SDK', () => {
       const listOfProcessors = getSdkSpanProcessors(sdk);
 
       assert.ok(
-        sdk['_tracerProvider']!['_config']?.sampler instanceof AlwaysOffSampler
+        sdk['_tracerProvider']!['_tracerOptions']?.sampler instanceof
+          AlwaysOffSampler
       );
       assert.strictEqual(listOfProcessors.length, 1);
       assert.ok(listOfProcessors[0] instanceof SimpleSpanProcessor);
@@ -1833,7 +1930,7 @@ describe('Node SDK', () => {
       await sdk.shutdown();
     });
 
-    it('sohuld use exporter and processor from env, signal specific env for protocol takes precedence', async () => {
+    it('should use exporter and processor from env, signal specific env for protocol takes precedence', async () => {
       process.env.OTEL_TRACES_EXPORTER = 'otlp';
       process.env.OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf';
       process.env.OTEL_EXPORTER_OTLP_TRACES_PROTOCOL = 'grpc';
@@ -2024,6 +2121,144 @@ describe('Node SDK', () => {
       assert.ok(
         listOfProcessors[1]['_exporter'] instanceof OTLPProtoTraceExporter
       );
+      await sdk.shutdown();
+    });
+  });
+
+  describe('configure sampler', async () => {
+    beforeEach(function () {
+      // Undo some of the env setup in the top-level `beforeEach`.
+      clearOTelEnv();
+    });
+    afterEach(function () {
+      clearOTelEnv();
+    });
+
+    it('should configure default sampler', async () => {
+      const sdk = new NodeSDK();
+      sdk.start();
+
+      const tracer = trace.getTracer('test');
+      const samplerRepr = (tracer as any)._sampler.toString();
+      assert.equal(
+        samplerRepr,
+        'ParentBased{root=AlwaysOnSampler, remoteParentSampled=AlwaysOnSampler, remoteParentNotSampled=AlwaysOffSampler, localParentSampled=AlwaysOnSampler, localParentNotSampled=AlwaysOffSampler}'
+      );
+
+      await sdk.shutdown();
+    });
+
+    it('should use given sampler', async () => {
+      const sdk = new NodeSDK({
+        sampler: new AlwaysOffSampler(),
+      });
+      sdk.start();
+
+      const tracer = trace.getTracer('test');
+      const samplerRepr = (tracer as any)._sampler.toString();
+      assert.equal(samplerRepr, 'AlwaysOffSampler');
+
+      await sdk.shutdown();
+    });
+
+    it('should use sampler from env', async () => {
+      process.env.OTEL_TRACES_SAMPLER = 'traceidratio';
+      process.env.OTEL_TRACES_SAMPLER_ARG = '0.42';
+      const sdk = new NodeSDK();
+      sdk.start();
+
+      const tracer = trace.getTracer('test');
+      const samplerRepr = (tracer as any)._sampler.toString();
+      assert.equal(samplerRepr, 'TraceIdRatioBased{0.42}');
+
+      await sdk.shutdown();
+    });
+
+    it('given sampler should win over env', async () => {
+      process.env.OTEL_TRACES_SAMPLER = 'traceidratio';
+      process.env.OTEL_TRACES_SAMPLER_ARG = '0.42';
+      const sdk = new NodeSDK({
+        sampler: new AlwaysOnSampler(),
+      });
+      sdk.start();
+
+      const tracer = trace.getTracer('test');
+      const samplerRepr = (tracer as any)._sampler.toString();
+      assert.equal(samplerRepr, 'AlwaysOnSampler');
+
+      await sdk.shutdown();
+    });
+  });
+
+  describe('configure spanLimits', async () => {
+    beforeEach(function () {
+      // Undo some of the env setup in the top-level `beforeEach`.
+      clearOTelEnv();
+    });
+    afterEach(function () {
+      clearOTelEnv();
+    });
+
+    it('should configure default span limits', async () => {
+      const sdk = new NodeSDK();
+      sdk.start();
+
+      const tracer = trace.getTracer('test');
+      const spanLimits = (tracer as any)._spanLimits;
+      assert.deepStrictEqual(spanLimits, {
+        attributeCountLimit: 128,
+        attributePerEventCountLimit: 128,
+        attributePerLinkCountLimit: 128,
+        attributeValueLengthLimit: Infinity,
+        eventCountLimit: 128,
+        linkCountLimit: 128,
+      });
+
+      await sdk.shutdown();
+    });
+
+    it('should use given spanLimits and envvars', async () => {
+      process.env.OTEL_ATTRIBUTE_COUNT_LIMIT = '42'; // loses to `attributeCountLimit` arg
+      process.env.OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT = '12';
+      process.env.OTEL_SPAN_ATTRIBUTE_PER_LINK_COUNT_LIMIT = '13';
+      const sdk = new NodeSDK({
+        spanLimits: {
+          attributeCountLimit: 10,
+          attributePerEventCountLimit: 11,
+        },
+      });
+      sdk.start();
+
+      const tracer = trace.getTracer('test');
+      const spanLimits = (tracer as any)._spanLimits;
+      assert.deepStrictEqual(spanLimits, {
+        attributeCountLimit: 10,
+        attributePerEventCountLimit: 11,
+        attributePerLinkCountLimit: 13,
+        attributeValueLengthLimit: 12,
+        eventCountLimit: 128,
+        linkCountLimit: 128,
+      });
+
+      await sdk.shutdown();
+    });
+  });
+
+  describe('configure BatchSpanProcessor from env', async () => {
+    beforeEach(clearOTelEnv);
+    afterEach(clearOTelEnv);
+
+    it('should configure using OTEL_BSP_ env vars', async () => {
+      process.env.OTEL_BSP_MAX_QUEUE_SIZE = '1000';
+      const sdk = new NodeSDK();
+      sdk.start();
+
+      const tracer = trace.getTracer('test');
+      const bsp = (tracer as any)._spanProcessor._spanProcessors[0];
+      assert.strictEqual(bsp._maxQueueSize, 1000); // from env
+      assert.strictEqual(bsp._maxExportBatchSize, 512); // default value
+      assert.ok(bsp instanceof BatchSpanProcessor);
+
       await sdk.shutdown();
     });
   });

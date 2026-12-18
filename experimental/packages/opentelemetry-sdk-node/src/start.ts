@@ -1,160 +1,339 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
+
+import type { ConfigurationModel } from '@opentelemetry/sdk-config';
 import {
-  ConfigFactory,
-  ConfigurationModel,
-  createConfigFactory,
-} from '@opentelemetry/configuration';
+  parseConfigFile,
+  createConfigProvider,
+} from '@opentelemetry/sdk-config';
+import type { ConfigProvider } from '@opentelemetry/api-config';
+import { config as configApi } from '@opentelemetry/api-config';
+import type { ContextManager, TextMapPropagator } from '@opentelemetry/api';
 import {
   context,
   diag,
   DiagConsoleLogger,
+  logs,
+  metrics,
+  trace,
   propagation,
 } from '@opentelemetry/api';
-import {
-  getInstanceID,
-  getLogRecordProcessorsFromConfiguration,
-  getPropagatorFromConfiguration,
-  getResourceDetectorsFromConfiguration,
-  getResourceFromConfiguration,
-} from './utils';
 import { registerInstrumentations } from '@opentelemetry/instrumentation';
-import type { SDKComponents, SDKOptions } from './types';
-import { LoggerProvider } from '@opentelemetry/sdk-logs';
-import { logs } from '@opentelemetry/api-logs';
-import {
-  defaultResource,
-  detectResources,
-  Resource,
-  ResourceDetectionConfig,
-  ResourceDetector,
-  resourceFromAttributes,
-} from '@opentelemetry/resources';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
-import { ATTR_SERVICE_INSTANCE_ID } from './semconv';
+import {
+  diagLogLevelFromString,
+  getBooleanFromEnv,
+  getStringFromEnv,
+} from '@opentelemetry/core';
+import type { MeterProvider } from '@opentelemetry/sdk-metrics';
+import type { TracerProvider } from '@opentelemetry/sdk-trace';
+import type { LoggerProvider } from '@opentelemetry/sdk-logs';
+import type {
+  StartSdkFromConfigOptions,
+  StartSdkFromEnvOptions,
+  StartSdkOptions,
+} from './types';
+import { diagLogLevelFromSeverityNumberConfig } from './diag';
+import {
+  createLoggerProviderFromOptsAndEnv,
+  createMeterProviderFromOptsAndEnv,
+  createPropagatorFromOptsAndEnv,
+  createResourceFromOptsAndEnv,
+  createTracerProviderFromOptsAndEnv,
+} from './create-from-env';
+import {
+  createLoggerProviderFromConfig,
+  createMeterProviderFromConfig,
+  createPropagatorFromConfig,
+  createResourceFromConfig,
+  createTracerProviderFromConfig,
+  getBuiltinComponentProviderRegistry,
+} from './create-from-config';
+import type { ComponentProviderRegistry } from './component-provider';
+import { mergeComponentProviderRegistries } from './component-provider';
+import { settleAll } from './settle-all';
+
+interface SdkComponents {
+  configProvider?: ConfigProvider;
+  contextManager?: ContextManager;
+  loggerProvider?: LoggerProvider;
+  meterProvider?: MeterProvider;
+  tracerProvider?: TracerProvider;
+  propagator?: TextMapPropagator;
+}
+
+interface NodeSdk {
+  shutdown: () => Promise<void>;
+}
+
+// Exported for testing.
+export const NOOP_SDK: NodeSdk = {
+  shutdown: async () => {},
+};
+
+/**
+ * @deprecated use `startNodeSdk`
+ */
+export function startNodeSDK(sdkOptions?: StartSdkOptions): NodeSdk {
+  return startNodeSdk(sdkOptions);
+}
 
 /**
  * @experimental Function to start the OpenTelemetry Node SDK
  * @param sdkOptions
  */
-export function startNodeSDK(sdkOptions: SDKOptions): {
-  shutdown: () => Promise<void>;
-} {
-  const configFactory: ConfigFactory = createConfigFactory();
-  const config = configFactory.getConfigModel();
+export function startNodeSdk(sdkOptions?: StartSdkOptions): NodeSdk {
+  const configFile = getStringFromEnv('OTEL_CONFIG_FILE');
+  if (configFile) {
+    return startNodeSdkFromConfig({
+      ...(sdkOptions as StartSdkFromConfigOptions),
+      configFile,
+    });
+  } else {
+    return startNodeSdkFromEnv(sdkOptions as StartSdkFromEnvOptions);
+  }
+}
 
-  if (config.disabled) {
-    diag.info('OpenTelemetry SDK is disabled');
+function startNodeSdkFromEnv(opts?: StartSdkFromEnvOptions): NodeSdk {
+  if (getBooleanFromEnv('OTEL_SDK_DISABLED')) {
     return NOOP_SDK;
   }
-  if (config.log_level != null) {
-    diag.setLogger(new DiagConsoleLogger(), { logLevel: config.log_level });
+
+  const logLevelStr =
+    opts?.logLevel ?? getStringFromEnv('OTEL_LOG_LEVEL') ?? 'info';
+  const logLevel = diagLogLevelFromString(logLevelStr);
+  diag.setLogger(new DiagConsoleLogger(), { logLevel });
+
+  const instrumentations = opts?.instrumentations?.flat();
+  if (instrumentations) {
+    registerInstrumentations({ instrumentations });
   }
 
-  registerInstrumentations({
-    instrumentations: sdkOptions?.instrumentations?.flat() ?? [],
-  });
+  interface Shutdownable {
+    shutdown: () => Promise<void>;
+  }
+  const toShutdown: Shutdownable[] = [];
 
-  const components = create(config, sdkOptions);
-  context.setGlobalContextManager(components.contextManager);
+  try {
+    const contextManager = new AsyncLocalStorageContextManager();
+    contextManager.enable();
+    const propagator = createPropagatorFromOptsAndEnv(opts);
+    const resource = createResourceFromOptsAndEnv(opts);
+
+    // While SDK metrics are unstable, we require an opt-in.
+    // https://opentelemetry.io/docs/specs/semconv/otel/sdk-metrics/
+    const sdkMetricsEnabled = getBooleanFromEnv(
+      'OTEL_NODE_EXPERIMENTAL_SDK_METRICS'
+    );
+
+    const meterProvider = createMeterProviderFromOptsAndEnv(
+      resource,
+      opts,
+      sdkMetricsEnabled
+    );
+    if (meterProvider) {
+      toShutdown.push(meterProvider);
+    }
+
+    const tracerProvider = createTracerProviderFromOptsAndEnv(
+      resource,
+      opts,
+      sdkMetricsEnabled ? meterProvider : undefined
+    );
+    if (tracerProvider) {
+      toShutdown.push(tracerProvider);
+    }
+
+    const loggerProvider = createLoggerProviderFromOptsAndEnv(
+      resource,
+      opts,
+      sdkMetricsEnabled ? meterProvider : undefined
+    );
+    if (loggerProvider) {
+      toShutdown.push(loggerProvider);
+    }
+
+    // Register all SDK components with the API. Do this at the end to avoid
+    // registering any if creating one fails.
+    context.setGlobalContextManager(contextManager);
+    if (propagator) {
+      propagation.setGlobalPropagator(propagator);
+    }
+    if (meterProvider) {
+      metrics.setGlobalMeterProvider(meterProvider);
+      if (instrumentations) {
+        // Workaround not having a delegating MeterProvider.  This code is
+        // obsolete with https://github.com/open-telemetry/opentelemetry-js/issues/3622
+        for (const instr of instrumentations) {
+          instr.setMeterProvider(metrics.getMeterProvider());
+        }
+      }
+    }
+    if (tracerProvider) {
+      trace.setGlobalTracerProvider(tracerProvider);
+    }
+    if (loggerProvider) {
+      logs.setGlobalLoggerProvider(loggerProvider);
+    }
+  } catch (createErr) {
+    // Shutdown any SDK components that were created before the error.
+    toShutdown.map(ts => {
+      void ts.shutdown();
+    });
+    diag.error(
+      `Could not create OpenTelemetry SDK, SDK will not be setup: ${createErr.message}`
+    );
+    return NOOP_SDK;
+  }
+
+  const shutdownFn = () => settleAll(toShutdown.map(ts => () => ts.shutdown()));
+  return { shutdown: shutdownFn };
+}
+
+function startNodeSdkFromConfig(opts: StartSdkFromConfigOptions): NodeSdk {
+  const reg = mergeComponentProviderRegistries(
+    getBuiltinComponentProviderRegistry(),
+    opts.componentProviderRegistries
+  );
+
+  let config: ConfigurationModel;
+  try {
+    config = parseConfigFile(opts.configFile);
+    if (opts.customizeConfig) {
+      opts.customizeConfig(config);
+    }
+  } catch (configErr) {
+    // Set the diag logger, otherwise the diag.error will typically not be shown.
+    const logLevel = diagLogLevelFromSeverityNumberConfig();
+    diag.setLogger(new DiagConsoleLogger(), { logLevel });
+    diag.error(
+      `Could not load OpenTelemetry configuration, SDK will not be setup: ${configErr.message}`
+    );
+    return NOOP_SDK;
+  }
+
+  if (config.disabled) {
+    return NOOP_SDK;
+  }
+
+  const logLevel = diagLogLevelFromSeverityNumberConfig(config.log_level);
+  diag.setLogger(new DiagConsoleLogger(), { logLevel });
+
+  let components: SdkComponents;
+  try {
+    components = createFromConfig(reg, config);
+  } catch (createErr) {
+    diag.error(
+      `Could not create OpenTelemetry SDK from configuration, SDK will not be setup: ${createErr.message}`
+    );
+    return NOOP_SDK;
+  }
+  if (components.contextManager) {
+    context.setGlobalContextManager(components.contextManager);
+  }
+  if (components.configProvider) {
+    configApi.setGlobalConfigProvider(components.configProvider);
+  }
   if (components.loggerProvider) {
     logs.setGlobalLoggerProvider(components.loggerProvider);
+  }
+  if (components.meterProvider) {
+    metrics.setGlobalMeterProvider(components.meterProvider);
+  }
+  if (components.tracerProvider) {
+    trace.setGlobalTracerProvider(components.tracerProvider);
   }
   if (components.propagator) {
     propagation.setGlobalPropagator(components.propagator);
   }
 
-  const shutdownFn = async () => {
-    const promises: Promise<unknown>[] = [];
-    if (components.loggerProvider) {
-      promises.push(components.loggerProvider.shutdown());
+  // Register instrumentations after the global ConfigProvider is set, so each
+  // instrumentation can read its declarative config from it.
+  registerInstrumentations({
+    instrumentations: opts.instrumentations?.flat() ?? [],
+  });
+
+  const shutdownFn = () => {
+    const shutdowns: Array<() => Promise<void>> = [];
+    for (const provider of [
+      components.loggerProvider,
+      components.meterProvider,
+      components.tracerProvider,
+    ]) {
+      if (provider) {
+        shutdowns.push(() => provider.shutdown());
+      }
     }
-    await Promise.all(promises);
+    return settleAll(shutdowns);
   };
   return { shutdown: shutdownFn };
 }
-const NOOP_SDK = {
-  shutdown: async () => {},
-};
 
 /**
  * Interpret configuration model and return SDK components.
  */
-function create(
-  config: ConfigurationModel,
-  sdkOptions: SDKOptions
-): SDKComponents {
-  const defaultContextManager = new AsyncLocalStorageContextManager();
-  defaultContextManager.enable();
-  const components: SDKComponents = {
-    contextManager: defaultContextManager,
-  };
-  const resource = setupResource(config, sdkOptions);
+function createFromConfig(
+  reg: ComponentProviderRegistry,
+  config: ConfigurationModel
+): SdkComponents {
+  const components: SdkComponents = {};
 
-  const propagator =
-    sdkOptions?.textMapPropagator === null
-      ? null
-      : (sdkOptions?.textMapPropagator ??
-        getPropagatorFromConfiguration(config));
-  if (propagator) {
-    components.propagator = propagator;
+  try {
+    components.contextManager = new AsyncLocalStorageContextManager();
+    components.contextManager.enable();
+
+    const resource = createResourceFromConfig(reg, config.resource);
+
+    if (config.propagator) {
+      components.propagator = createPropagatorFromConfig(
+        reg,
+        config.propagator
+      );
+    }
+
+    components.configProvider = createConfigProvider(config);
+
+    if (config.logger_provider) {
+      components.loggerProvider = createLoggerProviderFromConfig(
+        reg,
+        resource,
+        config.logger_provider,
+        config.attribute_limits
+      );
+    }
+
+    if (config.meter_provider) {
+      components.meterProvider = createMeterProviderFromConfig(
+        reg,
+        resource,
+        config.meter_provider
+      );
+    }
+
+    if (config.tracer_provider) {
+      components.tracerProvider = createTracerProviderFromConfig(
+        reg,
+        resource,
+        config.tracer_provider,
+        config.attribute_limits
+      );
+    }
+
+    return components;
+  } catch (createErr) {
+    // Clean up any SDK components that were created before the error.
+    if (components.loggerProvider) {
+      void components.loggerProvider.shutdown();
+    }
+    if (components.meterProvider) {
+      void components.meterProvider.shutdown();
+    }
+    if (components.tracerProvider) {
+      void components.tracerProvider.shutdown();
+    }
+
+    throw createErr;
   }
-
-  const logProcessors = getLogRecordProcessorsFromConfiguration(config);
-  if (logProcessors) {
-    const loggerProvider = new LoggerProvider({
-      resource: resource,
-      processors: logProcessors,
-    });
-    components.loggerProvider = loggerProvider;
-  }
-
-  return components;
-}
-
-export function setupResource(
-  config: ConfigurationModel,
-  sdkOptions: SDKOptions
-): Resource {
-  let resource: Resource =
-    getResourceFromConfiguration(config) ?? defaultResource();
-  let resourceDetectors: ResourceDetector[] = [];
-
-  if (sdkOptions.resourceDetectors != null) {
-    resourceDetectors = sdkOptions.resourceDetectors;
-  } else if (config.node_resource_detectors) {
-    resourceDetectors = getResourceDetectorsFromConfiguration(config);
-  }
-
-  if (resourceDetectors.length > 0) {
-    const internalConfig: ResourceDetectionConfig = {
-      detectors: resourceDetectors,
-    };
-    resource = resource.merge(detectResources(internalConfig));
-  }
-
-  const instanceId = getInstanceID(config);
-  resource =
-    instanceId === undefined
-      ? resource
-      : resource.merge(
-          resourceFromAttributes({
-            [ATTR_SERVICE_INSTANCE_ID]: instanceId,
-          })
-        );
-
-  return resource;
 }

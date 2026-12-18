@@ -19,16 +19,19 @@
       "path": "../../../packages/opentelemetry-core"
     },
     {
-      "path": "../../../packages/opentelemetry-sdk-trace-base"
-    },
-    {
-      "path": "../../../packages/opentelemetry-sdk-trace-node"
-    },
-    {
       "path": "../../../packages/sdk-metrics"
     },
     {
+      "path": "../../../packages/sdk-trace"
+    },
+    {
       "path": "../../../semantic-conventions"
+    },
+    {
+      "path": "../api-config"
+    },
+    {
+      "path": "../sdk-config"
     },
     {
       "path": "../opentelemetry-instrumentation"

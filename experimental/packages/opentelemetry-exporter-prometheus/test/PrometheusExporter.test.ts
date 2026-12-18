@@ -1,20 +1,9 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Counter, Meter, ObservableResult } from '@opentelemetry/api';
+import type { Counter, Meter, ObservableResult } from '@opentelemetry/api';
 import { MeterProvider } from '@opentelemetry/sdk-metrics';
 import * as assert from 'assert';
 import * as sinon from 'sinon';
@@ -28,7 +17,7 @@ import {
   serviceName,
   mockedHrTimeMs,
 } from './util';
-import { SinonStubbedInstance } from 'sinon';
+import type { SinonStubbedInstance } from 'sinon';
 
 const infoLine = `target_info{service_name="${serviceName}",telemetry_sdk_language="${sdkLanguage}",telemetry_sdk_name="${sdkName}",telemetry_sdk_version="${sdkVersion}"} 1`;
 
@@ -55,6 +44,7 @@ describe('PrometheusExporter', () => {
   describe('constructor', () => {
     it('should construct an exporter', async () => {
       const exporter = new PrometheusExporter();
+      await exporter.startServer();
       assert.ok(typeof exporter.startServer === 'function');
       assert.ok(typeof exporter.shutdown === 'function');
       await exporter.shutdown();
@@ -106,6 +96,7 @@ describe('PrometheusExporter', () => {
       const port = PrometheusExporter.DEFAULT_OPTIONS.port;
       const endpoint = PrometheusExporter.DEFAULT_OPTIONS.endpoint;
       const exporter = new PrometheusExporter();
+      await exporter.startServer();
       const url = `http://localhost:${port}${endpoint}`;
       await request(url);
       await exporter.shutdown();
@@ -119,6 +110,7 @@ describe('PrometheusExporter', () => {
         port,
         endpoint,
       });
+      await exporter.startServer();
       const url = `http://localhost:${port}${endpoint}`;
       await request(url);
       await exporter.shutdown();
@@ -134,14 +126,20 @@ describe('PrometheusExporter', () => {
       sinon.assert.calledOnce(mockServer.unref);
     });
 
-    it('should listen on environmentally set host and port', () => {
+    it('should not read host and port from the environment', () => {
       process.env.OTEL_EXPORTER_PROMETHEUS_HOST = '127.0.0.1';
       process.env.OTEL_EXPORTER_PROMETHEUS_PORT = '1234';
-      const exporter = new PrometheusExporter({}, async () => {
-        await exporter.shutdown();
+      const exporter = new PrometheusExporter({
+        preventServerStart: true,
       });
-      assert.strictEqual(exporter['_host'], '127.0.0.1');
-      assert.strictEqual(exporter['_port'], 1234);
+      assert.strictEqual(
+        exporter['_host'],
+        PrometheusExporter.DEFAULT_OPTIONS.host
+      );
+      assert.strictEqual(
+        exporter['_port'],
+        PrometheusExporter.DEFAULT_OPTIONS.port
+      );
     });
 
     it('should not require endpoints to start with a slash', async () => {
@@ -165,9 +163,20 @@ describe('PrometheusExporter', () => {
         port,
         endpoint,
       });
+      await exporter.startServer();
       const url = `http://localhost:${port}/invalid`;
 
       await assert.rejects(request(url), { statusCode: 404 });
+      await exporter.shutdown();
+    });
+
+    it('should serve metrics when host is an IPv6 address', async () => {
+      const port = 9913;
+      const exporter = new PrometheusExporter({ host: '::', port });
+      await exporter.startServer();
+      const url = `http://localhost:${port}/metrics`;
+
+      await request(url);
       await exporter.shutdown();
     });
 
@@ -196,6 +205,41 @@ describe('PrometheusExporter', () => {
       sinon.assert.calledOnce(mockResponse.end);
       assert.strictEqual(mockResponse.statusCode, 200);
     });
+
+    it('should respond with 500 when the serializer throws', async () => {
+      const exporter = new PrometheusExporter({ preventServerStart: true });
+      const meterProvider = new MeterProvider({ readers: [exporter] });
+      meterProvider.getMeter('test').createCounter('c').add(1);
+      sinon
+        .stub((exporter as any)._serializer, 'serialize')
+        .throws(new RangeError('Invalid string length'));
+      const mockRequest = {} as http.IncomingMessage;
+      let endBody: unknown;
+      let resolve: () => void;
+      const deferred = new Promise<void>(res => {
+        resolve = res;
+      });
+      const mockResponse = {
+        statusCode: 0,
+        setHeader() {},
+        end(body?: unknown) {
+          endBody = body;
+          resolve();
+        },
+      } as unknown as http.ServerResponse;
+      try {
+        exporter.getMetricsRequestHandler(mockRequest, mockResponse);
+        await deferred;
+        assert.ok(
+          typeof endBody === 'string' &&
+            endBody.includes('failed to serialize metrics'),
+          `expected body to describe the failure, got ${JSON.stringify(endBody)}`
+        );
+        assert.strictEqual(mockResponse.statusCode, 500);
+      } finally {
+        await meterProvider.shutdown();
+      }
+    });
   });
 
   describe('export', () => {
@@ -205,6 +249,7 @@ describe('PrometheusExporter', () => {
 
     beforeEach(async () => {
       exporter = new PrometheusExporter();
+      await exporter.startServer();
       meterProvider = new MeterProvider({
         readers: [exporter],
       });
@@ -470,7 +515,8 @@ describe('PrometheusExporter', () => {
     let counter: Counter;
     let exporter: PrometheusExporter;
 
-    function setup(reader: PrometheusExporter) {
+    async function setup(reader: PrometheusExporter) {
+      await reader.startServer();
       meterProvider = new MeterProvider({
         readers: [exporter],
       });
@@ -488,7 +534,7 @@ describe('PrometheusExporter', () => {
       exporter = new PrometheusExporter({
         prefix: 'test_prefix',
       });
-      setup(exporter);
+      await setup(exporter);
       const body = await request('http://localhost:9464/metrics');
       const lines = body.split('\n');
 
@@ -506,7 +552,7 @@ describe('PrometheusExporter', () => {
         port: 8080,
       });
 
-      setup(exporter);
+      await setup(exporter);
       const body = await request('http://localhost:8080/metrics');
       const lines = body.split('\n');
 
@@ -524,7 +570,7 @@ describe('PrometheusExporter', () => {
         endpoint: '/test',
       });
 
-      setup(exporter);
+      await setup(exporter);
       const body = await request('http://localhost:9464/test');
       const lines = body.split('\n');
 
@@ -541,7 +587,7 @@ describe('PrometheusExporter', () => {
       exporter = new PrometheusExporter({
         appendTimestamp: true,
       });
-      setup(exporter);
+      await setup(exporter);
       const body = await request('http://localhost:9464/metrics');
       const lines = body.split('\n');
 
@@ -558,7 +604,7 @@ describe('PrometheusExporter', () => {
       exporter = new PrometheusExporter({
         withResourceConstantLabels: /.*/,
       });
-      setup(exporter);
+      await setup(exporter);
       const body = await request('http://localhost:9464/metrics');
       const lines = body.split('\n');
 
@@ -575,7 +621,7 @@ describe('PrometheusExporter', () => {
       exporter = new PrometheusExporter({
         withResourceConstantLabels: /telemetry.sdk.language|telemetry.sdk.name/,
       });
-      setup(exporter);
+      await setup(exporter);
       const body = await request('http://localhost:9464/metrics');
       const lines = body.split('\n');
 
@@ -590,7 +636,7 @@ describe('PrometheusExporter', () => {
 
     it('should omit target_info if withoutTargetInfo is true', async () => {
       exporter = new PrometheusExporter({ withoutTargetInfo: true });
-      setup(exporter);
+      await setup(exporter);
       const body = await request('http://localhost:9464/metrics');
 
       assert.deepStrictEqual(body.includes('target_info'), false);
@@ -598,7 +644,7 @@ describe('PrometheusExporter', () => {
 
     it('should omit scope labels if withoutScopeInfo is true', async () => {
       exporter = new PrometheusExporter({ withoutScopeInfo: true });
-      setup(exporter);
+      await setup(exporter);
       const body = await request('http://localhost:9464/metrics');
       const lines = body.split('\n');
 
@@ -606,7 +652,7 @@ describe('PrometheusExporter', () => {
         ...serializedDefaultResourceLines,
         '# HELP counter_total description missing',
         '# TYPE counter_total counter',
-        `counter_total{key1="attributeValue1"} 10`,
+        'counter_total{key1="attributeValue1"} 10',
         '',
       ]);
     });

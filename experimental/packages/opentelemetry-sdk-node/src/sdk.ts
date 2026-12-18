@@ -1,64 +1,51 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
-import { metrics, trace, diag, DiagConsoleLogger } from '@opentelemetry/api';
-import { logs } from '@opentelemetry/api-logs';
 import {
-  Instrumentation,
-  registerInstrumentations,
-} from '@opentelemetry/instrumentation';
+  metrics,
+  trace,
+  diag,
+  DiagConsoleLogger,
+  logs,
+} from '@opentelemetry/api';
+import type { Instrumentation } from '@opentelemetry/instrumentation';
+import { registerInstrumentations } from '@opentelemetry/instrumentation';
+import type {
+  Resource,
+  ResourceDetectionConfig,
+  ResourceDetector,
+} from '@opentelemetry/resources';
 import {
   defaultResource,
   detectResources,
   envDetector,
   hostDetector,
-  Resource,
+  osDetector,
   processDetector,
-  ResourceDetectionConfig,
-  ResourceDetector,
   resourceFromAttributes,
+  serviceInstanceIdDetector,
 } from '@opentelemetry/resources';
-import {
+import type {
   LogRecordProcessor,
+  LogRecordExporter,
+} from '@opentelemetry/sdk-logs';
+import {
   LoggerProvider,
   ConsoleLogRecordExporter,
-  LogRecordExporter,
   SimpleLogRecordProcessor,
 } from '@opentelemetry/sdk-logs';
 import { OTLPLogExporter as OTLPHttpLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { OTLPLogExporter as OTLPGrpcLogExporter } from '@opentelemetry/exporter-logs-otlp-grpc';
 import { OTLPLogExporter as OTLPProtoLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
-import { PrometheusExporter as PrometheusMetricExporter } from '@opentelemetry/exporter-prometheus';
-import {
-  MeterProvider,
-  IMetricReader,
-  ViewOptions,
-  ConsoleMetricExporter,
-  PeriodicExportingMetricReader,
-} from '@opentelemetry/sdk-metrics';
-import {
-  BatchSpanProcessor,
-  SpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
-import {
-  NodeTracerConfig,
-  NodeTracerProvider,
-} from '@opentelemetry/sdk-trace-node';
+import type { IMetricReader, ViewOptions } from '@opentelemetry/sdk-metrics';
+import { MeterProvider } from '@opentelemetry/sdk-metrics';
+import type { SpanProcessor } from '@opentelemetry/sdk-trace';
+import { TracerProvider } from '@opentelemetry/sdk-trace';
 import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions';
-import { NodeSDKConfiguration } from './types';
+import type { NodeSDKConfiguration } from './types';
+import { settleAll } from './settle-all';
 import {
   getBooleanFromEnv,
   getStringFromEnv,
@@ -71,16 +58,15 @@ import {
   getPropagatorFromEnv,
   setupPropagator,
   setupContextManager,
-  getPeriodicExportingMetricReaderFromEnv,
-  getOtlpMetricExporterFromEnv,
   getBatchLogRecordProcessorFromEnv,
   getLoggerProviderConfigFromEnv,
+  getMetricReadersFromEnv,
 } from './utils';
-
-type TracerProviderConfig = {
-  tracerConfig: NodeTracerConfig;
-  spanProcessors: SpanProcessor[];
-};
+import {
+  createBatchSpanProcessorFromEnv,
+  createSamplerFromEnv,
+  createSpanLimitsFromEnv,
+} from './create-from-env';
 
 export type MeterProviderConfig = {
   /**
@@ -101,51 +87,6 @@ export type LoggerProviderConfig = {
 };
 
 /**
- *
- * @returns MetricReader[] if appropriate environment variables are configured
- */
-function getMetricReadersFromEnv(): IMetricReader[] {
-  const metricReaders: IMetricReader[] = [];
-  const enabledExporters = Array.from(
-    new Set(getStringListFromEnv('OTEL_METRICS_EXPORTER') ?? [])
-  );
-
-  if (enabledExporters.length === 0) {
-    diag.debug('OTEL_METRICS_EXPORTER is empty. Using default otlp exporter.');
-    enabledExporters.push('otlp');
-  }
-
-  if (enabledExporters.includes('none')) {
-    diag.info(
-      `OTEL_METRICS_EXPORTER contains "none". Metric provider will not be initialized.`
-    );
-    return metricReaders;
-  }
-
-  enabledExporters.forEach(exporter => {
-    if (exporter === 'otlp') {
-      metricReaders.push(
-        getPeriodicExportingMetricReaderFromEnv(getOtlpMetricExporterFromEnv())
-      );
-    } else if (exporter === 'console') {
-      metricReaders.push(
-        new PeriodicExportingMetricReader({
-          exporter: new ConsoleMetricExporter(),
-        })
-      );
-    } else if (exporter === 'prometheus') {
-      metricReaders.push(new PrometheusMetricExporter());
-    } else {
-      diag.warn(
-        `Unsupported OTEL_METRICS_EXPORTER value: "${exporter}". Supported values are: otlp, console, prometheus, none.`
-      );
-    }
-  });
-
-  return metricReaders;
-}
-
-/**
  * A setup helper for the OpenTelemetry SDKs (logs, metrics, traces).
  * <p> After successful setup using {@link NodeSDK#start()}, use `@opentelemetry/api` to obtain the registered components.
  * <p> Use the shutdown handler {@link NodeSDK#shutdown()} to ensure your telemetry is exported before the process exits.
@@ -164,7 +105,6 @@ function getMetricReadersFromEnv(): IMetricReader[] {
  *    nodeSdk.start(); // registers all configured SDK components
  */
 export class NodeSDK {
-  private _tracerProviderConfig?: TracerProviderConfig;
   private _loggerProviderConfig?: LoggerProviderConfig;
   private _meterProviderConfig?: MeterProviderConfig;
   private _instrumentations: Instrumentation[];
@@ -174,7 +114,7 @@ export class NodeSDK {
 
   private _autoDetectResources: boolean;
 
-  private _tracerProvider?: NodeTracerProvider;
+  private _tracerProvider?: TracerProvider;
   private _loggerProvider?: LoggerProvider;
   private _meterProvider?: MeterProvider;
   private _serviceName?: string;
@@ -210,61 +150,21 @@ export class NodeSDK {
     } else if (getStringFromEnv('OTEL_NODE_RESOURCE_DETECTORS')) {
       this._resourceDetectors = getResourceDetectorsFromEnv();
     } else {
-      this._resourceDetectors = [envDetector, processDetector, hostDetector];
+      this._resourceDetectors = [
+        serviceInstanceIdDetector,
+        processDetector,
+        hostDetector,
+        osDetector,
+        envDetector,
+      ];
     }
 
     this._serviceName = configuration.serviceName;
-
-    // If a tracer provider can be created from manual configuration, create it
-    if (
-      configuration.traceExporter ||
-      configuration.spanProcessor ||
-      configuration.spanProcessors
-    ) {
-      const tracerProviderConfig: NodeTracerConfig = {};
-
-      if (configuration.sampler) {
-        tracerProviderConfig.sampler = configuration.sampler;
-      }
-      if (configuration.spanLimits) {
-        tracerProviderConfig.spanLimits = configuration.spanLimits;
-      }
-      if (configuration.idGenerator) {
-        tracerProviderConfig.idGenerator = configuration.idGenerator;
-      }
-
-      if (configuration.spanProcessor) {
-        diag.warn(
-          "The 'spanProcessor' option is deprecated. Please use 'spanProcessors' instead."
-        );
-      }
-
-      const spanProcessor =
-        configuration.spanProcessor ??
-        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-        new BatchSpanProcessor(configuration.traceExporter!);
-
-      const spanProcessors = configuration.spanProcessors ?? [spanProcessor];
-
-      this._tracerProviderConfig = {
-        tracerConfig: tracerProviderConfig,
-        spanProcessors,
-      };
-    }
 
     if (configuration.logRecordProcessors) {
       this._loggerProviderConfig = {
         logRecordProcessors: configuration.logRecordProcessors,
       };
-    } else if (configuration.logRecordProcessor) {
-      this._loggerProviderConfig = {
-        logRecordProcessors: [configuration.logRecordProcessor],
-      };
-      diag.warn(
-        "The 'logRecordProcessor' option is deprecated. Please use 'logRecordProcessors' instead."
-      );
-    } else {
-      this.configureLoggerProviderFromEnv();
     }
 
     if (configuration.metricReaders) {
@@ -272,14 +172,6 @@ export class NodeSDK {
         readers: configuration.metricReaders,
         views: configuration.views,
       };
-    } else if (configuration.metricReader) {
-      this._meterProviderConfig = {
-        readers: [configuration.metricReader],
-        views: configuration.views,
-      };
-      diag.warn(
-        "The 'metricReader' option is deprecated. Please use 'metricReaders' instead."
-      );
     } else {
       this._meterProviderConfig = {
         readers: getMetricReadersFromEnv(),
@@ -326,6 +218,12 @@ export class NodeSDK {
             })
           );
 
+    // While SDK metrics are unstable, we require an opt-in.
+    // https://opentelemetry.io/docs/specs/semconv/otel/sdk-metrics/
+    const sdkMetricsEnabled = getBooleanFromEnv(
+      'OTEL_NODE_EXPERIMENTAL_SDK_METRICS'
+    );
+
     if (
       this._meterProviderConfig?.readers &&
       // only register if there is a reader, otherwise we waste compute/memory.
@@ -335,6 +233,7 @@ export class NodeSDK {
         resource: this._resource,
         views: this._meterProviderConfig?.views ?? [],
         readers: this._meterProviderConfig.readers,
+        sdkMetricsEnabled,
       });
 
       this._meterProvider = meterProvider;
@@ -348,24 +247,43 @@ export class NodeSDK {
       }
     }
 
-    const spanProcessors = this._tracerProviderConfig
-      ? this._tracerProviderConfig.spanProcessors
-      : getSpanProcessorsFromEnv();
+    // Determine `spanProcessors` from configuration options.
+    let spanProcessors: SpanProcessor[];
+    if (this._configuration?.spanProcessors) {
+      spanProcessors = this._configuration.spanProcessors;
+    } else if (this._configuration?.traceExporter) {
+      spanProcessors = [
+        createBatchSpanProcessorFromEnv(
+          this._configuration.traceExporter!,
+          sdkMetricsEnabled ? this._meterProvider : undefined
+        ),
+      ];
+    } else {
+      spanProcessors = getSpanProcessorsFromEnv(
+        sdkMetricsEnabled ? this._meterProvider : undefined
+      );
+    }
 
     // Only register if there is a span processor
     if (spanProcessors.length > 0) {
-      // While SDK metrics are unstable, we require an opt-in.
-      // https://opentelemetry.io/docs/specs/semconv/otel/sdk-metrics/
-      const sdkMetricsEnabled = getBooleanFromEnv(
-        'OTEL_NODE_EXPERIMENTAL_SDK_METRICS'
-      );
-      this._tracerProvider = new NodeTracerProvider({
-        ...this._configuration,
+      this._tracerProvider = new TracerProvider({
+        sampler: this._configuration?.sampler ?? createSamplerFromEnv(),
+        spanLimits: {
+          ...createSpanLimitsFromEnv(),
+          ...this._configuration?.spanLimits,
+        },
         resource: this._resource,
         meterProvider: sdkMetricsEnabled ? this._meterProvider : undefined,
+        idGenerator: this._configuration?.idGenerator,
         spanProcessors,
       });
       trace.setGlobalTracerProvider(this._tracerProvider);
+    }
+
+    if (!this._loggerProviderConfig) {
+      this.configureLoggerProviderFromEnv(
+        sdkMetricsEnabled ? this._meterProvider : undefined
+      );
     }
 
     if (this._loggerProviderConfig) {
@@ -373,6 +291,7 @@ export class NodeSDK {
         ...getLoggerProviderConfigFromEnv(),
         resource: this._resource,
         processors: this._loggerProviderConfig.logRecordProcessors,
+        meterProvider: sdkMetricsEnabled ? this._meterProvider : undefined,
       });
 
       this._loggerProvider = loggerProvider;
@@ -382,25 +301,22 @@ export class NodeSDK {
   }
 
   public shutdown(): Promise<void> {
-    const promises: Promise<unknown>[] = [];
-    if (this._tracerProvider) {
-      promises.push(this._tracerProvider.shutdown());
+    const shutdowns: Array<() => Promise<void>> = [];
+    for (const provider of [
+      this._tracerProvider,
+      this._loggerProvider,
+      this._meterProvider,
+    ]) {
+      if (provider) {
+        shutdowns.push(() => provider.shutdown());
+      }
     }
-    if (this._loggerProvider) {
-      promises.push(this._loggerProvider.shutdown());
-    }
-    if (this._meterProvider) {
-      promises.push(this._meterProvider.shutdown());
-    }
-
-    return (
-      Promise.all(promises)
-        // return void instead of the array from Promise.all
-        .then(() => {})
-    );
+    return settleAll(shutdowns);
   }
 
-  private configureLoggerProviderFromEnv(): void {
+  private configureLoggerProviderFromEnv(
+    meterProvider: MeterProvider | undefined
+  ): void {
     const enabledExporters = Array.from(
       new Set(getStringListFromEnv('OTEL_LOGS_EXPORTER') ?? [])
     );
@@ -412,7 +328,7 @@ export class NodeSDK {
 
     if (enabledExporters.includes('none')) {
       diag.info(
-        `OTEL_LOGS_EXPORTER contains "none". Logger provider will not be initialized.`
+        'OTEL_LOGS_EXPORTER contains "none". Logger provider will not be initialized.'
       );
       return;
     }
@@ -456,9 +372,12 @@ export class NodeSDK {
       this._loggerProviderConfig = {
         logRecordProcessors: exporters.map(exporter => {
           if (exporter instanceof ConsoleLogRecordExporter) {
-            return new SimpleLogRecordProcessor(exporter);
+            return new SimpleLogRecordProcessor({
+              exporter,
+              selfObsMeterProvider: meterProvider,
+            });
           } else {
-            return getBatchLogRecordProcessorFromEnv(exporter);
+            return getBatchLogRecordProcessorFromEnv(exporter, meterProvider);
           }
         }),
       };

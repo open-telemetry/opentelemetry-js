@@ -1,26 +1,15 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { SpanContext } from '@opentelemetry/api';
 import {
   defaultTextMapGetter,
   defaultTextMapSetter,
   INVALID_SPANID,
   INVALID_TRACEID,
   ROOT_CONTEXT,
-  SpanContext,
   trace,
   TraceFlags,
 } from '@opentelemetry/api';
@@ -240,6 +229,36 @@ describe('W3CTraceContextPropagator', () => {
         traceFlags: TraceFlags.SAMPLED,
         traceState: new TraceState('foo=bar,baz=qux,quux=quuz'),
       });
+    });
+
+    it('drops a tracestate carrier that is far over the length limit', () => {
+      carrier[TRACE_PARENT_HEADER] =
+        '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
+      carrier[TRACE_STATE_HEADER] = new Array(20).fill('a'.repeat(3000));
+      const extractedSpanContext = trace.getSpanContext(
+        httpTraceContext.extract(ROOT_CONTEXT, carrier, defaultTextMapGetter)
+      );
+      assert.deepStrictEqual(extractedSpanContext, {
+        spanId: 'b7ad6b7169203331',
+        traceId: '0af7651916cd43dd8448eb211c80319c',
+        isRemote: true,
+        traceFlags: TraceFlags.SAMPLED,
+        traceState: new TraceState(),
+      });
+    });
+
+    it('drops a traceparent carrier that is far over the length limit', () => {
+      // Version 01 is accepted with trailing fields, so without the length
+      // cap the captured traceId substring retains the whole header.
+      carrier[TRACE_PARENT_HEADER] =
+        '01-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-' +
+        'a'.repeat(60000);
+      assert.deepStrictEqual(
+        trace.getSpanContext(
+          httpTraceContext.extract(ROOT_CONTEXT, carrier, defaultTextMapGetter)
+        ),
+        undefined
+      );
     });
 
     it('should gracefully handle an invalid traceparent header', () => {

@@ -1,22 +1,12 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
-import { TracerProvider, MeterProvider } from '@opentelemetry/api';
-import { Instrumentation } from './types';
-import { LoggerProvider } from '@opentelemetry/api-logs';
+import type { TracerProvider, MeterProvider } from '@opentelemetry/api';
+import type { Instrumentation } from './types';
+import type { LoggerProvider } from '@opentelemetry/api';
+import type { ConfigProvider } from '@opentelemetry/api-config';
 
 /**
  * Enable instrumentations
@@ -28,10 +18,17 @@ export function enableInstrumentations(
   instrumentations: Instrumentation[],
   tracerProvider?: TracerProvider,
   meterProvider?: MeterProvider,
-  loggerProvider?: LoggerProvider
+  loggerProvider?: LoggerProvider,
+  configProvider?: ConfigProvider
 ): void {
   for (let i = 0, j = instrumentations.length; i < j; i++) {
     const instrumentation = instrumentations[i];
+    if (configProvider && instrumentation.setConfigProvider) {
+      // Setting ConfigProvider before others, because theoretically config
+      // could impact usage of the other providers, e.g. which metric
+      // instruments are setup in `_updateMetricInstruments()`.
+      instrumentation.setConfigProvider(configProvider);
+    }
     if (tracerProvider) {
       instrumentation.setTracerProvider(tracerProvider);
     }

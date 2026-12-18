@@ -1,22 +1,11 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 import * as sinon from 'sinon';
 import * as assert from 'assert';
-import { PromiseWithChild } from 'child_process';
+import type { PromiseWithChild } from 'child_process';
 import * as util from '../../../../src/detectors/platform/node/machine-id/execAsync';
 import { getMachineId } from '../../../../src/detectors/platform/node/machine-id/getMachineId-darwin';
 
@@ -57,7 +46,7 @@ describe('getMachineId on Darwin', () => {
   });
 
   it('reads machine-id', async () => {
-    const stub = sinon.stub(util, 'execAsync').returns(
+    const stub = sinon.stub(util, 'execFileAsync').returns(
       Promise.resolve({ stdout: cmdOutput, stderr: '' }) as PromiseWithChild<{
         stdout: string;
         stderr: string;
@@ -67,11 +56,15 @@ describe('getMachineId on Darwin', () => {
     const machineId = await getMachineId();
 
     assert.equal(machineId, expectedMachineId);
+    assert.deepStrictEqual(stub.firstCall.args.slice(0, 2), [
+      '/usr/sbin/ioreg',
+      ['-rd1', '-c', 'IOPlatformExpertDevice'],
+    ]);
     assert.equal(stub.callCount, 1);
   });
 
   it('handles failure', async () => {
-    const stub = sinon.stub(util, 'execAsync').returns(
+    const stub = sinon.stub(util, 'execFileAsync').returns(
       Promise.reject(new Error('not found')) as PromiseWithChild<{
         stdout: string;
         stderr: string;

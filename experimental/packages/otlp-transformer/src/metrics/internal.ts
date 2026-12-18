@@ -1,23 +1,10 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 import { ValueType } from '@opentelemetry/api';
-import {
-  AggregationTemporality,
+import type {
   DataPoint,
-  DataPointType,
   ExponentialHistogram,
   Histogram,
   MetricData,
@@ -25,7 +12,10 @@ import {
   ScopeMetrics,
 } from '@opentelemetry/sdk-metrics';
 import {
-  EAggregationTemporality,
+  AggregationTemporality,
+  DataPointType,
+} from '@opentelemetry/sdk-metrics';
+import type {
   IExponentialHistogramDataPoint,
   IExportMetricsServiceRequest,
   IHistogramDataPoint,
@@ -34,7 +24,8 @@ import {
   IResourceMetrics,
   IScopeMetrics,
 } from './internal-types';
-import { Encoder } from '../common/utils';
+import { EAggregationTemporality } from './internal-types';
+import type { Encoder } from '../common/utils';
 import {
   createInstrumentationScope,
   createResource,
@@ -59,7 +50,7 @@ export function toScopeMetrics(
 ): IScopeMetrics[] {
   return Array.from(
     scopeMetrics.map(metrics => ({
-      scope: createInstrumentationScope(metrics.scope),
+      scope: createInstrumentationScope(metrics.scope, encoder),
       metrics: metrics.metrics.map(metricData => toMetric(metricData, encoder)),
       schemaUrl: metrics.scope.schemaUrl,
     }))
@@ -69,8 +60,8 @@ export function toScopeMetrics(
 export function toMetric(metricData: MetricData, encoder: Encoder): IMetric {
   const out: IMetric = {
     name: metricData.descriptor.name,
-    description: metricData.descriptor.description,
-    unit: metricData.descriptor.unit,
+    description: metricData.descriptor.description || undefined,
+    unit: metricData.descriptor.unit || undefined,
   };
 
   const aggregationTemporality = toAggregationTemporality(
@@ -109,9 +100,7 @@ export function toMetric(metricData: MetricData, encoder: Encoder): IMetric {
 
 function toSingularDataPoint(
   dataPoint:
-    | DataPoint<number>
-    | DataPoint<Histogram>
-    | DataPoint<ExponentialHistogram>,
+    DataPoint<number> | DataPoint<Histogram> | DataPoint<ExponentialHistogram>,
   valueType: ValueType,
   encoder: Encoder
 ) {
@@ -126,7 +115,7 @@ function toSingularDataPoint(
       out.asInt = dataPoint.value as number;
       break;
     case ValueType.DOUBLE:
-      out.asDouble = dataPoint.value as number;
+      out.asDouble = encoder.encodeDouble(dataPoint.value as number);
       break;
   }
 
@@ -157,9 +146,9 @@ function toHistogramDataPoints(
       bucketCounts: histogram.buckets.counts,
       explicitBounds: histogram.buckets.boundaries,
       count: histogram.count,
-      sum: histogram.sum,
-      min: histogram.min,
-      max: histogram.max,
+      sum: encodeOptionalDouble(histogram.sum, encoder),
+      min: encodeOptionalDouble(histogram.min, encoder),
+      max: encodeOptionalDouble(histogram.max, encoder),
       startTimeUnixNano: encoder.encodeHrTime(dataPoint.startTime),
       timeUnixNano: encoder.encodeHrTime(dataPoint.endTime),
     };
@@ -175,9 +164,9 @@ function toExponentialHistogramDataPoints(
     return {
       attributes: toAttributes(dataPoint.attributes, encoder),
       count: histogram.count,
-      min: histogram.min,
-      max: histogram.max,
-      sum: histogram.sum,
+      min: encodeOptionalDouble(histogram.min, encoder),
+      max: encodeOptionalDouble(histogram.max, encoder),
+      sum: encodeOptionalDouble(histogram.sum, encoder),
       positive: {
         offset: histogram.positive.offset,
         bucketCounts: histogram.positive.bucketCounts,
@@ -192,6 +181,13 @@ function toExponentialHistogramDataPoints(
       timeUnixNano: encoder.encodeHrTime(dataPoint.endTime),
     };
   });
+}
+
+function encodeOptionalDouble(
+  value: number | undefined,
+  encoder: Encoder
+): number | string | undefined {
+  return value === undefined ? undefined : encoder.encodeDouble(value);
 }
 
 function toAggregationTemporality(

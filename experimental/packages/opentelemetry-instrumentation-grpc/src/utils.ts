@@ -1,17 +1,6 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 import { SpanStatusCode } from '@opentelemetry/api';
@@ -22,6 +11,30 @@ import type { IgnoreMatcher } from './types';
 // e.g., "dns:otel-productcatalogservice:8080" or "otel-productcatalogservice:8080" or "127.0.0.1:8080"
 export const URI_REGEX =
   /(?:([A-Za-z0-9+.-]+):(?:\/\/)?)?(?<name>[A-Za-z0-9+.-]+):(?<port>[0-9+.-]+)$/;
+
+/**
+ * Coerce a value to a port number. Returns the port when it is an integer in
+ * [0, 65535], or undefined otherwise.
+ */
+export function parsePort(value: unknown): number | undefined {
+  if (value == null) return undefined;
+  const port = Number(value);
+  if (Number.isInteger(port) && port >= 0 && port <= 65535) {
+    return port;
+  }
+  return undefined;
+}
+
+/**
+ * Returns a gRPC status code when it is a non-negative safe integer, or
+ * undefined otherwise. The value typically comes from @grpc/grpc-js, which
+ * parses the `grpc-status` trailer with Number() without range validation.
+ */
+export function parseGrpcStatusCode(value: unknown): number | undefined {
+  if (typeof value !== 'number') return undefined;
+  if (!Number.isSafeInteger(value) || value < 0) return undefined;
+  return value;
+}
 
 /**
  * Convert a grpc status code to an opentelemetry SpanStatus code.

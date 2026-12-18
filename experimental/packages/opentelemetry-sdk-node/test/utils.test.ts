@@ -1,31 +1,18 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 import {
   getPropagatorFromEnv,
   getKeyListFromObjectArray,
-  getPropagatorFromConfiguration,
   getLoggerProviderConfigFromEnv,
   getBatchLogRecordProcessorConfigFromEnv,
 } from '../src/utils';
 import * as assert from 'assert';
 import * as sinon from 'sinon';
 import { diag } from '@opentelemetry/api';
-import { ConfigurationModel } from '@opentelemetry/configuration';
-import { LoggerProviderConfig } from '@opentelemetry/sdk-logs';
+import type { LoggerProviderOptions } from '@opentelemetry/sdk-logs';
 
 describe('getPropagatorFromEnv', function () {
   afterEach(() => {
@@ -68,7 +55,7 @@ describe('getPropagatorFromEnv', function () {
   });
 
   it('should return the selected propagators when multiple are in the list', () => {
-    process.env.OTEL_PROPAGATORS = 'tracecontext,baggage,b3,b3multi,jaeger';
+    process.env.OTEL_PROPAGATORS = 'tracecontext,baggage,b3,b3multi';
     assert.deepStrictEqual(getPropagatorFromEnv()?.fields(), [
       'traceparent',
       'tracestate',
@@ -79,7 +66,6 @@ describe('getPropagatorFromEnv', function () {
       'x-b3-flags',
       'x-b3-sampled',
       'x-b3-parentspanid',
-      'uber-trace-id',
     ]);
   });
 
@@ -110,90 +96,6 @@ describe('getPropagatorFromEnv', function () {
   });
 });
 
-describe('getPropagatorFromConfigFactory', function () {
-  afterEach(() => {
-    sinon.restore();
-  });
-
-  it('when not defined', function () {
-    const propagator = getPropagatorFromConfiguration({});
-    assert.deepStrictEqual(propagator, undefined);
-  });
-
-  it('should return the selected propagator when one is in the list', () => {
-    const config: ConfigurationModel = {
-      propagator: { composite: [{ tracecontext: undefined }] },
-    };
-    assert.deepStrictEqual(getPropagatorFromConfiguration(config)?.fields(), [
-      'traceparent',
-      'tracestate',
-    ]);
-  });
-
-  it('should return the selected propagators when multiple are in the list', () => {
-    const config: ConfigurationModel = {
-      propagator: {
-        composite: [
-          { tracecontext: undefined },
-          { baggage: undefined },
-          { b3: undefined },
-          { b3multi: undefined },
-          { jaeger: undefined },
-        ],
-      },
-    };
-    assert.deepStrictEqual(getPropagatorFromConfiguration(config)?.fields(), [
-      'traceparent',
-      'tracestate',
-      'baggage',
-      'b3',
-      'x-b3-traceid',
-      'x-b3-spanid',
-      'x-b3-flags',
-      'x-b3-sampled',
-      'x-b3-parentspanid',
-      'uber-trace-id',
-    ]);
-  });
-
-  it('should return null and warn if propagators are unknown', () => {
-    const warnStub = sinon.stub(diag, 'warn');
-    const config: ConfigurationModel = {
-      propagator: {
-        composite: [
-          { my: undefined },
-          { unknown: undefined },
-          { propagators: undefined },
-        ],
-      },
-    };
-    assert.deepStrictEqual(getPropagatorFromConfiguration(config), null);
-    sinon.assert.calledWithExactly(
-      warnStub,
-      'Propagator "my" requested through configuration is unavailable.'
-    );
-    sinon.assert.calledWithExactly(
-      warnStub,
-      'Propagator "unknown" requested through configuration is unavailable.'
-    );
-    sinon.assert.calledWithExactly(
-      warnStub,
-      'Propagator "propagators" requested through configuration is unavailable.'
-    );
-    sinon.assert.calledThrice(warnStub);
-  });
-
-  it('should return null if only "none" is selected', () => {
-    const config: ConfigurationModel = {
-      propagator: {
-        composite: [{ none: undefined }],
-      },
-    };
-
-    assert.deepStrictEqual(getPropagatorFromConfiguration(config), null);
-  });
-});
-
 describe('getStringKeyListFromObjectArray', function () {
   it('correct list', () => {
     const input = [{ a: 1, b: 2 }, { c: 3, d: 4 }, { e: 5 }];
@@ -213,7 +115,7 @@ describe('getLoggerProviderConfigFromEnv', function () {
   it('should return empty config when no env variables are set', function () {
     const config = getLoggerProviderConfigFromEnv();
 
-    const expectedConfig: LoggerProviderConfig = {
+    const expectedConfig: LoggerProviderOptions = {
       logRecordLimits: {
         attributeValueLengthLimit: undefined,
         attributeCountLimit: undefined,
@@ -226,7 +128,7 @@ describe('getLoggerProviderConfigFromEnv', function () {
     process.env.OTEL_LOGRECORD_ATTRIBUTE_VALUE_LENGTH_LIMIT = '512';
     const config = getLoggerProviderConfigFromEnv();
 
-    const expectedConfig: LoggerProviderConfig = {
+    const expectedConfig: LoggerProviderOptions = {
       logRecordLimits: {
         attributeValueLengthLimit: 512,
         attributeCountLimit: undefined,
@@ -239,7 +141,7 @@ describe('getLoggerProviderConfigFromEnv', function () {
     process.env.OTEL_LOGRECORD_ATTRIBUTE_COUNT_LIMIT = '35';
     const config = getLoggerProviderConfigFromEnv();
 
-    const expectedConfig: LoggerProviderConfig = {
+    const expectedConfig: LoggerProviderOptions = {
       logRecordLimits: {
         attributeValueLengthLimit: undefined,
         attributeCountLimit: 35,
@@ -255,7 +157,7 @@ describe('getLoggerProviderConfigFromEnv', function () {
 
     const config = getLoggerProviderConfigFromEnv();
 
-    const expectedConfig: LoggerProviderConfig = {
+    const expectedConfig: LoggerProviderOptions = {
       logRecordLimits: {
         attributeValueLengthLimit: undefined,
         attributeCountLimit: undefined,
@@ -277,7 +179,7 @@ describe('getLoggerProviderConfigFromEnv', function () {
 
     const config = getLoggerProviderConfigFromEnv();
 
-    const expectedConfig: LoggerProviderConfig = {
+    const expectedConfig: LoggerProviderOptions = {
       logRecordLimits: {
         attributeValueLengthLimit: undefined,
         attributeCountLimit: undefined,

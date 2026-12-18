@@ -1,17 +1,6 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 //----------------------------------------------------------------------------------------------------------
@@ -150,13 +139,13 @@ export const ASPNETCORE_ROUTING_MATCH_STATUS_VALUE_SUCCESS = "success" as const;
 export const ATTR_ASPNETCORE_USER_IS_AUTHENTICATED = 'aspnetcore.user.is_authenticated' as const;
 
 /**
- * Client address - domain name if available without reverse DNS lookup; otherwise, IP address or Unix domain socket name.
+ * Client address - domain name if available without reverse DNS lookup; otherwise, IP address or UNIX domain socket name.
  *
  * @example client.example.com
  * @example 10.1.2.80
  * @example /tmp/my.sock
  *
- * @note When observed from the server side, and when communicating through an intermediary, `client.address` **SHOULD** represent the client address behind any intermediaries,  for example proxies, if it's available.
+ * @note When observed from the server side, and when communicating through an intermediary, `client.address` **SHOULD** represent the client address behind any intermediaries, for example proxies, if it's available.
  */
 export const ATTR_CLIENT_ADDRESS = 'client.address' as const;
 
@@ -165,7 +154,7 @@ export const ATTR_CLIENT_ADDRESS = 'client.address' as const;
  *
  * @example 65123
  *
- * @note When observed from the server side, and when communicating through an intermediary, `client.port` **SHOULD** represent the client port behind any intermediaries,  for example proxies, if it's available.
+ * @note When observed from the server side, and when communicating through an intermediary, `client.port` **SHOULD** represent the client port behind any intermediaries, for example proxies, if it's available.
  */
 export const ATTR_CLIENT_PORT = 'client.port' as const;
 
@@ -177,7 +166,7 @@ export const ATTR_CLIENT_PORT = 'client.port' as const;
 export const ATTR_CODE_COLUMN_NUMBER = 'code.column.number' as const;
 
 /**
- * The source code file name that identifies the code unit as uniquely as possible (preferably an absolute file path). This attribute **MUST NOT** be used on the Profile signal since the data is already captured in 'message Function'. This constraint is imposed to prevent redundancy and maintain data integrity.
+ * The source code filename that identifies the code unit as uniquely as possible (preferably an absolute file path). This attribute **MUST NOT** be used on the Profile signal since the data is already captured in 'message Function'. This constraint is imposed to prevent redundancy and maintain data integrity.
  *
  * @example "/usr/local/MyApplication/content_root/app/index.php"
  */
@@ -223,6 +212,36 @@ export const ATTR_CODE_LINE_NUMBER = 'code.line.number' as const;
 export const ATTR_CODE_STACKTRACE = 'code.stacktrace' as const;
 
 /**
+ * Container ID. Usually a UUID, as for example used to [identify Docker containers](https://docs.docker.com/engine/containers/run/#container-identification). The UUID might be abbreviated.
+ *
+ * @example a3bf90e006b2
+ */
+export const ATTR_CONTAINER_ID = 'container.id' as const;
+
+/**
+ * Name of the image the container was built on.
+ *
+ * @example gcr.io/opentelemetry/operator
+ */
+export const ATTR_CONTAINER_IMAGE_NAME = 'container.image.name' as const;
+
+/**
+ * Repository digests of the container image as provided by the container runtime.
+ *
+ * @example ["example@sha256:afcc7f1ac1b49db317a7196c902e61c6c3c4607d63599ee1a82d702d249a0ccb", "internal.registry.example.com:5000/example@sha256:b69959407d21e8a062e0416bf13405bb2b71ed7a84dde4158ebafacfa06f5578"]
+ *
+ * @note [Docker](https://docs.docker.com/reference/api/engine/version/v1.52/#tag/Image/operation/ImageInspect) and [CRI](https://github.com/kubernetes/cri-api/blob/c75ef5b473bbe2d0a4fc92f82235efd665ea8e9f/pkg/apis/runtime/v1/api.proto#L1237-L1238) report those under the `RepoDigests` field.
+ */
+export const ATTR_CONTAINER_IMAGE_REPO_DIGESTS = 'container.image.repo_digests' as const;
+
+/**
+ * Container image tags. An example can be found in [Docker Image Inspect](https://docs.docker.com/reference/api/engine/version/v1.52/#tag/Image/operation/ImageInspect). Should be only the `<tag>` section of the full name for example from `registry.example.com/my-org/my-image:<tag>`.
+ *
+ * @example ["v1.27.1", "3.5.7-0"]
+ */
+export const ATTR_CONTAINER_IMAGE_TAGS = 'container.image.tags' as const;
+
+/**
  * The name of a collection (table, container) within the database.
  *
  * @example public.users
@@ -235,8 +254,9 @@ export const ATTR_CODE_STACKTRACE = 'code.stacktrace' as const;
  * when the database system supports query text with multiple collections
  * in non-batch operations.
  *
- * For batch operations, if the individual operations are known to have the same
- * collection name then that collection name **SHOULD** be used.
+ * For batch operations, if the individual operations would all have the same
+ * `db.collection.name` when executed as non-batch operations,
+ * then that collection name **SHOULD** be used.
  */
 export const ATTR_DB_COLLECTION_NAME = 'db.collection.name' as const;
 
@@ -253,13 +273,34 @@ export const ATTR_DB_COLLECTION_NAME = 'db.collection.name' as const;
 export const ATTR_DB_NAMESPACE = 'db.namespace' as const;
 
 /**
- * The number of queries included in a batch operation.
+ * The number of database operations included in a batch operation.
  *
  * @example 2
  * @example 3
  * @example 4
  *
- * @note Operations are only considered batches when they contain two or more operations, and so `db.operation.batch.size` **SHOULD** never be `1`.
+ * @note Except for empty batch requests described below, a batch operation contains two
+ * or more database operations explicitly submitted as separate operations in a single
+ * client call, protocol message, or database command.
+ *
+ * Requests to batch APIs that contain only one operation **SHOULD** be modeled as single
+ * operations, not as batch operations.
+ *
+ * A database call is not a batch operation solely because one operation accepts
+ * multiple operands, such as keys, rows, documents, points, or other data elements,
+ * including Redis [`MGET`](https://redis.io/docs/latest/commands/mget/) with
+ * multiple keys.
+ *
+ * In batch APIs that execute the same parameterized operation with parameter sets,
+ * each parameter set represents one database operation for determining whether the
+ * request is a batch operation. Requests with only one parameter set **SHOULD** be modeled
+ * as single operations, not as batch operations.
+ *
+ * `db.operation.batch.size` **SHOULD** be set to the number of operations in the batch.
+ * It **SHOULD NOT** be set for non-batch operations.
+ *
+ * A request to execute a batch operation with no operations **SHOULD** also be treated
+ * as a batch operation, and `db.operation.batch.size` **SHOULD** be set to `0`.
  */
 export const ATTR_DB_OPERATION_BATCH_SIZE = 'db.operation.batch.size' as const;
 
@@ -280,9 +321,10 @@ export const ATTR_DB_OPERATION_BATCH_SIZE = 'db.operation.batch.size' as const;
  * If spaces can occur in the operation name, multiple consecutive spaces
  * **SHOULD** be normalized to a single space.
  *
- * For batch operations, if the individual operations are known to have the same operation name
- * then that operation name **SHOULD** be used prepended by `BATCH `,
- * otherwise `db.operation.name` **SHOULD** be `BATCH` or some other database
+ * For batch operations, if the individual operations would all have the same
+ * `db.operation.name` when executed as non-batch operations,
+ * then that operation name **SHOULD** be used prepended by `BATCH `.
+ * Otherwise, `db.operation.name` **SHOULD** be `BATCH` or some other database
  * system specific term if more applicable.
  */
 export const ATTR_DB_OPERATION_NAME = 'db.operation.name' as const;
@@ -303,6 +345,12 @@ export const ATTR_DB_OPERATION_NAME = 'db.operation.name' as const;
  * that support query parsing **SHOULD** generate a summary following
  * [Generating query summary](/docs/db/database-spans.md#generating-a-summary-of-the-query)
  * section.
+ *
+ * For batch operations, if the individual operations would all have the same
+ * `db.query.summary` when executed as non-batch operations,
+ * then that query summary **SHOULD** be used prepended by `BATCH `.
+ * Otherwise, `db.query.summary` **SHOULD** be `BATCH` or some other database
+ * system specific term if more applicable.
  */
 export const ATTR_DB_QUERY_SUMMARY = 'db.query.summary' as const;
 
@@ -313,7 +361,7 @@ export const ATTR_DB_QUERY_SUMMARY = 'db.query.summary' as const;
  * @example SET mykey ?
  *
  * @note For sanitization see [Sanitization of `db.query.text`](/docs/db/database-spans.md#sanitization-of-dbquerytext).
- * For batch operations, if the individual operations are known to have the same query text then that query text **SHOULD** be used, otherwise all of the individual query texts **SHOULD** be concatenated with separator `; ` or some other database system specific separator if more applicable.
+ * For batch operations, if the individual operations would all have the same `db.query.text` when executed as non-batch operations, then that query text **SHOULD** be used. Otherwise, all of the individual query texts **SHOULD** be concatenated with separator `; ` or some other database system specific separator if more applicable.
  * Parameterized query text **SHOULD NOT** be sanitized. Even though parameterized query text can potentially have sensitive data, by using a parameterized query the user is giving a strong signal that any sensitive data will be passed as parameter values, and the benefit to observability of capturing the static part of the query text by default outweighs the risk.
  */
 export const ATTR_DB_QUERY_TEXT = 'db.query.text' as const;
@@ -327,6 +375,7 @@ export const ATTR_DB_QUERY_TEXT = 'db.query.text' as const;
  * @example 404
  *
  * @note The status code returned by the database. Usually it represents an error code, but may also represent partial success, warning, or differentiate between various types of successful outcomes.
+ * The value **MAY** use a standardized string representation of a numeric status code, if one exists, instead of the numeric code. The value **MAY** be a synthetic status provided by the client library rather than returned by the remote service.
  * Semantic conventions for individual database systems **SHOULD** document what `db.response.status_code` means in the context of that system.
  */
 export const ATTR_DB_RESPONSE_STATUS_CODE = 'db.response.status_code' as const;
@@ -339,8 +388,9 @@ export const ATTR_DB_RESPONSE_STATUS_CODE = 'db.response.status_code' as const;
  * @note It is **RECOMMENDED** to capture the value as provided by the application
  * without attempting to do any case normalization.
  *
- * For batch operations, if the individual operations are known to have the same
- * stored procedure name then that stored procedure name **SHOULD** be used.
+ * For batch operations, if the individual operations would all have the same
+ * `db.stored_procedure.name` when executed as non-batch operations,
+ * then that stored procedure name **SHOULD** be used.
  */
 export const ATTR_DB_STORED_PROCEDURE_NAME = 'db.stored_procedure.name' as const;
 
@@ -378,6 +428,50 @@ export const DB_SYSTEM_NAME_VALUE_MYSQL = "mysql" as const;
  * [PostgreSQL](https://www.postgresql.org/)
  */
 export const DB_SYSTEM_NAME_VALUE_POSTGRESQL = "postgresql" as const;
+
+/**
+ * Name of the [deployment environment](https://wikipedia.org/wiki/Deployment_environment) (aka deployment tier).
+ *
+ * @example staging
+ * @example production
+ *
+ * @note `deployment.environment.name` does not affect the uniqueness constraints defined through
+ * the `service.namespace`, `service.name` and `service.instance.id` resource attributes.
+ * This implies that resources carrying the following attribute combinations **MUST** be
+ * considered to be identifying the same service:
+ *
+ *   - `service.name=frontend`, `deployment.environment.name=production`
+ *   - `service.name=frontend`, `deployment.environment.name=staging`.
+ */
+export const ATTR_DEPLOYMENT_ENVIRONMENT_NAME = 'deployment.environment.name' as const;
+
+/**
+ * Enum value "development" for attribute {@link ATTR_DEPLOYMENT_ENVIRONMENT_NAME}.
+ *
+ * Development environment
+ */
+export const DEPLOYMENT_ENVIRONMENT_NAME_VALUE_DEVELOPMENT = "development" as const;
+
+/**
+ * Enum value "production" for attribute {@link ATTR_DEPLOYMENT_ENVIRONMENT_NAME}.
+ *
+ * Production environment
+ */
+export const DEPLOYMENT_ENVIRONMENT_NAME_VALUE_PRODUCTION = "production" as const;
+
+/**
+ * Enum value "staging" for attribute {@link ATTR_DEPLOYMENT_ENVIRONMENT_NAME}.
+ *
+ * Staging environment
+ */
+export const DEPLOYMENT_ENVIRONMENT_NAME_VALUE_STAGING = "staging" as const;
+
+/**
+ * Enum value "test" for attribute {@link ATTR_DEPLOYMENT_ENVIRONMENT_NAME}.
+ *
+ * Testing environment
+ */
+export const DEPLOYMENT_ENVIRONMENT_NAME_VALUE_TEST = "test" as const;
 
 /**
  * Name of the garbage collector managed heap generation.
@@ -436,6 +530,12 @@ export const DOTNET_GC_HEAP_GENERATION_VALUE_POH = "poh" as const;
  * When `error.type` is set to a type (e.g., an exception type), its
  * canonical class name identifying the type within the artifact **SHOULD** be used.
  *
+ * If the recorded error type is a wrapper that is not meaningful for
+ * failure classification, instrumentation **MAY** use the type of the inner
+ * error instead. For example, in Go, errors created with `fmt.Errorf`
+ * using `%w` **MAY** be unwrapped when the wrapper type does not help
+ * classify the failure.
+ *
  * Instrumentations **SHOULD** document the list of errors they report.
  *
  * The cardinality of `error.type` within one instrumentation library **SHOULD** be low.
@@ -472,6 +572,10 @@ export const ATTR_EXCEPTION_ESCAPED = 'exception.escaped' as const;
  *
  * @example Division by zero
  * @example Can't convert 'int' object to str implicitly
+ *
+ * @note > [!WARNING]
+ *
+ * > This attribute may contain sensitive information.
  */
 export const ATTR_EXCEPTION_MESSAGE = 'exception.message' as const;
 
@@ -487,6 +591,12 @@ export const ATTR_EXCEPTION_STACKTRACE = 'exception.stacktrace' as const;
  *
  * @example java.net.ConnectException
  * @example OSError
+ *
+ * @note If the recorded exception type is a wrapper that is not meaningful for
+ * failure classification, instrumentation **MAY** use the type of the inner
+ * exception instead. For example, in Go, errors created with `fmt.Errorf`
+ * using `%w` **MAY** be unwrapped when the wrapper type does not help
+ * classify the failure.
  */
 export const ATTR_EXCEPTION_TYPE = 'exception.type' as const;
 
@@ -531,8 +641,15 @@ export const ATTR_HTTP_REQUEST_HEADER = (key: string) => `http.request.header.${
  *
  * If the HTTP instrumentation could end up converting valid HTTP request methods to `_OTHER`, then it **MUST** provide a way to override
  * the list of known HTTP methods. If this override is done via environment variable, then the environment variable **MUST** be named
- * OTEL_INSTRUMENTATION_HTTP_KNOWN_METHODS and support a comma-separated list of case-sensitive known HTTP methods
- * (this list **MUST** be a full override of the default known method, it is not a list of known methods in addition to the defaults).
+ * OTEL_INSTRUMENTATION_HTTP_KNOWN_METHODS and support a comma-separated list of case-sensitive known HTTP methods.
+ *
+ *
+ * If this override is done via declarative configuration, then the list **MUST** be configurable via the `known_methods` property
+ * (an array of case-sensitive strings with minimum items 0) under `.instrumentation/development.general.http.client` and/or
+ * `.instrumentation/development.general.http.server`.
+ *
+ * In either case, this list **MUST** be a full override of the default known methods,
+ * it is not a list of known methods in addition to the defaults.
  *
  * HTTP method names are case-sensitive and `http.request.method` attribute value **MUST** match a known HTTP method name exactly.
  * Instrumentations for specific web frameworks that consider HTTP methods to be case insensitive, **SHOULD** populate a canonical equivalent.
@@ -787,7 +904,501 @@ export const JVM_THREAD_STATE_VALUE_TIMED_WAITING = "timed_waiting" as const;
 export const JVM_THREAD_STATE_VALUE_WAITING = "waiting" as const;
 
 /**
- * Local address of the network connection - IP address or Unix domain socket name.
+ * The name of the cluster.
+ *
+ * @example opentelemetry-cluster
+ */
+export const ATTR_K8S_CLUSTER_NAME = 'k8s.cluster.name' as const;
+
+/**
+ * A pseudo-ID for the cluster, set to the UID of the `kube-system` namespace.
+ *
+ * @example 218fc5a9-a5f1-4b54-aa05-46717d0ab26d
+ *
+ * @note K8s doesn't have support for obtaining a cluster ID. If this is ever
+ * added, we will recommend collecting the `k8s.cluster.uid` through the
+ * official APIs. In the meantime, we are able to use the `uid` of the
+ * `kube-system` namespace as a proxy for cluster ID. Read on for the
+ * rationale.
+ *
+ * Every object created in a K8s cluster is assigned a distinct UID. The
+ * `kube-system` namespace is used by Kubernetes itself and will exist
+ * for the lifetime of the cluster. Using the `uid` of the `kube-system`
+ * namespace is a reasonable proxy for the K8s ClusterID as it will only
+ * change if the cluster is rebuilt. Furthermore, Kubernetes UIDs are
+ * UUIDs as standardized by
+ * [ISO/IEC 9834-8 and ITU-T X.667](https://www.itu.int/ITU-T/studygroups/com17/oid.html).
+ * Which states:
+ *
+ * > If generated according to one of the mechanisms defined in Rec.
+ * > ITU-T X.667 | ISO/IEC 9834-8, a UUID is either guaranteed to be
+ * > different from all other UUIDs generated before 3603 A.D., or is
+ * > extremely likely to be different (depending on the mechanism chosen).
+ *
+ * Therefore, UIDs between clusters should be extremely unlikely to
+ * conflict.
+ */
+export const ATTR_K8S_CLUSTER_UID = 'k8s.cluster.uid' as const;
+
+/**
+ * The name of the Container from Pod specification, must be unique within a Pod. Container runtime usually uses different globally unique name (`container.name`).
+ *
+ * @example redis
+ */
+export const ATTR_K8S_CONTAINER_NAME = 'k8s.container.name' as const;
+
+/**
+ * Number of times the container was restarted. This attribute can be used to identify a particular container (running or stopped) within a container spec.
+ */
+export const ATTR_K8S_CONTAINER_RESTART_COUNT = 'k8s.container.restart_count' as const;
+
+/**
+ * The cronjob annotation placed on the CronJob, the `<key>` being the annotation name, the value being the annotation value.
+ *
+ * @example 4
+ * @example
+ *
+ * @note Examples:
+ *
+ *   - An annotation `retries` with value `4` **SHOULD** be recorded as the
+ *     `k8s.cronjob.annotation.retries` attribute with value `"4"`.
+ *   - An annotation `data` with empty string value **SHOULD** be recorded as
+ *     the `k8s.cronjob.annotation.data` attribute with value `""`.
+ */
+export const ATTR_K8S_CRONJOB_ANNOTATION = (key: string) => `k8s.cronjob.annotation.${key}`;
+
+/**
+ * The label placed on the CronJob, the `<key>` being the label name, the value being the label value.
+ *
+ * @example weekly
+ * @example
+ *
+ * @note Examples:
+ *
+ *   - A label `type` with value `weekly` **SHOULD** be recorded as the
+ *     `k8s.cronjob.label.type` attribute with value `"weekly"`.
+ *   - A label `automated` with empty string value **SHOULD** be recorded as
+ *     the `k8s.cronjob.label.automated` attribute with value `""`.
+ */
+export const ATTR_K8S_CRONJOB_LABEL = (key: string) => `k8s.cronjob.label.${key}`;
+
+/**
+ * The name of the CronJob.
+ *
+ * @example opentelemetry
+ */
+export const ATTR_K8S_CRONJOB_NAME = 'k8s.cronjob.name' as const;
+
+/**
+ * The UID of the CronJob.
+ *
+ * @example 275ecb36-5aa8-4c2a-9c47-d8bb681b9aff
+ */
+export const ATTR_K8S_CRONJOB_UID = 'k8s.cronjob.uid' as const;
+
+/**
+ * The annotation placed on the DaemonSet, the `<key>` being the annotation name, the value being the annotation value, even if the value is empty.
+ *
+ * @example 1
+ * @example
+ *
+ * @note
+ * Examples:
+ *
+ *   - An annotation `replicas` with value `1` **SHOULD** be recorded
+ *     as the `k8s.daemonset.annotation.replicas` attribute with value `"1"`.
+ *   - An annotation `data` with empty string value **SHOULD** be recorded as
+ *     the `k8s.daemonset.annotation.data` attribute with value `""`.
+ */
+export const ATTR_K8S_DAEMONSET_ANNOTATION = (key: string) => `k8s.daemonset.annotation.${key}`;
+
+/**
+ * The label placed on the DaemonSet, the `<key>` being the label name, the value being the label value, even if the value is empty.
+ *
+ * @example guestbook
+ * @example
+ *
+ * @note
+ * Examples:
+ *
+ *   - A label `app` with value `guestbook` **SHOULD** be recorded
+ *     as the `k8s.daemonset.label.app` attribute with value `"guestbook"`.
+ *   - A label `injected` with empty string value **SHOULD** be recorded as
+ *     the `k8s.daemonset.label.injected` attribute with value `""`.
+ */
+export const ATTR_K8S_DAEMONSET_LABEL = (key: string) => `k8s.daemonset.label.${key}`;
+
+/**
+ * The name of the DaemonSet.
+ *
+ * @example opentelemetry
+ */
+export const ATTR_K8S_DAEMONSET_NAME = 'k8s.daemonset.name' as const;
+
+/**
+ * The UID of the DaemonSet.
+ *
+ * @example 275ecb36-5aa8-4c2a-9c47-d8bb681b9aff
+ */
+export const ATTR_K8S_DAEMONSET_UID = 'k8s.daemonset.uid' as const;
+
+/**
+ * The annotation placed on the Deployment, the `<key>` being the annotation name, the value being the annotation value, even if the value is empty.
+ *
+ * @example 1
+ * @example
+ *
+ * @note
+ * Examples:
+ *
+ *   - An annotation `replicas` with value `1` **SHOULD** be recorded
+ *     as the `k8s.deployment.annotation.replicas` attribute with value `"1"`.
+ *   - An annotation `data` with empty string value **SHOULD** be recorded as
+ *     the `k8s.deployment.annotation.data` attribute with value `""`.
+ */
+export const ATTR_K8S_DEPLOYMENT_ANNOTATION = (key: string) => `k8s.deployment.annotation.${key}`;
+
+/**
+ * The label placed on the Deployment, the `<key>` being the label name, the value being the label value, even if the value is empty.
+ *
+ * @example guestbook
+ * @example
+ *
+ * @note
+ * Examples:
+ *
+ *   - A label `app` with value `guestbook` **SHOULD** be recorded
+ *     as the `k8s.deployment.label.app` attribute with value `"guestbook"`.
+ *   - A label `injected` with empty string value **SHOULD** be recorded as
+ *     the `k8s.deployment.label.injected` attribute with value `""`.
+ */
+export const ATTR_K8S_DEPLOYMENT_LABEL = (key: string) => `k8s.deployment.label.${key}`;
+
+/**
+ * The name of the Deployment.
+ *
+ * @example opentelemetry
+ */
+export const ATTR_K8S_DEPLOYMENT_NAME = 'k8s.deployment.name' as const;
+
+/**
+ * The UID of the Deployment.
+ *
+ * @example 275ecb36-5aa8-4c2a-9c47-d8bb681b9aff
+ */
+export const ATTR_K8S_DEPLOYMENT_UID = 'k8s.deployment.uid' as const;
+
+/**
+ * The annotation placed on the Job, the `<key>` being the annotation name, the value being the annotation value, even if the value is empty.
+ *
+ * @example 1
+ * @example
+ *
+ * @note
+ * Examples:
+ *
+ *   - An annotation `number` with value `1` **SHOULD** be recorded
+ *     as the `k8s.job.annotation.number` attribute with value `"1"`.
+ *   - An annotation `data` with empty string value **SHOULD** be recorded as
+ *     the `k8s.job.annotation.data` attribute with value `""`.
+ */
+export const ATTR_K8S_JOB_ANNOTATION = (key: string) => `k8s.job.annotation.${key}`;
+
+/**
+ * The label placed on the Job, the `<key>` being the label name, the value being the label value, even if the value is empty.
+ *
+ * @example ci
+ * @example
+ *
+ * @note
+ * Examples:
+ *
+ *   - A label `jobtype` with value `ci` **SHOULD** be recorded
+ *     as the `k8s.job.label.jobtype` attribute with value `"ci"`.
+ *   - A label `automated` with empty string value **SHOULD** be recorded as
+ *     the `k8s.job.label.automated` attribute with value `""`.
+ */
+export const ATTR_K8S_JOB_LABEL = (key: string) => `k8s.job.label.${key}`;
+
+/**
+ * The name of the Job.
+ *
+ * @example opentelemetry
+ */
+export const ATTR_K8S_JOB_NAME = 'k8s.job.name' as const;
+
+/**
+ * The UID of the Job.
+ *
+ * @example 275ecb36-5aa8-4c2a-9c47-d8bb681b9aff
+ */
+export const ATTR_K8S_JOB_UID = 'k8s.job.uid' as const;
+
+/**
+ * The annotation placed on the Namespace, the `<key>` being the annotation name, the value being the annotation value, even if the value is empty.
+ *
+ * @example 0
+ * @example
+ *
+ * @note
+ * Examples:
+ *
+ *   - An annotation `ttl` with value `0` **SHOULD** be recorded
+ *     as the `k8s.namespace.annotation.ttl` attribute with value `"0"`.
+ *   - An annotation `data` with empty string value **SHOULD** be recorded as
+ *     the `k8s.namespace.annotation.data` attribute with value `""`.
+ */
+export const ATTR_K8S_NAMESPACE_ANNOTATION = (key: string) => `k8s.namespace.annotation.${key}`;
+
+/**
+ * The label placed on the Namespace, the `<key>` being the label name, the value being the label value, even if the value is empty.
+ *
+ * @example default
+ * @example
+ *
+ * @note
+ * Examples:
+ *
+ *   - A label `kubernetes.io/metadata.name` with value `default` **SHOULD** be recorded
+ *     as the `k8s.namespace.label.kubernetes.io/metadata.name` attribute with value `"default"`.
+ *   - A label `data` with empty string value **SHOULD** be recorded as
+ *     the `k8s.namespace.label.data` attribute with value `""`.
+ */
+export const ATTR_K8S_NAMESPACE_LABEL = (key: string) => `k8s.namespace.label.${key}`;
+
+/**
+ * The name of the namespace that the pod is running in.
+ *
+ * @example default
+ */
+export const ATTR_K8S_NAMESPACE_NAME = 'k8s.namespace.name' as const;
+
+/**
+ * The annotation placed on the Node, the `<key>` being the annotation name, the value being the annotation value, even if the value is empty.
+ *
+ * @example 0
+ * @example
+ *
+ * @note Examples:
+ *
+ *   - An annotation `node.alpha.kubernetes.io/ttl` with value `0` **SHOULD** be recorded as
+ *     the `k8s.node.annotation.node.alpha.kubernetes.io/ttl` attribute with value `"0"`.
+ *   - An annotation `data` with empty string value **SHOULD** be recorded as
+ *     the `k8s.node.annotation.data` attribute with value `""`.
+ */
+export const ATTR_K8S_NODE_ANNOTATION = (key: string) => `k8s.node.annotation.${key}`;
+
+/**
+ * The label placed on the Node, the `<key>` being the label name, the value being the label value, even if the value is empty.
+ *
+ * @example arm64
+ * @example
+ *
+ * @note Examples:
+ *
+ *   - A label `kubernetes.io/arch` with value `arm64` **SHOULD** be recorded
+ *     as the `k8s.node.label.kubernetes.io/arch` attribute with value `"arm64"`.
+ *   - A label `data` with empty string value **SHOULD** be recorded as
+ *     the `k8s.node.label.data` attribute with value `""`.
+ */
+export const ATTR_K8S_NODE_LABEL = (key: string) => `k8s.node.label.${key}`;
+
+/**
+ * The name of the Node.
+ *
+ * @example node-1
+ */
+export const ATTR_K8S_NODE_NAME = 'k8s.node.name' as const;
+
+/**
+ * The UID of the Node.
+ *
+ * @example 1eb3a0c6-0477-4080-a9cb-0cb7db65c6a2
+ */
+export const ATTR_K8S_NODE_UID = 'k8s.node.uid' as const;
+
+/**
+ * The annotation placed on the Pod, the `<key>` being the annotation name, the value being the annotation value.
+ *
+ * @example true
+ * @example x64
+ * @example
+ *
+ * @note Examples:
+ *
+ *   - An annotation `kubernetes.io/enforce-mountable-secrets` with value `true` **SHOULD** be recorded as
+ *     the `k8s.pod.annotation.kubernetes.io/enforce-mountable-secrets` attribute with value `"true"`.
+ *   - An annotation `mycompany.io/arch` with value `x64` **SHOULD** be recorded as
+ *     the `k8s.pod.annotation.mycompany.io/arch` attribute with value `"x64"`.
+ *   - An annotation `data` with empty string value **SHOULD** be recorded as
+ *     the `k8s.pod.annotation.data` attribute with value `""`.
+ */
+export const ATTR_K8S_POD_ANNOTATION = (key: string) => `k8s.pod.annotation.${key}`;
+
+/**
+ * Specifies the hostname of the Pod.
+ *
+ * @example collector-gateway
+ *
+ * @note The K8s Pod spec has an optional hostname field, which can be used to specify a hostname.
+ * Refer to [K8s docs](https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/#pod-hostname-and-subdomain-field)
+ * for more information about this field.
+ *
+ * This attribute aligns with the `hostname` field of the
+ * [K8s PodSpec](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#podspec-v1-core).
+ */
+export const ATTR_K8S_POD_HOSTNAME = 'k8s.pod.hostname' as const;
+
+/**
+ * IP address allocated to the Pod.
+ *
+ * @example 172.18.0.2
+ *
+ * @note This attribute aligns with the `podIP` field of the
+ * [K8s PodStatus](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#podstatus-v1-core).
+ */
+export const ATTR_K8S_POD_IP = 'k8s.pod.ip' as const;
+
+/**
+ * The label placed on the Pod, the `<key>` being the label name, the value being the label value.
+ *
+ * @example my-app
+ * @example x64
+ * @example
+ *
+ * @note Examples:
+ *
+ *   - A label `app` with value `my-app` **SHOULD** be recorded as
+ *     the `k8s.pod.label.app` attribute with value `"my-app"`.
+ *   - A label `mycompany.io/arch` with value `x64` **SHOULD** be recorded as
+ *     the `k8s.pod.label.mycompany.io/arch` attribute with value `"x64"`.
+ *   - A label `data` with empty string value **SHOULD** be recorded as
+ *     the `k8s.pod.label.data` attribute with value `""`.
+ */
+export const ATTR_K8S_POD_LABEL = (key: string) => `k8s.pod.label.${key}`;
+
+/**
+ * The name of the Pod.
+ *
+ * @example opentelemetry-pod-autoconf
+ */
+export const ATTR_K8S_POD_NAME = 'k8s.pod.name' as const;
+
+/**
+ * The start timestamp of the Pod.
+ *
+ * @example 2025-12-04T08:41:03Z
+ *
+ * @note Date and time at which the object was acknowledged by the Kubelet.
+ * This is before the Kubelet pulled the container image(s) for the pod.
+ *
+ * This attribute aligns with the `startTime` field of the
+ * [K8s PodStatus](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.34/#podstatus-v1-core),
+ * in ISO 8601 (RFC 3339 compatible) format.
+ */
+export const ATTR_K8S_POD_START_TIME = 'k8s.pod.start_time' as const;
+
+/**
+ * The UID of the Pod.
+ *
+ * @example 275ecb36-5aa8-4c2a-9c47-d8bb681b9aff
+ */
+export const ATTR_K8S_POD_UID = 'k8s.pod.uid' as const;
+
+/**
+ * The annotation placed on the ReplicaSet, the `<key>` being the annotation name, the value being the annotation value, even if the value is empty.
+ *
+ * @example 0
+ * @example
+ *
+ * @note
+ * Examples:
+ *
+ *   - An annotation `replicas` with value `0` **SHOULD** be recorded
+ *     as the `k8s.replicaset.annotation.replicas` attribute with value `"0"`.
+ *   - An annotation `data` with empty string value **SHOULD** be recorded as
+ *     the `k8s.replicaset.annotation.data` attribute with value `""`.
+ */
+export const ATTR_K8S_REPLICASET_ANNOTATION = (key: string) => `k8s.replicaset.annotation.${key}`;
+
+/**
+ * The label placed on the ReplicaSet, the `<key>` being the label name, the value being the label value, even if the value is empty.
+ *
+ * @example guestbook
+ * @example
+ *
+ * @note
+ * Examples:
+ *
+ *   - A label `app` with value `guestbook` **SHOULD** be recorded
+ *     as the `k8s.replicaset.label.app` attribute with value `"guestbook"`.
+ *   - A label `injected` with empty string value **SHOULD** be recorded as
+ *     the `k8s.replicaset.label.injected` attribute with value `""`.
+ */
+export const ATTR_K8S_REPLICASET_LABEL = (key: string) => `k8s.replicaset.label.${key}`;
+
+/**
+ * The name of the ReplicaSet.
+ *
+ * @example opentelemetry
+ */
+export const ATTR_K8S_REPLICASET_NAME = 'k8s.replicaset.name' as const;
+
+/**
+ * The UID of the ReplicaSet.
+ *
+ * @example 275ecb36-5aa8-4c2a-9c47-d8bb681b9aff
+ */
+export const ATTR_K8S_REPLICASET_UID = 'k8s.replicaset.uid' as const;
+
+/**
+ * The annotation placed on the StatefulSet, the `<key>` being the annotation name, the value being the annotation value, even if the value is empty.
+ *
+ * @example 1
+ * @example
+ *
+ * @note
+ * Examples:
+ *
+ *   - An annotation `replicas` with value `1` **SHOULD** be recorded
+ *     as the `k8s.statefulset.annotation.replicas` attribute with value `"1"`.
+ *   - An annotation `data` with empty string value **SHOULD** be recorded as
+ *     the `k8s.statefulset.annotation.data` attribute with value `""`.
+ */
+export const ATTR_K8S_STATEFULSET_ANNOTATION = (key: string) => `k8s.statefulset.annotation.${key}`;
+
+/**
+ * The label placed on the StatefulSet, the `<key>` being the label name, the value being the label value, even if the value is empty.
+ *
+ * @example guestbook
+ * @example
+ *
+ * @note
+ * Examples:
+ *
+ *   - A label `app` with value `guestbook` **SHOULD** be recorded
+ *     as the `k8s.statefulset.label.app` attribute with value `"guestbook"`.
+ *   - A label `injected` with empty string value **SHOULD** be recorded as
+ *     the `k8s.statefulset.label.injected` attribute with value `""`.
+ */
+export const ATTR_K8S_STATEFULSET_LABEL = (key: string) => `k8s.statefulset.label.${key}`;
+
+/**
+ * The name of the StatefulSet.
+ *
+ * @example opentelemetry
+ */
+export const ATTR_K8S_STATEFULSET_NAME = 'k8s.statefulset.name' as const;
+
+/**
+ * The UID of the StatefulSet.
+ *
+ * @example 275ecb36-5aa8-4c2a-9c47-d8bb681b9aff
+ */
+export const ATTR_K8S_STATEFULSET_UID = 'k8s.statefulset.uid' as const;
+
+/**
+ * Local address of the network connection - IP address or UNIX domain socket name.
  *
  * @example 10.1.2.80
  * @example /tmp/my.sock
@@ -802,7 +1413,7 @@ export const ATTR_NETWORK_LOCAL_ADDRESS = 'network.local.address' as const;
 export const ATTR_NETWORK_LOCAL_PORT = 'network.local.port' as const;
 
 /**
- * Peer address of the network connection - IP address or Unix domain socket name.
+ * Peer address of the network connection - IP address or UNIX domain socket name.
  *
  * @example 10.1.2.80
  * @example /tmp/my.sock
@@ -882,7 +1493,7 @@ export const NETWORK_TRANSPORT_VALUE_UDP = "udp" as const;
 /**
  * Enum value "unix" for attribute {@link ATTR_NETWORK_TRANSPORT}.
  *
- * Unix domain socket
+ * UNIX domain socket
  */
 export const NETWORK_TRANSPORT_VALUE_UNIX = "unix" as const;
 
@@ -909,6 +1520,16 @@ export const NETWORK_TYPE_VALUE_IPV4 = "ipv4" as const;
  * IPv6
  */
 export const NETWORK_TYPE_VALUE_IPV6 = "ipv6" as const;
+
+/**
+ * Identifies the class / type of event.
+ *
+ * @example browser.mouse.click
+ * @example device.app.lifecycle
+ *
+ * @note This attribute **SHOULD** be used by non-OTLP exporters when destination does not support `EventName` or equivalent field. This attribute **MAY** be used by applications using existing logging libraries so that it can be used to set the `EventName` field by Collector or SDK components.
+ */
+export const ATTR_OTEL_EVENT_NAME = 'otel.event.name' as const;
 
 /**
  * The name of the instrumentation scope - (`InstrumentationScope.Name` in OTLP).
@@ -951,7 +1572,81 @@ export const OTEL_STATUS_CODE_VALUE_OK = "OK" as const;
 export const ATTR_OTEL_STATUS_DESCRIPTION = 'otel.status_description' as const;
 
 /**
- * Server domain name if available without reverse DNS lookup; otherwise, IP address or Unix domain socket name.
+ * The fully-qualified logical name of the method from the RPC interface perspective.
+ *
+ * @example com.example.ExampleService/exampleMethod
+ * @example EchoService/Echo
+ * @example _OTHER
+ *
+ * @note The method name **MAY** have unbounded cardinality in edge or error cases.
+ *
+ * Some RPC frameworks or libraries provide a fixed set of recognized methods
+ * for client stubs and server implementations. Instrumentations for such
+ * frameworks **MUST** set this attribute to the original method name only
+ * when the method is recognized by the framework or library.
+ *
+ * When the method is not recognized, for example, when the server receives
+ * a request for a method that is not predefined on the server, or when
+ * instrumentation is not able to reliably detect if the method is predefined,
+ * the attribute **MUST** be set to `_OTHER`.
+ *
+ * If the RPC instrumentation could end up converting valid RPC methods to
+ * `_OTHER`, then it **SHOULD** provide a way to configure the list of recognized
+ * RPC methods.
+ *
+ * The `rpc.method` can be different from the name of any implementing
+ * method/function.
+ * The `code.function.name` attribute may be used to record the fully-qualified
+ * method actually executing the call on the server side, or the
+ * RPC client stub method on the client side.
+ */
+export const ATTR_RPC_METHOD = 'rpc.method' as const;
+
+/**
+ * The original name of the method used by the client.
+ *
+ * @example com.myservice.EchoService/catchAll
+ * @example com.myservice.EchoService/unknownMethod
+ * @example InvalidMethod
+ */
+export const ATTR_RPC_METHOD_ORIGINAL = 'rpc.method_original' as const;
+
+/**
+ * Status code of the RPC returned by the RPC server or generated by the client
+ *
+ * @example OK
+ * @example DEADLINE_EXCEEDED
+ * @example -32602
+ *
+ * @note Usually it represents an error code, but may also represent partial success, warning, or differentiate between various types of successful outcomes.
+ * The value **MAY** use a standardized string representation of a numeric status code, if one exists, instead of the numeric code. The value **MAY** be a synthetic status provided by the client library rather than returned by the remote service.
+ * Semantic conventions for individual RPC frameworks **SHOULD** document what `rpc.status_code` means in the context of that system and which values are considered to represent errors.
+ */
+export const ATTR_RPC_STATUS_CODE = 'rpc.status_code' as const;
+
+/**
+ * The Remote Procedure Call (RPC) system.
+ *
+ * @note The client and server RPC systems may differ for the same RPC interaction. For example, a client may use Apache Dubbo or Connect RPC to communicate with a server that uses gRPC since both protocols provide compatibility with gRPC.
+ */
+export const ATTR_RPC_SYSTEM_NAME = 'rpc.system.name' as const;
+
+/**
+ * Enum value "dubbo" for attribute {@link ATTR_RPC_SYSTEM_NAME}.
+ *
+ * [Apache Dubbo](https://dubbo.apache.org/)
+ */
+export const RPC_SYSTEM_NAME_VALUE_DUBBO = "dubbo" as const;
+
+/**
+ * Enum value "grpc" for attribute {@link ATTR_RPC_SYSTEM_NAME}.
+ *
+ * [gRPC](https://grpc.io/)
+ */
+export const RPC_SYSTEM_NAME_VALUE_GRPC = "grpc" as const;
+
+/**
+ * Server domain name if available without reverse DNS lookup; otherwise, IP address or UNIX domain socket name.
  *
  * @example example.com
  * @example 10.1.2.80
@@ -973,13 +1668,57 @@ export const ATTR_SERVER_ADDRESS = 'server.address' as const;
 export const ATTR_SERVER_PORT = 'server.port' as const;
 
 /**
+ * The string ID of the service instance.
+ *
+ * @example 627cc493-f310-47de-96bd-71410b7dec09
+ *
+ * @note **MUST** be unique for each instance of the same `service.namespace,service.name` pair (in other words
+ * `service.namespace,service.name,service.instance.id` triplet **MUST** be globally unique). The ID helps to
+ * distinguish instances of the same service that exist at the same time (e.g. instances of a horizontally scaled
+ * service).
+ *
+ * Implementations, such as SDKs, are recommended to generate a random Version 1 or Version 4 [RFC
+ * 4122](https://www.ietf.org/rfc/rfc4122.txt) UUID, but are free to use an inherent unique ID as the source of
+ * this value if stability is desirable. In that case, the ID **SHOULD** be used as source of a UUID Version 5 and
+ * **SHOULD** use the following UUID as the namespace: `4d63009a-8d0f-11ee-aad7-4c796ed8e320`.
+ *
+ * UUIDs are typically recommended, as only an opaque value for the purposes of identifying a service instance is
+ * needed. Similar to what can be seen in the man page for the
+ * [`/etc/machine-id`](https://www.freedesktop.org/software/systemd/man/latest/machine-id.html) file, the underlying
+ * data, such as pod name and namespace should be treated as confidential, being the user's choice to expose it
+ * or not via another resource attribute.
+ *
+ * For applications running behind an application server (like unicorn), we do not recommend using one identifier
+ * for all processes participating in the application. Instead, it's recommended each division (e.g. a worker
+ * thread in unicorn) to have its own instance.id.
+ *
+ * It's not recommended for a Collector to set `service.instance.id` if it can't unambiguously determine the
+ * service instance that is generating that telemetry. For instance, creating an UUID based on `pod.name` will
+ * likely be wrong, as the Collector might not know from which container within that pod the telemetry originated.
+ * However, Collectors can set the `service.instance.id` if they can unambiguously determine the service instance
+ * for that telemetry. This is typically the case for scraping receivers, as they know the target address and
+ * port.
+ */
+export const ATTR_SERVICE_INSTANCE_ID = 'service.instance.id' as const;
+
+/**
  * Logical name of the service.
  *
  * @example shoppingcart
  *
- * @note **MUST** be the same for all instances of horizontally scaled services. If the value was not specified, SDKs **MUST** fallback to `unknown_service:` concatenated with [`process.executable.name`](process.md), e.g. `unknown_service:bash`. If `process.executable.name` is not available, the value **MUST** be set to `unknown_service`.
+ * @note **MUST** be the same for all instances of horizontally scaled services. If the value was not specified, SDKs **MUST** fallback to `unknown_service:` concatenated with the process executable name, e.g. `unknown_service:bash`. If the process executable name is not available, the value **MUST** be set to `unknown_service`.
+ * The process executable name is the name of the process executable, the same value as described by the [`process.executable.name`](process.md) resource attribute.
  */
 export const ATTR_SERVICE_NAME = 'service.name' as const;
+
+/**
+ * A namespace for `service.name`.
+ *
+ * @example Shop
+ *
+ * @note A string value having a meaning that helps to distinguish a group of services, for example the team name that owns a group of services. `service.name` is expected to be unique within the same namespace. If `service.namespace` is not specified in the Resource then `service.name` is expected to be unique for all services that have no explicit namespace defined (so the empty/unspecified namespace is simply one more valid namespace). Zero-length namespace string is assumed equal to unspecified namespace.
+ */
+export const ATTR_SERVICE_NAMESPACE = 'service.namespace' as const;
 
 /**
  * The version string of the service component. The format is not defined by these conventions.
@@ -1048,67 +1787,115 @@ export const SIGNALR_TRANSPORT_VALUE_SERVER_SENT_EVENTS = "server_sent_events" a
 export const SIGNALR_TRANSPORT_VALUE_WEB_SOCKETS = "web_sockets" as const;
 
 /**
+ * The name of the auto instrumentation agent or distribution, if used.
+ *
+ * @example parts-unlimited-java
+ *
+ * @note Official auto instrumentation agents and distributions **SHOULD** set the `telemetry.distro.name` attribute to
+ * a string starting with `opentelemetry-`, e.g. `opentelemetry-java-instrumentation`.
+ */
+export const ATTR_TELEMETRY_DISTRO_NAME = 'telemetry.distro.name' as const;
+
+/**
+ * The version string of the auto instrumentation agent or distribution, if used.
+ *
+ * @example 1.2.3
+ */
+export const ATTR_TELEMETRY_DISTRO_VERSION = 'telemetry.distro.version' as const;
+
+/**
  * The language of the telemetry SDK.
  */
 export const ATTR_TELEMETRY_SDK_LANGUAGE = 'telemetry.sdk.language' as const;
 
 /**
  * Enum value "cpp" for attribute {@link ATTR_TELEMETRY_SDK_LANGUAGE}.
+ *
+ * [C++](https://opentelemetry.io/docs/languages/cpp/)
  */
 export const TELEMETRY_SDK_LANGUAGE_VALUE_CPP = "cpp" as const;
 
 /**
  * Enum value "dotnet" for attribute {@link ATTR_TELEMETRY_SDK_LANGUAGE}.
+ *
+ * [.NET](https://opentelemetry.io/docs/languages/dotnet/)
  */
 export const TELEMETRY_SDK_LANGUAGE_VALUE_DOTNET = "dotnet" as const;
 
 /**
  * Enum value "erlang" for attribute {@link ATTR_TELEMETRY_SDK_LANGUAGE}.
+ *
+ * [Erlang/Elixir](https://opentelemetry.io/docs/languages/erlang/)
  */
 export const TELEMETRY_SDK_LANGUAGE_VALUE_ERLANG = "erlang" as const;
 
 /**
  * Enum value "go" for attribute {@link ATTR_TELEMETRY_SDK_LANGUAGE}.
+ *
+ * [Go](https://opentelemetry.io/docs/languages/go/)
  */
 export const TELEMETRY_SDK_LANGUAGE_VALUE_GO = "go" as const;
 
 /**
  * Enum value "java" for attribute {@link ATTR_TELEMETRY_SDK_LANGUAGE}.
+ *
+ * [Java](https://opentelemetry.io/docs/languages/java/)
  */
 export const TELEMETRY_SDK_LANGUAGE_VALUE_JAVA = "java" as const;
 
 /**
+ * Enum value "kotlin" for attribute {@link ATTR_TELEMETRY_SDK_LANGUAGE}.
+ *
+ * [Kotlin](https://opentelemetry.io/docs/languages/kotlin/)
+ */
+export const TELEMETRY_SDK_LANGUAGE_VALUE_KOTLIN = "kotlin" as const;
+
+/**
  * Enum value "nodejs" for attribute {@link ATTR_TELEMETRY_SDK_LANGUAGE}.
+ *
+ * [Node.js](https://opentelemetry.io/docs/languages/js/)
  */
 export const TELEMETRY_SDK_LANGUAGE_VALUE_NODEJS = "nodejs" as const;
 
 /**
  * Enum value "php" for attribute {@link ATTR_TELEMETRY_SDK_LANGUAGE}.
+ *
+ * [PHP](https://opentelemetry.io/docs/languages/php/)
  */
 export const TELEMETRY_SDK_LANGUAGE_VALUE_PHP = "php" as const;
 
 /**
  * Enum value "python" for attribute {@link ATTR_TELEMETRY_SDK_LANGUAGE}.
+ *
+ * [Python](https://opentelemetry.io/docs/languages/python/)
  */
 export const TELEMETRY_SDK_LANGUAGE_VALUE_PYTHON = "python" as const;
 
 /**
  * Enum value "ruby" for attribute {@link ATTR_TELEMETRY_SDK_LANGUAGE}.
+ *
+ * [Ruby](https://opentelemetry.io/docs/languages/ruby/)
  */
 export const TELEMETRY_SDK_LANGUAGE_VALUE_RUBY = "ruby" as const;
 
 /**
  * Enum value "rust" for attribute {@link ATTR_TELEMETRY_SDK_LANGUAGE}.
+ *
+ * [Rust](https://opentelemetry.io/docs/languages/rust/)
  */
 export const TELEMETRY_SDK_LANGUAGE_VALUE_RUST = "rust" as const;
 
 /**
  * Enum value "swift" for attribute {@link ATTR_TELEMETRY_SDK_LANGUAGE}.
+ *
+ * [Swift](https://opentelemetry.io/docs/languages/swift/)
  */
 export const TELEMETRY_SDK_LANGUAGE_VALUE_SWIFT = "swift" as const;
 
 /**
  * Enum value "webjs" for attribute {@link ATTR_TELEMETRY_SDK_LANGUAGE}.
+ *
+ * [Browser](https://opentelemetry.io/docs/languages/js/)
  */
 export const TELEMETRY_SDK_LANGUAGE_VALUE_WEBJS = "webjs" as const;
 
@@ -1160,12 +1947,29 @@ export const ATTR_URL_FRAGMENT = 'url.fragment' as const;
  * Query string values for the following keys **SHOULD** be redacted by default and replaced by the
  * value `REDACTED`:
  *
- *   - [`AWSAccessKeyId`](https://docs.aws.amazon.com/AmazonS3/latest/userguide/RESTAuthentication.html#RESTAuthenticationQueryStringAuth)
- *   - [`Signature`](https://docs.aws.amazon.com/AmazonS3/latest/userguide/RESTAuthentication.html#RESTAuthenticationQueryStringAuth)
+ *   - [`X-Amz-Signature`](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-authentication-methods.html)
+ *   - [`X-Amz-Credential`](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-authentication-methods.html)
+ *   - [`X-Amz-Security-Token`](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-authentication-methods.html)
+ *   - [`AWSAccessKeyId`](https://docs.aws.amazon.com/AmazonS3/latest/developerguide/RESTAuthentication.html#RESTAuthenticationQueryStringAuth)
+ *   - [`Signature`](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-creating-signed-url-canned-policy.html)
  *   - [`sig`](https://learn.microsoft.com/azure/storage/common/storage-sas-overview#sas-token)
  *   - [`X-Goog-Signature`](https://cloud.google.com/storage/docs/access-control/signed-urls)
  *
+ * Several of these keys are used by more than one service or signing scheme. Each link
+ * points to one representative usage rather than an exhaustive list, and does not narrow
+ * the scope of the key to the linked service or signing scheme.
+ *
  * This list is subject to change over time.
+ *
+ * Matching of query parameter keys against the sensitive list **SHOULD** be case-sensitive.
+ *
+ *
+ * Instrumentation **MAY** provide a way to override this list via declarative configuration.
+ * If so, it **SHOULD** use the `sensitive_query_parameters` property
+ * (an array of case-sensitive strings with minimum items 0) under
+ * `.instrumentation/development.general.sanitization.url`.
+ * This list is a full override of the default sensitive query parameter keys,
+ * it is not a list of keys in addition to the defaults.
  *
  * When a query string value is redacted, the query string key **SHOULD** still be preserved, e.g.
  * `https://www.example.com/path?color=blue&sig=REDACTED`.
@@ -1191,12 +1995,28 @@ export const ATTR_URL_PATH = 'url.path' as const;
  *
  * Query string values for the following keys **SHOULD** be redacted by default and replaced by the value `REDACTED`:
  *
- *   - [`AWSAccessKeyId`](https://docs.aws.amazon.com/AmazonS3/latest/userguide/RESTAuthentication.html#RESTAuthenticationQueryStringAuth)
- *   - [`Signature`](https://docs.aws.amazon.com/AmazonS3/latest/userguide/RESTAuthentication.html#RESTAuthenticationQueryStringAuth)
+ *   - [`X-Amz-Signature`](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-authentication-methods.html)
+ *   - [`X-Amz-Credential`](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-authentication-methods.html)
+ *   - [`X-Amz-Security-Token`](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv-authentication-methods.html)
+ *   - [`AWSAccessKeyId`](https://docs.aws.amazon.com/AmazonS3/latest/developerguide/RESTAuthentication.html#RESTAuthenticationQueryStringAuth)
+ *   - [`Signature`](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-creating-signed-url-canned-policy.html)
  *   - [`sig`](https://learn.microsoft.com/azure/storage/common/storage-sas-overview#sas-token)
  *   - [`X-Goog-Signature`](https://cloud.google.com/storage/docs/access-control/signed-urls)
  *
+ * Several of these keys are used by more than one service or signing scheme. Each link
+ * points to one representative usage rather than an exhaustive list, and does not narrow
+ * the scope of the key to the linked service or signing scheme.
+ *
  * This list is subject to change over time.
+ *
+ * Matching of query parameter keys against the sensitive list **SHOULD** be case-sensitive.
+ *
+ * Instrumentation **MAY** provide a way to override this list via declarative configuration.
+ * If so, it **SHOULD** use the `sensitive_query_parameters` property
+ * (an array of case-sensitive strings with minimum items 0) under
+ * `.instrumentation/development.general.sanitization.url`.
+ * This list is a full override of the default sensitive query parameter keys,
+ * it is not a list of keys in addition to the defaults.
  *
  * When a query string value is redacted, the query string key **SHOULD** still be preserved, e.g.
  * `q=OpenTelemetry&sig=REDACTED`.

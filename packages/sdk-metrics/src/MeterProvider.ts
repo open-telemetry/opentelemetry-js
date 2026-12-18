@@ -1,32 +1,24 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
-  diag,
+import type {
   MeterProvider as IMeterProvider,
   Meter as IMeter,
   MeterOptions,
-  createNoopMeter,
 } from '@opentelemetry/api';
-import { defaultResource, Resource } from '@opentelemetry/resources';
-import { IMetricReader } from './export/MetricReader';
+import { diag, createNoopMeter } from '@opentelemetry/api';
+import type { Resource } from '@opentelemetry/resources';
+import { defaultResource } from '@opentelemetry/resources';
+import { MetricReader, type IMetricReader } from './export/MetricReader';
 import { MeterProviderSharedState } from './state/MeterProviderSharedState';
 import { MetricCollector } from './state/MetricCollector';
-import { ForceFlushOptions, ShutdownOptions } from './types';
-import { View, ViewOptions } from './view/View';
+import type { ForceFlushOptions, ShutdownOptions } from './types';
+import { settleAll } from './settleAll';
+import type { ViewOptions } from './view/View';
+import { View } from './view/View';
+import type { ViewMatchingMode } from './view/ViewRegistry';
 
 /**
  * MeterProviderOptions provides an interface for configuring a MeterProvider.
@@ -36,6 +28,31 @@ export interface MeterProviderOptions {
   resource?: Resource;
   views?: ViewOptions[];
   readers?: IMetricReader[];
+
+  /**
+   * Whether to enable SDK metrics for this meter provider.
+   * @experimental This option is experimental and is subject to breaking changes in minor releases.
+   */
+  sdkMetricsEnabled?: boolean;
+
+  /**
+   * Controls how multiple matching views are applied to an instrument.
+   *
+   * - `'independent'` (default): Each matching view creates a separate metric stream
+   *   independently of any other views registered for the same matching instrument.
+   * - `'composable'`: Matching views are grouped by configured stream `name`
+   *   (case-insensitively, with unnamed views applied to every group) and merged
+   *   in registration order: `description`, `aggregation` (atomically), and
+   *   `aggregationCardinalityLimit` use last-wins precedence, and
+   *   `attributesProcessors` are chained in registration order (logical AND for
+   *   allow/deny lists).
+   *
+   * If an unsupported value is provided at runtime, a warning is logged and
+   * `'independent'` is used.
+   *
+   * @experimental This option is experimental and is subject to breaking changes in minor releases.
+   */
+  viewMatchingMode?: ViewMatchingMode;
 }
 
 /**
@@ -47,7 +64,8 @@ export class MeterProvider implements IMeterProvider {
 
   constructor(options?: MeterProviderOptions) {
     this._sharedState = new MeterProviderSharedState(
-      options?.resource ?? defaultResource()
+      options?.resource ?? defaultResource(),
+      options?.viewMatchingMode ?? 'independent'
     );
     if (options?.views != null && options.views.length > 0) {
       for (const viewOption of options.views) {
@@ -60,6 +78,9 @@ export class MeterProvider implements IMeterProvider {
         const collector = new MetricCollector(this._sharedState, metricReader);
         metricReader.setMetricProducer(collector);
         this._sharedState.metricCollectors.push(collector);
+        if (options.sdkMetricsEnabled && metricReader instanceof MetricReader) {
+          metricReader._setSelfObsMeterProvider(this);
+        }
       }
     }
   }
@@ -72,6 +93,13 @@ export class MeterProvider implements IMeterProvider {
     if (this._shutdown) {
       diag.warn('A shutdown MeterProvider cannot provide a Meter');
       return createNoopMeter();
+    }
+
+    if (typeof name !== 'string' || name.length === 0) {
+      diag.warn(
+        'Invalid MeterProvider instrumentation scope name, using empty string'
+      );
+      name = '';
     }
 
     return this._sharedState.getMeterSharedState({
@@ -95,10 +123,10 @@ export class MeterProvider implements IMeterProvider {
 
     this._shutdown = true;
 
-    await Promise.all(
-      this._sharedState.metricCollectors.map(collector => {
-        return collector.shutdown(options);
-      })
+    await settleAll(
+      this._sharedState.metricCollectors.map(
+        collector => () => collector.shutdown(options)
+      )
     );
   }
 
@@ -114,10 +142,10 @@ export class MeterProvider implements IMeterProvider {
       return;
     }
 
-    await Promise.all(
-      this._sharedState.metricCollectors.map(collector => {
-        return collector.forceFlush(options);
-      })
+    await settleAll(
+      this._sharedState.metricCollectors.map(
+        collector => () => collector.forceFlush(options)
+      )
     );
   }
 }

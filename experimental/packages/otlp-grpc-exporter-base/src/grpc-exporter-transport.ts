@@ -1,18 +1,9 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
+
+/// <reference types="node" preserve="true" />
 
 // NOTE: do not change these type imports to actual imports. Doing so WILL break `@opentelemetry/instrumentation-http`,
 // as they'd be imported before the http/https modules can be wrapped.
@@ -23,10 +14,11 @@ import type {
   Client,
   ServiceClientConstructor,
 } from '@grpc/grpc-js';
-import {
+import type {
   ExportResponse,
   IExporterTransport,
 } from '@opentelemetry/otlp-exporter-base';
+import { createServiceClientConstructor } from './create-service-client-constructor';
 import { VERSION } from './version';
 
 const DEFAULT_USER_AGENT = `OTel-OTLP-Exporter-JavaScript/${VERSION}`;
@@ -41,6 +33,12 @@ function createUserAgent(userAgent: string | undefined) {
 // values taken from '@grpc/grpc-js` so that we don't need to require/import it.
 const GRPC_COMPRESSION_NONE = 0;
 const GRPC_COMPRESSION_GZIP = 2;
+const GRPC_DEADLINE_EXCEEDED = 4;
+
+/**
+ * The maximum number of deadline exceeded errors that will be tolerated before the client is closed.
+ */
+const MAX_DEADLINE_EXCEEDED_COUNT = 5;
 
 function toGrpcCompression(compression: 'gzip' | 'none'): number {
   return compression === 'gzip' ? GRPC_COMPRESSION_GZIP : GRPC_COMPRESSION_NONE;
@@ -106,59 +104,58 @@ export class GrpcExporterTransport implements IExporterTransport {
   private _client?: Client;
   private _metadata?: Metadata;
   private _parameters: GrpcExporterTransportParameters;
+  private _deadlineExceededCount: number;
 
   constructor(parameters: GrpcExporterTransportParameters) {
     this._parameters = parameters;
+    this._deadlineExceededCount = 0;
   }
 
   shutdown() {
     this._client?.close();
   }
 
-  send(data: Uint8Array, timeoutMillis: number): Promise<ExportResponse> {
+  async send(data: Uint8Array, timeoutMillis: number): Promise<ExportResponse> {
     // We need to make a for gRPC
     const buffer = Buffer.from(data);
 
     if (this._client == null) {
-      // Lazy require to ensure that grpc is not loaded before instrumentations can wrap it
-      const {
-        createServiceClientConstructor,
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-      } = require('./create-service-client-constructor');
-
       try {
         this._metadata = this._parameters.metadata();
       } catch (error) {
-        return Promise.resolve({
+        return {
           status: 'failure',
           error: error,
-        });
+        };
       }
 
       const clientConstructor: ServiceClientConstructor =
-        createServiceClientConstructor(
+        await createServiceClientConstructor(
           this._parameters.grpcPath,
           this._parameters.grpcName
         );
 
-      try {
-        this._client = new clientConstructor(
-          this._parameters.address,
-          this._parameters.credentials(),
-          {
-            'grpc.default_compression_algorithm': toGrpcCompression(
-              this._parameters.compression
-            ),
-            'grpc.primary_user_agent': createUserAgent(
-              this._parameters.userAgent
-            ),
-          }
-        );
-      } catch (error) {
-        return Promise.resolve({
-          status: 'failure',
-          error: error,
-        });
+      if (this._client == null) {
+        try {
+          this._client = new clientConstructor(
+            this._parameters.address,
+            this._parameters.credentials(),
+            {
+              'grpc.default_compression_algorithm': toGrpcCompression(
+                this._parameters.compression
+              ),
+              'grpc.primary_user_agent': createUserAgent(
+                this._parameters.userAgent
+              ),
+            }
+          );
+          this._deadlineExceededCount = 0;
+        } catch (error) {
+          return {
+            status: 'failure',
+            error: error,
+          };
+        }
       }
     }
 
@@ -185,11 +182,21 @@ export class GrpcExporterTransport implements IExporterTransport {
               status: 'failure',
               error: err,
             });
+
+            if (err.code === GRPC_DEADLINE_EXCEEDED) {
+              this._deadlineExceededCount++;
+              if (this._deadlineExceededCount > MAX_DEADLINE_EXCEEDED_COUNT) {
+                this._client?.close();
+                this._client = undefined;
+              }
+            }
           } else {
             resolve({
               data: response,
               status: 'success',
             });
+            // Reset the deadline exceeded count when we get a successful response.
+            this._deadlineExceededCount = 0;
           }
         }
       );

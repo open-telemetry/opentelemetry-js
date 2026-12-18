@@ -1,20 +1,10 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
-import * as grpc from '@grpc/grpc-js';
+// NOTE: do not change this to be an actual import, doing so will break `@opentelemetry/instrumentation-grpc`
+import type { ServiceClientConstructor } from '@grpc/grpc-js';
 
 /**
  * Creates a unary service client constructor that, when instantiated, does not serialize/deserialize anything.
@@ -23,10 +13,10 @@ import * as grpc from '@grpc/grpc-js';
  * @param path service path
  * @param name service name
  */
-export function createServiceClientConstructor(
+export async function createServiceClientConstructor(
   path: string,
   name: string
-): grpc.ServiceClientConstructor {
+): Promise<ServiceClientConstructor> {
   const serviceDefinition = {
     export: {
       path: path,
@@ -47,5 +37,7 @@ export function createServiceClientConstructor(
     },
   };
 
-  return grpc.makeGenericClientConstructor(serviceDefinition, name);
+  const { makeGenericClientConstructor } = await import('@grpc/grpc-js');
+
+  return makeGenericClientConstructor(serviceDefinition, name);
 }

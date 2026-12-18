@@ -8,8 +8,8 @@
   "files": [],
   "include": [
     "src/**/*.ts",
-    "src/generated/*.js",
-    "src/generated/*.ts",
+    "test/generated/*.js",
+    "test/generated/*.ts",
     "test/**/*.ts"
   ],
   "references": [
@@ -23,16 +23,13 @@
       "path": "../../../packages/opentelemetry-resources"
     },
     {
-      "path": "../../../packages/opentelemetry-sdk-trace-base"
-    },
-    {
       "path": "../../../packages/sdk-metrics"
     },
     {
-      "path": "../api-logs"
+      "path": "../../../packages/sdk-trace"
     },
     {
-      "path": "../sdk-logs"
+      "path": "../../../packages/sdk-logs"
     }
   ]
 }

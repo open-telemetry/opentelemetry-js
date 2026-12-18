@@ -1,18 +1,9 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
+
+/// <reference types="node" preserve="true" />
 
 import { diag } from '@opentelemetry/api';
 import { globalErrorHandler } from '@opentelemetry/core';
@@ -21,15 +12,18 @@ import {
   AggregationType,
   MetricReader,
 } from '@opentelemetry/sdk-metrics';
-import { createServer, IncomingMessage, Server, ServerResponse } from 'http';
-import { ExporterConfig } from './export/types';
+import type { IncomingMessage, Server, ServerResponse } from 'http';
+import { createServer } from 'http';
+import { isIPv6 } from 'net';
+import type { ExporterConfig } from './export/types';
 import { PrometheusSerializer } from './PrometheusSerializer';
+import { OTEL_COMPONENT_TYPE_VALUE_PROMETHEUS_HTTP_TEXT_METRIC_EXPORTER } from './semconv';
 /** Node.js v8.x compat */
 import { URL } from 'url';
 
 export class PrometheusExporter extends MetricReader {
   static readonly DEFAULT_OPTIONS = {
-    host: undefined,
+    host: 'localhost',
     port: 9464,
     endpoint: '/metrics',
     prefix: '',
@@ -39,7 +33,7 @@ export class PrometheusExporter extends MetricReader {
     withoutTargetInfo: false,
   };
 
-  private readonly _host?: string;
+  private readonly _host: string;
   private readonly _port: number;
   private readonly _baseUrl: string;
   private readonly _endpoint: string;
@@ -70,16 +64,12 @@ export class PrometheusExporter extends MetricReader {
       },
       aggregationTemporalitySelector: _instrumentType =>
         AggregationTemporality.CUMULATIVE,
+      otelComponentType:
+        OTEL_COMPONENT_TYPE_VALUE_PROMETHEUS_HTTP_TEXT_METRIC_EXPORTER,
       metricProducers: config.metricProducers,
     });
-    this._host =
-      config.host ||
-      process.env.OTEL_EXPORTER_PROMETHEUS_HOST ||
-      PrometheusExporter.DEFAULT_OPTIONS.host;
-    this._port =
-      config.port ||
-      Number(process.env.OTEL_EXPORTER_PROMETHEUS_PORT) ||
-      PrometheusExporter.DEFAULT_OPTIONS.port;
+    this._host = config.host || PrometheusExporter.DEFAULT_OPTIONS.host;
+    this._port = config.port || PrometheusExporter.DEFAULT_OPTIONS.port;
     this._prefix = config.prefix || PrometheusExporter.DEFAULT_OPTIONS.prefix;
     this._appendTimestamp =
       typeof config.appendTimestamp === 'boolean'
@@ -104,7 +94,8 @@ export class PrometheusExporter extends MetricReader {
       _withoutScopeInfo
     );
 
-    this._baseUrl = `http://${this._host}:${this._port}/`;
+    const urlHost = isIPv6(this._host) ? `[${this._host}]` : this._host;
+    this._baseUrl = `http://${urlHost}:${this._port}/`;
     this._endpoint = (
       config.endpoint || PrometheusExporter.DEFAULT_OPTIONS.endpoint
     ).replace(/^([^/])/, '/$1');
@@ -205,10 +196,17 @@ export class PrometheusExporter extends MetricReader {
     request: IncomingMessage,
     response: ServerResponse
   ) => {
-    if (
-      request.url != null &&
-      new URL(request.url, this._baseUrl).pathname === this._endpoint
-    ) {
+    let pathname: string | undefined;
+    try {
+      if (request.url != null) {
+        pathname = new URL(request.url, this._baseUrl).pathname;
+      }
+    } catch {
+      response.statusCode = 400;
+      response.end('Bad Request');
+      return;
+    }
+    if (pathname === this._endpoint) {
       this._exportMetrics(response);
     } else {
       this._notFound(response);
@@ -230,7 +228,19 @@ export class PrometheusExporter extends MetricReader {
             ...errors
           );
         }
-        response.end(this._serializer.serialize(resourceMetrics));
+        // Serialization can throw (for example, a `RangeError` when the
+        // metrics text would exceed V8's maximum string length). Respond
+        // with a 500 instead of letting the rejection propagate.
+        let serialized: string;
+        try {
+          serialized = this._serializer.serialize(resourceMetrics);
+        } catch (err) {
+          diag.error('PrometheusExporter: failed to serialize metrics', err);
+          response.statusCode = 500;
+          response.end(`# failed to serialize metrics: ${err}`);
+          return;
+        }
+        response.end(serialized);
       },
       err => {
         response.end(`# failed to export metrics: ${err}`);

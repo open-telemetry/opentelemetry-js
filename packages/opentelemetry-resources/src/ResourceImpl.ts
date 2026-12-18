@@ -1,30 +1,20 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Attributes, AttributeValue, diag } from '@opentelemetry/api';
-import { SDK_INFO } from '@opentelemetry/core';
+import type { AnyValue, Attributes } from '@opentelemetry/api';
+import { diag } from '@opentelemetry/api';
+import { isSimpleAttributeValue, SDK_INFO } from '@opentelemetry/core';
 import {
   ATTR_SERVICE_NAME,
   ATTR_TELEMETRY_SDK_LANGUAGE,
   ATTR_TELEMETRY_SDK_NAME,
   ATTR_TELEMETRY_SDK_VERSION,
 } from '@opentelemetry/semantic-conventions';
-import { Resource } from './Resource';
-import { defaultServiceName } from './default-service-name';
-import {
+import type { Resource } from './Resource';
+import { defaultServiceName } from '#platform';
+import type {
   DetectedResource,
   DetectedResourceAttributes,
   MaybePromise,
@@ -41,7 +31,7 @@ class ResourceImpl implements Resource {
   private _memoizedAttributes?: Attributes;
 
   static FromAttributeList(
-    attributes: [string, MaybePromise<AttributeValue | undefined>][],
+    attributes: [string, MaybePromise<AnyValue | undefined>][],
     options?: ResourceOptions
   ): Resource {
     const res = new ResourceImpl({}, options);
@@ -108,8 +98,16 @@ class ResourceImpl implements Resource {
         diag.debug(`Unsettled resource attribute ${k} skipped`);
         continue;
       }
-      if (v != null) {
-        attrs[k] ??= v;
+      if (Object.hasOwn(attrs, k)) {
+        // Pass. First res attribute wins.
+      } else if (v == null) {
+        // Pass. Detectors return undefined values to indicate there was nothing to detect.
+      } else if (k.length === 0) {
+        diag.warn('dropping invalid resource attribute key: <empty string>');
+      } else if (!isSimpleAttributeValue(v)) {
+        diag.warn(`dropping invalid resource attribute value for key "${k}"`);
+      } else {
+        attrs[k] = v;
       }
     }
 
@@ -146,6 +144,13 @@ class ResourceImpl implements Resource {
   }
 }
 
+/**
+ * Create a `Resource` from the given attributes object.
+ *
+ * Only *simple* attributes are supported: string, bool, number, and homogeneous
+ * arrays of these three scalar types. Complex attribute values will be
+ * dropped with a warning. (See OTEP 4485.)
+ */
 export function resourceFromAttributes(
   attributes: DetectedResourceAttributes,
   options?: ResourceOptions
@@ -180,14 +185,17 @@ function guardedRawAttributes(
     if (isPromiseLike(v)) {
       return [
         k,
-        v.catch(err => {
-          diag.debug(
-            'promise rejection for resource attribute: %s - %s',
-            k,
-            err
-          );
-          return undefined;
-        }),
+        v.then(
+          val => val,
+          err => {
+            diag.debug(
+              'promise rejection for resource attribute: %s - %s',
+              k,
+              err
+            );
+            return undefined;
+          }
+        ),
       ];
     }
     return [k, v];

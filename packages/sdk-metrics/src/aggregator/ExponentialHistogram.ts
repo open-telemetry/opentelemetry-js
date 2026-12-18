@@ -1,38 +1,25 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
+import type {
   Accumulation,
   AccumulationRecord,
   Aggregator,
-  AggregatorKind,
   ExponentialHistogram,
 } from './types';
-import {
-  DataPointType,
-  ExponentialHistogramMetricData,
-  InstrumentType,
-} from '../export/MetricData';
-import { diag, HrTime } from '@opentelemetry/api';
-import { Maybe } from '../utils';
-import { AggregationTemporality } from '../export/AggregationTemporality';
-import { InstrumentDescriptor } from '../InstrumentDescriptor';
+import { AggregatorKind } from './types';
+import type { ExponentialHistogramMetricData } from '../export/MetricData';
+import { DataPointType, InstrumentType } from '../export/MetricData';
+import type { HrTime } from '@opentelemetry/api';
+import { diag } from '@opentelemetry/api';
+import type { Maybe } from '../utils';
+import type { AggregationTemporality } from '../export/AggregationTemporality';
+import type { InstrumentDescriptor } from '../InstrumentDescriptor';
 import { Buckets } from './exponential-histogram/Buckets';
 import { getMapping } from './exponential-histogram/mapping/getMapping';
-import { Mapping } from './exponential-histogram/mapping/types';
+import type { Mapping } from './exponential-histogram/mapping/types';
 import { nextGreaterSquare } from './exponential-histogram/util';
 
 /**
@@ -51,6 +38,12 @@ interface InternalHistogram extends ExponentialHistogram {
 // two exponential histogram accumulations
 class HighLow {
   static combine(h1: HighLow, h2: HighLow): HighLow {
+    if (h2.low > h2.high) {
+      return h1;
+    }
+    if (h1.low > h1.high) {
+      return h2;
+    }
     return new HighLow(Math.min(h1.low, h2.low), Math.max(h1.high, h2.high));
   }
 
@@ -220,9 +213,9 @@ export class ExponentialHistogramAccumulation implements Accumulation {
    * @param increment
    */
   updateByIncrement(value: number, increment: number) {
-    // NaN does not fall into any bucket, is not zero and should not be counted,
-    // NaN is never greater than max nor less than min, therefore return as there's nothing for us to do.
-    if (Number.isNaN(value)) {
+    // Drop NaN and ±Infinity: they belong in no bucket, are not zero, and would
+    // corrupt sum/min/max.
+    if (!Number.isFinite(value)) {
       return;
     }
 
@@ -457,7 +450,10 @@ export class ExponentialHistogramAccumulation implements Accumulation {
    * _minScale is used by diff and merge to compute an ideal combined scale
    */
   private _minScale(other: ExponentialHistogramAccumulation): number {
-    const minScale = Math.min(this.scale, other.scale);
+    const minScale =
+      other.count === other.zeroCount
+        ? this.scale
+        : Math.min(this.scale, other.scale);
 
     const highLowPos = HighLow.combine(
       this._highLowAtScale(this.positive, this.scale, minScale),
@@ -541,9 +537,7 @@ export class ExponentialHistogramAccumulation implements Accumulation {
 /**
  * Aggregator for ExponentialHistogramAccumulations
  */
-export class ExponentialHistogramAggregator
-  implements Aggregator<ExponentialHistogramAccumulation>
-{
+export class ExponentialHistogramAggregator implements Aggregator<ExponentialHistogramAccumulation> {
   public kind: AggregatorKind.EXPONENTIAL_HISTOGRAM =
     AggregatorKind.EXPONENTIAL_HISTOGRAM;
 

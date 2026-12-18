@@ -1,21 +1,10 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 import type { EventEmitter } from 'events';
-import type { Span, SpanStatus } from '@opentelemetry/api';
+import type { Attributes, Span, SpanStatus } from '@opentelemetry/api';
 import type { Client, Metadata, ServiceError } from '@grpc/grpc-js';
 import type * as grpcJs from '@grpc/grpc-js';
 import type { GrpcInstrumentation } from './';
@@ -35,6 +24,7 @@ import {
   _grpcStatusCodeToSpanStatus,
   _grpcStatusCodeToOpenTelemetryStatusCode,
   _methodIsIgnored,
+  parseGrpcStatusCode,
 } from './utils';
 import { errorMonitor } from 'events';
 
@@ -83,7 +73,10 @@ export function patchedCallback<T>(
     if (err) {
       if (err.code) {
         span.setStatus(_grpcStatusCodeToSpanStatus(err.code));
-        span.setAttribute(ATTR_RPC_GRPC_STATUS_CODE, err.code);
+        const parsedCode = parseGrpcStatusCode(err.code);
+        if (parsedCode !== undefined) {
+          span.setAttribute(ATTR_RPC_GRPC_STATUS_CODE, parsedCode);
+        }
       }
       span.setAttributes({
         [AttributeNames.GRPC_ERROR_NAME]: err.name,
@@ -132,11 +125,15 @@ export function patchResponseStreamEvents(span: Span, call: EventEmitter) {
       code: _grpcStatusCodeToOpenTelemetryStatusCode(err.code),
       message: err.message,
     });
-    span.setAttributes({
+    const attributes: Attributes = {
       [AttributeNames.GRPC_ERROR_NAME]: err.name,
       [AttributeNames.GRPC_ERROR_MESSAGE]: err.message,
-      [ATTR_RPC_GRPC_STATUS_CODE]: err.code,
-    });
+    };
+    const parsedCode = parseGrpcStatusCode(err.code);
+    if (parsedCode !== undefined) {
+      attributes[ATTR_RPC_GRPC_STATUS_CODE] = parsedCode;
+    }
+    span.setAttributes(attributes);
 
     endSpan();
   });
@@ -147,7 +144,10 @@ export function patchResponseStreamEvents(span: Span, call: EventEmitter) {
     }
 
     span.setStatus(_grpcStatusCodeToSpanStatus(status.code));
-    span.setAttribute(ATTR_RPC_GRPC_STATUS_CODE, status.code);
+    const parsedCode = parseGrpcStatusCode(status.code);
+    if (parsedCode !== undefined) {
+      span.setAttribute(ATTR_RPC_GRPC_STATUS_CODE, parsedCode);
+    }
 
     endSpan();
   });

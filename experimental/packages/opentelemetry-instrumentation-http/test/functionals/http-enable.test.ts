@@ -1,37 +1,26 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
+import type { Span as ISpan, Attributes } from '@opentelemetry/api';
 import {
   SpanStatusCode,
   context,
   diag,
   propagation,
-  Span as ISpan,
   SpanKind,
   trace,
-  Attributes,
   DiagConsoleLogger,
   INVALID_SPAN_CONTEXT,
 } from '@opentelemetry/api';
-import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
 import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import {
   ATTR_CLIENT_ADDRESS,
+  ATTR_ERROR_TYPE,
   ATTR_HTTP_REQUEST_METHOD,
   ATTR_HTTP_RESPONSE_STATUS_CODE,
   ATTR_HTTP_ROUTE,
@@ -45,35 +34,16 @@ import {
   ATTR_URL_SCHEME,
   HTTP_REQUEST_METHOD_VALUE_GET,
 } from '@opentelemetry/semantic-conventions';
-import {
-  ATTR_HTTP_CLIENT_IP,
-  ATTR_HTTP_FLAVOR,
-  ATTR_HTTP_HOST,
-  ATTR_HTTP_METHOD,
-  ATTR_HTTP_RESPONSE_CONTENT_LENGTH_UNCOMPRESSED,
-  ATTR_HTTP_SCHEME,
-  ATTR_HTTP_STATUS_CODE,
-  ATTR_HTTP_TARGET,
-  ATTR_HTTP_URL,
-  ATTR_NET_HOST_IP,
-  ATTR_NET_HOST_NAME,
-  ATTR_NET_HOST_PORT,
-  ATTR_NET_PEER_IP,
-  ATTR_NET_PEER_NAME,
-  ATTR_NET_PEER_PORT,
-  ATTR_NET_TRANSPORT,
-  NET_TRANSPORT_VALUE_IP_TCP,
-} from '../../src/semconv';
 import * as assert from 'assert';
 import * as nock from 'nock';
 import * as path from 'path';
 import { HttpInstrumentation } from '../../src/http';
-import { HttpInstrumentationConfig } from '../../src/types';
+import type { HttpInstrumentationConfig } from '../../src/types';
 import { assertSpan } from '../utils/assertSpan';
 import { DummyPropagation } from '../utils/DummyPropagation';
 import { httpRequest } from '../utils/httpRequest';
-import { ContextManager } from '@opentelemetry/api';
-import { AsyncHooksContextManager } from '@opentelemetry/context-async-hooks';
+import type { ContextManager } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import type {
   ClientRequest,
   IncomingMessage,
@@ -81,7 +51,7 @@ import type {
   RequestOptions,
   OutgoingHttpHeaders,
 } from 'http';
-import { isWrapped, SemconvStability } from '@opentelemetry/instrumentation';
+import { isWrapped } from '@opentelemetry/instrumentation';
 import { getRPCMetadata, RPCType } from '@opentelemetry/core';
 
 const instrumentation = new HttpInstrumentation();
@@ -89,7 +59,6 @@ instrumentation.enable();
 instrumentation.disable();
 
 import * as http from 'http';
-import { AttributeNames } from '../../src/enums/AttributeNames';
 import { getRemoteClientAddress } from '../../src/utils';
 
 const applyCustomAttributesOnSpanErrorMessage =
@@ -100,10 +69,9 @@ const serverPort = 22346;
 const protocol = 'http';
 const hostname = 'localhost';
 const pathname = '/test';
-const serverName = 'my.server.name';
 const memoryExporter = new InMemorySpanExporter();
-const provider = new NodeTracerProvider({
-  spanProcessors: [new SimpleSpanProcessor(memoryExporter)],
+const provider = new TracerProvider({
+  spanProcessors: [new SimpleSpanProcessor({ exporter: memoryExporter })],
 });
 instrumentation.setTracerProvider(provider);
 
@@ -172,7 +140,7 @@ describe('HttpInstrumentation', () => {
   });
 
   beforeEach(() => {
-    contextManager = new AsyncHooksContextManager().enable();
+    contextManager = new AsyncLocalStorageContextManager().enable();
     context.setGlobalContextManager(contextManager);
   });
 
@@ -237,16 +205,16 @@ describe('HttpInstrumentation', () => {
         assertSpan(incomingSpan, SpanKind.SERVER, validations);
         assertSpan(outgoingSpan, SpanKind.CLIENT, validations);
         assert.strictEqual(
-          incomingSpan.attributes[ATTR_NET_HOST_PORT],
+          incomingSpan.attributes[ATTR_SERVER_PORT],
           serverPort
         );
         assert.strictEqual(
-          outgoingSpan.attributes[ATTR_NET_PEER_PORT],
+          outgoingSpan.attributes[ATTR_SERVER_PORT],
           serverPort
         );
       });
 
-      it('should redact auth from the `http.url` attribute (client side and server side)', async () => {
+      it('should redact auth from the `url.full` attribute (client side and server side)', async () => {
         await httpRequest.get(
           `${protocol}://user:pass@${hostname}:${serverPort}${pathname}`
         );
@@ -256,11 +224,7 @@ describe('HttpInstrumentation', () => {
         assert.strictEqual(incomingSpan.kind, SpanKind.SERVER);
         assert.strictEqual(outgoingSpan.kind, SpanKind.CLIENT);
         assert.strictEqual(
-          incomingSpan.attributes[ATTR_HTTP_URL],
-          `${protocol}://${hostname}:${serverPort}${pathname}`
-        );
-        assert.strictEqual(
-          outgoingSpan.attributes[ATTR_HTTP_URL],
+          outgoingSpan.attributes[ATTR_URL_FULL],
           `${protocol}://REDACTED:REDACTED@${hostname}:${serverPort}${pathname}`
         );
       });
@@ -339,7 +303,6 @@ describe('HttpInstrumentation', () => {
           responseHook: responseHookFunction,
           startIncomingSpanHook: startIncomingSpanHookFunction,
           startOutgoingSpanHook: startOutgoingSpanHookFunction,
-          serverName,
         });
         instrumentation.enable();
         server = http.createServer((request, response) => {
@@ -361,6 +324,13 @@ describe('HttpInstrumentation', () => {
             }, 100);
             return;
           }
+          if (request.url?.includes('/response-error')) {
+            response.on('error', () => {});
+            response.emit('error', new Error('response error 1'));
+            response.emit('error', new Error('response error 2'));
+            response.destroy();
+            return;
+          }
           if (request.url?.includes('/ignored')) {
             provider.getTracer('test').startSpan('some-span').end();
           }
@@ -379,6 +349,10 @@ describe('HttpInstrumentation', () => {
           }
           if (request.url?.includes('/withQuery')) {
             assert.match(request.url, /withQuery\?foo=bar$/);
+          }
+          const status = request.url?.match(/\/status\/(\d+)/);
+          if (status) {
+            response.statusCode = Number(status[1]);
           }
           response.end('Test Server Response');
         });
@@ -415,30 +389,28 @@ describe('HttpInstrumentation', () => {
           resHeaders: result.resHeaders,
           reqHeaders: result.reqHeaders,
           component: 'http',
-          serverName,
         };
 
         assert.strictEqual(spans.length, 2);
         assert.strictEqual(
-          incomingSpan.attributes[ATTR_HTTP_CLIENT_IP],
+          incomingSpan.attributes[ATTR_CLIENT_ADDRESS],
           '<client>'
         );
         assert.strictEqual(
-          incomingSpan.attributes[ATTR_NET_HOST_PORT],
+          incomingSpan.attributes[ATTR_SERVER_PORT],
           serverPort
         );
         assert.strictEqual(
-          outgoingSpan.attributes[ATTR_NET_PEER_PORT],
+          outgoingSpan.attributes[ATTR_SERVER_PORT],
           serverPort
         );
         [
           { span: incomingSpan, kind: SpanKind.SERVER },
           { span: outgoingSpan, kind: SpanKind.CLIENT },
         ].forEach(({ span, kind }) => {
-          assert.strictEqual(span.attributes[ATTR_HTTP_FLAVOR], '1.1');
           assert.strictEqual(
-            span.attributes[ATTR_NET_TRANSPORT],
-            NET_TRANSPORT_VALUE_IP_TCP
+            span.attributes[ATTR_NETWORK_PROTOCOL_VERSION],
+            '1.1'
           );
           assertSpan(span, kind, validations);
         });
@@ -453,6 +425,82 @@ describe('HttpInstrumentation', () => {
         assert.strictEqual(span.kind, SpanKind.SERVER);
         assert.strictEqual(span.attributes[ATTR_HTTP_ROUTE], 'TheRoute');
         assert.strictEqual(span.name, 'GET TheRoute');
+      });
+
+      it('should set error.type to the status code on a failing span', async () => {
+        await httpRequest.get(
+          `${protocol}://${hostname}:${serverPort}/status/500`
+        );
+        const spans = memoryExporter.getFinishedSpans();
+        const incomingSpan = spans.find(s => s.kind === SpanKind.SERVER);
+        const outgoingSpan = spans.find(s => s.kind === SpanKind.CLIENT);
+        assert.ok(incomingSpan);
+        assert.ok(outgoingSpan);
+
+        for (const span of [incomingSpan, outgoingSpan]) {
+          assert.strictEqual(span.status.code, SpanStatusCode.ERROR);
+          assert.strictEqual(span.attributes[ATTR_ERROR_TYPE], '500');
+        }
+      });
+
+      it('should treat 4xx as an error on the client span only', async () => {
+        await httpRequest.get(
+          `${protocol}://${hostname}:${serverPort}/status/404`
+        );
+        const spans = memoryExporter.getFinishedSpans();
+        const incomingSpan = spans.find(s => s.kind === SpanKind.SERVER);
+        const outgoingSpan = spans.find(s => s.kind === SpanKind.CLIENT);
+        assert.ok(incomingSpan);
+        assert.ok(outgoingSpan);
+
+        assert.strictEqual(incomingSpan.status.code, SpanStatusCode.UNSET);
+        assert.strictEqual(
+          incomingSpan.attributes[ATTR_ERROR_TYPE],
+          undefined,
+          "a 4xx is the caller's error, not the server's"
+        );
+
+        assert.strictEqual(outgoingSpan.status.code, SpanStatusCode.ERROR);
+        assert.strictEqual(outgoingSpan.attributes[ATTR_ERROR_TYPE], '404');
+      });
+
+      it('should set error status and error.type for 4xx client span when response body is not consumed', async () => {
+        await new Promise<void>((resolve, reject) => {
+          const req = http.get(
+            `${protocol}://${hostname}:${serverPort}/status/410`,
+            { headers: { connection: 'close' } },
+            _res => {}
+          );
+          req.on('error', reject);
+          req.on('close', () => resolve());
+        });
+
+        const spans = memoryExporter.getFinishedSpans();
+        const outgoingSpan = spans.find(s => s.kind === SpanKind.CLIENT);
+        assert.ok(outgoingSpan);
+        assert.strictEqual(outgoingSpan.status.code, SpanStatusCode.ERROR);
+        assert.strictEqual(outgoingSpan.attributes[ATTR_ERROR_TYPE], '410');
+      });
+
+      it('should set error status on client span if response ends marked aborted and incomplete', async () => {
+        await new Promise<void>((resolve, reject) => {
+          const req = http.get(
+            `${protocol}://${hostname}:${serverPort}/status/200`,
+            { headers: { connection: 'close' } },
+            res => {
+              Object.defineProperty(res, 'aborted', { value: true });
+              Object.defineProperty(res, 'complete', { value: false });
+              res.emit('end');
+            }
+          );
+          req.on('error', reject);
+          req.on('close', () => resolve());
+        });
+
+        const spans = memoryExporter.getFinishedSpans();
+        const outgoingSpan = spans.find(s => s.kind === SpanKind.CLIENT);
+        assert.ok(outgoingSpan);
+        assert.strictEqual(outgoingSpan.status.code, SpanStatusCode.ERROR);
       });
 
       const httpErrorCodes = [
@@ -869,7 +917,10 @@ describe('HttpInstrumentation', () => {
             const [span] = spans;
             assert.strictEqual(spans.length, 1);
             assert.ok(Object.keys(span.attributes).length > 6);
-            assert.strictEqual(span.attributes[ATTR_HTTP_STATUS_CODE], 404);
+            assert.strictEqual(
+              span.attributes[ATTR_HTTP_RESPONSE_STATUS_CODE],
+              404
+            );
             assert.strictEqual(span.status.code, SpanStatusCode.ERROR);
             done();
           });
@@ -1041,6 +1092,74 @@ describe('HttpInstrumentation', () => {
         assert.deepStrictEqual(warnMessages, []);
       });
 
+      it('should end incoming span once when response emits errors before close', async () => {
+        const warnMessages: string[] = [];
+        diag.setLogger({
+          ...new DiagConsoleLogger(),
+          warn: message => {
+            warnMessages.push(message);
+          },
+        });
+
+        try {
+          await new Promise<void>(resolve => {
+            const req = http.get(
+              `${protocol}://${hostname}:${serverPort}/response-error`
+            );
+            req.on('error', () => {
+              resolve();
+            });
+          });
+        } finally {
+          diag.disable();
+        }
+
+        assert.deepStrictEqual(warnMessages, []);
+        const spans = memoryExporter.getFinishedSpans();
+        assert.strictEqual(spans.length, 2);
+        const serverSpan = spans.find(s => s.kind === SpanKind.SERVER);
+        assert.ok(serverSpan);
+        assert.strictEqual(serverSpan.status.code, SpanStatusCode.ERROR);
+        assert.strictEqual(serverSpan.status.message, 'response error 1');
+      });
+
+      it('should end incoming span once when request listener throws synchronously', () => {
+        const warnMessages: string[] = [];
+        diag.setLogger({
+          ...new DiagConsoleLogger(),
+          warn: message => {
+            warnMessages.push(message);
+          },
+        });
+
+        try {
+          const localServer = http.createServer(() => {
+            throw new Error('listener error');
+          });
+          const req = new http.IncomingMessage({
+            remoteAddress: '127.0.0.1',
+          } as any);
+          req.method = 'GET';
+          req.url = '/throw';
+          req.headers = { host: `${hostname}:${serverPort}` };
+          const res = new http.ServerResponse(req);
+
+          assert.throws(() => {
+            localServer.emit('request', req, res);
+          }, /listener error/);
+          res.emit('close');
+        } finally {
+          diag.disable();
+        }
+
+        assert.deepStrictEqual(warnMessages, []);
+        const spans = memoryExporter.getFinishedSpans();
+        assert.strictEqual(spans.length, 1);
+        assert.strictEqual(spans[0].kind, SpanKind.SERVER);
+        assert.strictEqual(spans[0].status.code, SpanStatusCode.ERROR);
+        assert.strictEqual(spans[0].status.message, 'listener error');
+      });
+
       it('should not throw with cyrillic characters in the request path', async () => {
         // see https://github.com/open-telemetry/opentelemetry-js/issues/5060
         await httpRequest.get(`${protocol}://${hostname}:${serverPort}/привет`);
@@ -1060,7 +1179,7 @@ describe('HttpInstrumentation', () => {
 
       it('using an invalid url does throw from client but still creates a span', async () => {
         try {
-          await httpRequest.get(`http://instrumentation.test:string-as-port/`);
+          await httpRequest.get('http://instrumentation.test:string-as-port/');
         } catch (e) {
           assert.match(e.message, /Invalid URL/);
         }
@@ -1076,7 +1195,6 @@ describe('HttpInstrumentation', () => {
       });
 
       before(async () => {
-        instrumentation['_semconvStability'] = SemconvStability.STABLE;
         instrumentation.setConfig({});
         instrumentation.enable();
         server = http.createServer((request, response) => {
@@ -1119,7 +1237,6 @@ describe('HttpInstrumentation', () => {
 
       after(() => {
         server.close();
-        instrumentation['_semconvStability'] = SemconvStability.OLD;
         instrumentation.setConfig({});
         instrumentation.disable();
       });
@@ -1184,6 +1301,119 @@ describe('HttpInstrumentation', () => {
         );
       });
 
+      it('should not throw when `host` is not a string and `hostname` is set', async () => {
+        // Node.js ignores a non-string `host` option when `hostname` is a
+        // valid string, so the instrumentation must accept these options too.
+        // See https://github.com/open-telemetry/opentelemetry-js/issues/6967
+        await new Promise<void>((resolve, reject) => {
+          const req = http.request(
+            {
+              hostname,
+              port: serverPort,
+              path: pathname,
+              host: new URL(
+                `${protocol}://stale.example.com`
+              ) as unknown as string,
+            },
+            res => {
+              res.resume();
+              res.on('end', resolve);
+              res.on('error', reject);
+            }
+          );
+          req.on('error', reject);
+          req.end();
+        });
+
+        const spans = memoryExporter.getFinishedSpans();
+        const outgoingSpan = spans.find(s => s.kind === SpanKind.CLIENT);
+        assert.ok(outgoingSpan);
+        assert.strictEqual(
+          outgoingSpan.attributes[ATTR_SERVER_ADDRESS],
+          hostname
+        );
+        assert.strictEqual(
+          outgoingSpan.attributes[ATTR_SERVER_PORT],
+          serverPort
+        );
+        assert.strictEqual(
+          outgoingSpan.attributes[ATTR_URL_FULL],
+          `${protocol}://${hostname}:${serverPort}${pathname}`
+        );
+      });
+
+      it('should handle URL-like objects (e.g. cross-realm or polyfilled URLs) like Node.js does', async () => {
+        // Node.js detects URL objects by shape (`href` and `origin`), not by
+        // `instanceof`. URL objects from other realms or polyfills keep their
+        // properties as prototype getters, which `Object.assign` cannot see,
+        // so mis-classifying them as an options object misdirects the request.
+        const realUrl = new URL(
+          `${protocol}://${hostname}:${serverPort}${pathname}`
+        );
+        const urlLike = Object.create({
+          get href() {
+            return realUrl.href;
+          },
+          get origin() {
+            return realUrl.origin;
+          },
+          get protocol() {
+            return realUrl.protocol;
+          },
+          get username() {
+            return realUrl.username;
+          },
+          get password() {
+            return realUrl.password;
+          },
+          get host() {
+            return realUrl.host;
+          },
+          get hostname() {
+            return realUrl.hostname;
+          },
+          get port() {
+            return realUrl.port;
+          },
+          get pathname() {
+            return realUrl.pathname;
+          },
+          get search() {
+            return realUrl.search;
+          },
+          get hash() {
+            return realUrl.hash;
+          },
+        });
+
+        await new Promise<void>((resolve, reject) => {
+          const req = http.request(urlLike, res => {
+            assert.strictEqual(res.statusCode, 200);
+            res.resume();
+            res.on('end', resolve);
+            res.on('error', reject);
+          });
+          req.on('error', reject);
+          req.end();
+        });
+
+        const spans = memoryExporter.getFinishedSpans();
+        const outgoingSpan = spans.find(s => s.kind === SpanKind.CLIENT);
+        assert.ok(outgoingSpan);
+        assert.strictEqual(
+          outgoingSpan.attributes[ATTR_SERVER_ADDRESS],
+          hostname
+        );
+        assert.strictEqual(
+          outgoingSpan.attributes[ATTR_SERVER_PORT],
+          serverPort
+        );
+        assert.strictEqual(
+          outgoingSpan.attributes[ATTR_URL_FULL],
+          `${protocol}://${hostname}:${serverPort}${pathname}`
+        );
+      });
+
       it('should generate semconv 1.27 server spans with route when RPC metadata is available', async () => {
         const response = await httpRequest.get(
           `${protocol}://${hostname}:${serverPort}${pathname}/setroute`
@@ -1235,167 +1465,6 @@ describe('HttpInstrumentation', () => {
           clientSpan.attributes[ATTR_HTTP_REQUEST_METHOD],
           'QUERY'
         );
-      });
-    });
-
-    describe('with semconv stability set to http/dup', () => {
-      beforeEach(() => {
-        memoryExporter.reset();
-        instrumentation.setConfig({});
-      });
-
-      before(async () => {
-        instrumentation['_semconvStability'] = SemconvStability.DUPLICATE;
-        instrumentation.setConfig({});
-        instrumentation.enable();
-        server = http.createServer((request, response) => {
-          if (request.url?.includes('/setroute')) {
-            const rpcData = getRPCMetadata(context.active());
-            assert.ok(rpcData != null);
-            assert.strictEqual(rpcData.type, RPCType.HTTP);
-            assert.strictEqual(rpcData.route, undefined);
-            rpcData.route = 'TheRoute';
-          }
-          response.setHeader('Content-Type', 'application/json');
-          response.end(
-            JSON.stringify({ address: getRemoteClientAddress(request) })
-          );
-        });
-
-        await new Promise<void>(resolve => server.listen(serverPort, resolve));
-      });
-
-      after(() => {
-        server.close();
-        instrumentation['_semconvStability'] = SemconvStability.OLD;
-        instrumentation.setConfig({});
-        instrumentation.disable();
-      });
-
-      it('should create client spans with semconv 1.27 and old 1.7', async () => {
-        const response = await httpRequest.get(
-          `${protocol}://${hostname}:${serverPort}${pathname}`
-        );
-        const spans = memoryExporter.getFinishedSpans();
-        assert.strictEqual(spans.length, 2);
-        const outgoingSpan = spans[1];
-
-        // should have only required and recommended attributes for semconv 1.27
-        assert.deepStrictEqual(outgoingSpan.attributes, {
-          // 1.27 attributes
-          [ATTR_HTTP_REQUEST_METHOD]: HTTP_REQUEST_METHOD_VALUE_GET,
-          [ATTR_SERVER_ADDRESS]: hostname,
-          [ATTR_SERVER_PORT]: serverPort,
-          [ATTR_URL_FULL]: `http://${hostname}:${serverPort}${pathname}`,
-          [ATTR_HTTP_RESPONSE_STATUS_CODE]: 200,
-          [ATTR_NETWORK_PEER_ADDRESS]: response.address,
-          [ATTR_NETWORK_PEER_PORT]: serverPort,
-          [ATTR_NETWORK_PROTOCOL_VERSION]: '1.1',
-
-          // 1.7 attributes
-          [ATTR_HTTP_FLAVOR]: '1.1',
-          [ATTR_HTTP_HOST]: `${hostname}:${serverPort}`,
-          [ATTR_HTTP_METHOD]: 'GET',
-          [ATTR_HTTP_RESPONSE_CONTENT_LENGTH_UNCOMPRESSED]:
-            response.data.length,
-          [ATTR_HTTP_STATUS_CODE]: 200,
-          [ATTR_HTTP_TARGET]: '/test',
-          [ATTR_HTTP_URL]: `http://${hostname}:${serverPort}${pathname}`,
-          [ATTR_NET_PEER_IP]: response.address,
-          [ATTR_NET_PEER_NAME]: hostname,
-          [ATTR_NET_PEER_PORT]: serverPort,
-          [ATTR_NET_TRANSPORT]: 'ip_tcp',
-
-          // unspecified old names
-          [AttributeNames.HTTP_STATUS_TEXT]: 'OK',
-        });
-      });
-
-      it('should create server spans with semconv 1.27 and old 1.7', async () => {
-        const response = await httpRequest.get(
-          `${protocol}://${hostname}:${serverPort}${pathname}`
-        );
-        const spans = memoryExporter.getFinishedSpans();
-        assert.strictEqual(spans.length, 2);
-        const incomingSpan = spans[0];
-        const body = JSON.parse(response.data);
-
-        // should have only required and recommended attributes for semconv 1.27
-        assert.deepStrictEqual(incomingSpan.attributes, {
-          // 1.27 attributes
-          [ATTR_CLIENT_ADDRESS]: body.address,
-          [ATTR_HTTP_REQUEST_METHOD]: HTTP_REQUEST_METHOD_VALUE_GET,
-          [ATTR_SERVER_ADDRESS]: hostname,
-          [ATTR_SERVER_PORT]: serverPort,
-          [ATTR_HTTP_RESPONSE_STATUS_CODE]: 200,
-          [ATTR_NETWORK_PEER_ADDRESS]: body.address,
-          [ATTR_NETWORK_PEER_PORT]: response.clientRemotePort,
-          [ATTR_NETWORK_PROTOCOL_VERSION]: '1.1',
-          [ATTR_URL_PATH]: pathname,
-          [ATTR_URL_SCHEME]: protocol,
-
-          // 1.7 attributes
-          [ATTR_HTTP_FLAVOR]: '1.1',
-          [ATTR_HTTP_HOST]: `${hostname}:${serverPort}`,
-          [ATTR_HTTP_METHOD]: 'GET',
-          [ATTR_HTTP_SCHEME]: protocol,
-          [ATTR_HTTP_STATUS_CODE]: 200,
-          [ATTR_HTTP_TARGET]: '/test',
-          [ATTR_HTTP_URL]: `http://${hostname}:${serverPort}${pathname}`,
-          [ATTR_NET_TRANSPORT]: 'ip_tcp',
-          [ATTR_NET_HOST_IP]: body.address,
-          [ATTR_NET_HOST_NAME]: hostname,
-          [ATTR_NET_HOST_PORT]: serverPort,
-          [ATTR_NET_PEER_IP]: body.address,
-          [ATTR_NET_PEER_PORT]: response.clientRemotePort,
-
-          // unspecified old names
-          [AttributeNames.HTTP_STATUS_TEXT]: 'OK',
-        });
-      });
-
-      it('should create server spans with semconv 1.27 and old 1.7 including http.route if RPC metadata is available', async () => {
-        const response = await httpRequest.get(
-          `${protocol}://${hostname}:${serverPort}${pathname}/setroute`
-        );
-        const spans = memoryExporter.getFinishedSpans();
-        assert.strictEqual(spans.length, 2);
-        const incomingSpan = spans[0];
-        const body = JSON.parse(response.data);
-
-        // should have only required and recommended attributes for semconv 1.27
-        assert.deepStrictEqual(incomingSpan.attributes, {
-          // 1.27 attributes
-          [ATTR_CLIENT_ADDRESS]: body.address,
-          [ATTR_HTTP_REQUEST_METHOD]: HTTP_REQUEST_METHOD_VALUE_GET,
-          [ATTR_SERVER_ADDRESS]: hostname,
-          [ATTR_SERVER_PORT]: serverPort,
-          [ATTR_HTTP_RESPONSE_STATUS_CODE]: 200,
-          [ATTR_NETWORK_PEER_ADDRESS]: body.address,
-          [ATTR_NETWORK_PEER_PORT]: response.clientRemotePort,
-          [ATTR_NETWORK_PROTOCOL_VERSION]: '1.1',
-          [ATTR_URL_PATH]: `${pathname}/setroute`,
-          [ATTR_URL_SCHEME]: protocol,
-          [ATTR_HTTP_ROUTE]: 'TheRoute',
-
-          // 1.7 attributes
-          [ATTR_HTTP_FLAVOR]: '1.1',
-          [ATTR_HTTP_HOST]: `${hostname}:${serverPort}`,
-          [ATTR_HTTP_METHOD]: 'GET',
-          [ATTR_HTTP_SCHEME]: protocol,
-          [ATTR_HTTP_STATUS_CODE]: 200,
-          [ATTR_HTTP_TARGET]: `${pathname}/setroute`,
-          [ATTR_HTTP_URL]: `http://${hostname}:${serverPort}${pathname}/setroute`,
-          [ATTR_NET_TRANSPORT]: 'ip_tcp',
-          [ATTR_NET_HOST_IP]: body.address,
-          [ATTR_NET_HOST_NAME]: hostname,
-          [ATTR_NET_HOST_PORT]: serverPort,
-          [ATTR_NET_PEER_IP]: body.address,
-          [ATTR_NET_PEER_PORT]: response.clientRemotePort,
-
-          // unspecified old names
-          [AttributeNames.HTTP_STATUS_TEXT]: 'OK',
-        });
       });
     });
 
@@ -1615,31 +1684,31 @@ describe('HttpInstrumentation', () => {
       assert.strictEqual(spans.length, 2);
 
       assert.deepStrictEqual(
-        incomingSpan.attributes['http.request.header.x_client_header2'],
+        incomingSpan.attributes['http.request.header.x-client-header2'],
         ['123client']
       );
 
       assert.deepStrictEqual(
-        incomingSpan.attributes['http.response.header.x_server_header2'],
+        incomingSpan.attributes['http.response.header.x-server-header2'],
         ['123server']
       );
 
       assert.strictEqual(
-        incomingSpan.attributes['http.request.header.x_client_header1'],
+        incomingSpan.attributes['http.request.header.x-client-header1'],
         undefined
       );
 
       assert.strictEqual(
-        incomingSpan.attributes['http.response.header.x_server_header1'],
+        incomingSpan.attributes['http.response.header.x-server-header1'],
         undefined
       );
 
       assert.deepStrictEqual(
-        outgoingSpan.attributes['http.request.header.x_client_header1'],
+        outgoingSpan.attributes['http.request.header.x-client-header1'],
         ['client123']
       );
       assert.deepStrictEqual(
-        outgoingSpan.attributes['http.response.header.x_server_header1'],
+        outgoingSpan.attributes['http.response.header.x-server-header1'],
         ['server123']
       );
 
@@ -1684,15 +1753,9 @@ describe('HttpInstrumentation', () => {
       assert.strictEqual(incomingSpan.kind, SpanKind.SERVER);
       assert.strictEqual(outgoingSpan.kind, SpanKind.CLIENT);
 
-      // Server shouldn't see auth in URL
-      assert.strictEqual(
-        incomingSpan.attributes[ATTR_HTTP_URL],
-        `${protocol}://${hostname}:${serverPort}${pathname}`
-      );
-
       // Client should have redacted auth
       assert.strictEqual(
-        outgoingSpan.attributes[ATTR_HTTP_URL],
+        outgoingSpan.attributes[ATTR_URL_FULL],
         `${protocol}://REDACTED:REDACTED@${hostname}:${serverPort}${pathname}`
       );
     });
@@ -1704,7 +1767,7 @@ describe('HttpInstrumentation', () => {
       const [_, outgoingSpan] = spans;
 
       assert.strictEqual(
-        outgoingSpan.attributes[ATTR_HTTP_URL],
+        outgoingSpan.attributes[ATTR_URL_FULL],
         `${protocol}://${hostname}:${serverPort}${pathname}?X-Goog-Signature=REDACTED&normal=value`
       );
     });
@@ -1717,7 +1780,7 @@ describe('HttpInstrumentation', () => {
       const [_, outgoingSpan] = spans;
 
       assert.strictEqual(
-        outgoingSpan.attributes[ATTR_HTTP_URL],
+        outgoingSpan.attributes[ATTR_URL_FULL],
         `${protocol}://REDACTED:REDACTED@${hostname}:${serverPort}${pathname}?AWSAccessKeyId=REDACTED`
       );
     });
@@ -1729,7 +1792,7 @@ describe('HttpInstrumentation', () => {
       const [_, outgoingSpan] = spans;
 
       assert.strictEqual(
-        outgoingSpan.attributes[ATTR_HTTP_URL],
+        outgoingSpan.attributes[ATTR_URL_FULL],
         `${protocol}://REDACTED:REDACTED@${hostname}:${serverPort}${pathname}?sig=REDACTED`
       );
     });
@@ -1742,7 +1805,7 @@ describe('HttpInstrumentation', () => {
       const [_, outgoingSpan] = spans;
 
       assert.strictEqual(
-        outgoingSpan.attributes[ATTR_HTTP_URL],
+        outgoingSpan.attributes[ATTR_URL_FULL],
         `${protocol}://${hostname}:${serverPort}${pathname}?X-Goog-Signature=REDACTED&=nokey&malformed=`
       );
     });
@@ -1754,7 +1817,7 @@ describe('HttpInstrumentation', () => {
       const [_, outgoingSpan] = spans;
 
       assert.strictEqual(
-        outgoingSpan.attributes[ATTR_HTTP_URL],
+        outgoingSpan.attributes[ATTR_URL_FULL],
         `${protocol}://${hostname}:${serverPort}${pathname}?param=value&another=123`
       );
     });
@@ -1767,12 +1830,12 @@ describe('HttpInstrumentation', () => {
       const [_, outgoingSpan] = spans;
 
       assert.strictEqual(
-        outgoingSpan.attributes[ATTR_HTTP_URL],
+        outgoingSpan.attributes[ATTR_URL_FULL],
         `${protocol}://${hostname}:${serverPort}${pathname}`
       );
     });
 
-    it('should not modify URLs with empty query parameters', async () => {
+    it('should redact sensitive query parameters with empty values', async () => {
       await httpRequest.get(
         `${protocol}://${hostname}:${serverPort}${pathname}?sig=&empty=`
       );
@@ -1780,8 +1843,8 @@ describe('HttpInstrumentation', () => {
       const [_, outgoingSpan] = spans;
 
       assert.strictEqual(
-        outgoingSpan.attributes[ATTR_HTTP_URL],
-        `${protocol}://${hostname}:${serverPort}${pathname}?sig=&empty=`
+        outgoingSpan.attributes[ATTR_URL_FULL],
+        `${protocol}://${hostname}:${serverPort}${pathname}?sig=REDACTED&empty=`
       );
     });
 
@@ -1793,7 +1856,7 @@ describe('HttpInstrumentation', () => {
       const [_, outgoingSpan] = spans;
 
       assert.strictEqual(
-        outgoingSpan.attributes[ATTR_HTTP_URL],
+        outgoingSpan.attributes[ATTR_URL_FULL],
         `${protocol}://${hostname}:${serverPort}${pathname}?normal=value&Signature=REDACTED&other=data`
       );
     });
@@ -1810,7 +1873,7 @@ describe('HttpInstrumentation', () => {
       const [_, outgoingSpan] = spans;
 
       assert.strictEqual(
-        outgoingSpan.attributes[ATTR_HTTP_URL],
+        outgoingSpan.attributes[ATTR_URL_FULL],
         `${protocol}://${hostname}:${serverPort}${pathname}?sig=abc123&authorize=REDACTED&normal=value`
       );
     });
@@ -1827,7 +1890,7 @@ describe('HttpInstrumentation', () => {
       const [_, outgoingSpan] = spans;
 
       assert.strictEqual(
-        outgoingSpan.attributes[ATTR_HTTP_URL],
+        outgoingSpan.attributes[ATTR_URL_FULL],
         `${protocol}://${hostname}:${serverPort}${pathname}?X-Goog-Signature=secret&api_key=12345&normal=value`
       );
     });
@@ -1844,7 +1907,7 @@ describe('HttpInstrumentation', () => {
 
       // This tests whether parameter name matching is case-sensitive or case-insensitive
       assert.strictEqual(
-        outgoingSpan.attributes[ATTR_HTTP_URL],
+        outgoingSpan.attributes[ATTR_URL_FULL],
         `${protocol}://${hostname}:${serverPort}${pathname}?token=lowercase&TOKEN=REDACTED&sig=secret`
       );
     });
@@ -1867,7 +1930,7 @@ describe('HttpInstrumentation', () => {
         'sig=abc123&api_key=REDACTED&normal=value&Signature=xyz&' +
         'token=REDACTED&X-Goog-Signature=gcp&AWSAccessKeyId=aws';
 
-      assert.strictEqual(outgoingSpan.attributes[ATTR_HTTP_URL], expectedUrl);
+      assert.strictEqual(outgoingSpan.attributes[ATTR_URL_FULL], expectedUrl);
     });
   });
 });

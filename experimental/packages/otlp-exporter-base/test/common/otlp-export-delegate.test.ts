@@ -1,28 +1,20 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 import * as sinon from 'sinon';
 import * as assert from 'assert';
-import { IExporterTransport } from '../../src';
+import type { IExporterTransport } from '../../src';
 import { ExportResultCode } from '@opentelemetry/core';
+import { type Histogram, MeterProvider } from '@opentelemetry/sdk-metrics';
 import { createOtlpExportDelegate } from '../../src/otlp-export-delegate';
-import { ExportResponse } from '../../src';
-import { ISerializer } from '@opentelemetry/otlp-transformer';
-import { IExportPromiseHandler } from '../../src/bounded-queue-export-promise-handler';
-import { registerMockDiagLogger } from './test-utils';
+import type { ExportResponse } from '../../src';
+import type { ISerializer } from '@opentelemetry/otlp-transformer';
+import type { IExportPromiseHandler } from '../../src/bounded-queue-export-promise-handler';
+import { ExporterMetrics } from '../../src';
+import { registerMockDiagLogger, withResolvers } from './test-utils';
+import { TestMetricReader } from '../testHelper';
 
 interface FakeInternalRepresentation {
   foo: string;
@@ -41,6 +33,14 @@ const internalRepresentation: FakeInternalRepresentation = {
   foo: 'internal',
 };
 
+const noopMetrics = new ExporterMetrics({
+  componentType: 'test',
+  metricsHelper: { name: 'span', countItems: () => 1 },
+  url: 'http://example.com',
+  meterProvider: undefined,
+  responseAttributesFromError: () => ({}),
+});
+
 describe('OTLPExportDelegate', function () {
   describe('forceFlush', function () {
     afterEach(function () {
@@ -53,13 +53,13 @@ describe('OTLPExportDelegate', function () {
         send: sinon.stub(),
         shutdown: sinon.stub(),
       };
-      const mockTransport = <IExporterTransport>transportStubs;
+      const mockTransport = transportStubs as IExporterTransport;
 
       const serializerStubs = {
         serializeRequest: sinon.stub(),
         deserializeResponse: sinon.stub(),
       };
-      const mockSerializer = <FakeSerializer>serializerStubs;
+      const mockSerializer = serializerStubs as FakeSerializer;
 
       // promise queue has not reached capacity yet
       const promiseQueueStubs = {
@@ -67,13 +67,14 @@ describe('OTLPExportDelegate', function () {
         hasReachedLimit: sinon.stub(),
         awaitAll: sinon.stub().returns(Promise.resolve()),
       };
-      const promiseQueue = <IExportPromiseHandler>promiseQueueStubs;
+      const promiseQueue = promiseQueueStubs as IExportPromiseHandler;
 
       const exporter = createOtlpExportDelegate(
         {
           promiseHandler: promiseQueue,
           serializer: mockSerializer,
           transport: mockTransport,
+          metrics: noopMetrics,
         },
         {
           timeout: 1000,
@@ -96,13 +97,13 @@ describe('OTLPExportDelegate', function () {
         send: sinon.stub(),
         shutdown: sinon.stub(),
       };
-      const mockTransport = <IExporterTransport>transportStubs;
+      const mockTransport = transportStubs as IExporterTransport;
 
       const serializerStubs = {
         serializeRequest: sinon.stub(),
         deserializeResponse: sinon.stub(),
       };
-      const mockSerializer = <FakeSerializer>serializerStubs;
+      const mockSerializer = serializerStubs as FakeSerializer;
 
       // promise queue has not reached capacity yet
       const promiseQueueStubs = {
@@ -110,13 +111,14 @@ describe('OTLPExportDelegate', function () {
         hasReachedLimit: sinon.stub(),
         awaitAll: sinon.stub().returns(Promise.resolve()),
       };
-      const promiseQueue = <IExportPromiseHandler>promiseQueueStubs;
+      const promiseQueue = promiseQueueStubs as IExportPromiseHandler;
 
       const exporter = createOtlpExportDelegate(
         {
           promiseHandler: promiseQueue,
           serializer: mockSerializer,
           transport: mockTransport,
+          metrics: noopMetrics,
         },
         {
           timeout: 1000,
@@ -139,13 +141,13 @@ describe('OTLPExportDelegate', function () {
         send: sinon.stub(),
         shutdown: sinon.stub(),
       };
-      const mockTransport = <IExporterTransport>transportStubs;
+      const mockTransport = transportStubs as IExporterTransport;
 
       const serializerStubs = {
         serializeRequest: sinon.stub().returns(undefined),
         deserializeResponse: sinon.stub(),
       };
-      const mockSerializer = <FakeSerializer>serializerStubs;
+      const mockSerializer = serializerStubs as FakeSerializer;
 
       // promise queue has not reached capacity yet
       const promiseHandlerStubs = {
@@ -153,13 +155,14 @@ describe('OTLPExportDelegate', function () {
         hasReachedLimit: sinon.stub().returns(false),
         awaitAll: sinon.stub(),
       };
-      const promiseHandler = <IExportPromiseHandler>promiseHandlerStubs;
+      const promiseHandler = promiseHandlerStubs as IExportPromiseHandler;
 
       const exporter = createOtlpExportDelegate(
         {
           promiseHandler: promiseHandler,
           serializer: mockSerializer,
           transport: mockTransport,
+          metrics: noopMetrics,
         },
         {
           timeout: 1000,
@@ -194,14 +197,14 @@ describe('OTLPExportDelegate', function () {
         send: sinon.stub(),
         shutdown: sinon.stub(),
       };
-      const mockTransport = <IExporterTransport>transportStubs;
+      const mockTransport = transportStubs as IExporterTransport;
 
       // serializer should be never used when the queue is full, so it does not need to do anything.
       const serializerStubs = {
         serializeRequest: sinon.stub(),
         deserializeResponse: sinon.stub(),
       };
-      const mockSerializer = <FakeSerializer>serializerStubs;
+      const mockSerializer = serializerStubs as FakeSerializer;
 
       // make queue signal that it is full.
       const promiseHandlerStubs = {
@@ -209,13 +212,14 @@ describe('OTLPExportDelegate', function () {
         hasReachedLimit: sinon.stub().returns(true),
         awaitAll: sinon.stub(),
       };
-      const promiseHandler = <IExportPromiseHandler>promiseHandlerStubs;
+      const promiseHandler = promiseHandlerStubs as IExportPromiseHandler;
 
       const exporter = createOtlpExportDelegate(
         {
           promiseHandler: promiseHandler,
           serializer: mockSerializer,
           transport: mockTransport,
+          metrics: noopMetrics,
         },
         {
           timeout: 1000,
@@ -251,7 +255,7 @@ describe('OTLPExportDelegate', function () {
         send: sinon.stub().returns(Promise.resolve(exportResponse)),
         shutdown: sinon.stub(),
       };
-      const mockTransport = <IExporterTransport>transportStubs;
+      const mockTransport = transportStubs as IExporterTransport;
 
       const serializerStubs = {
         // simulate that the serializer returns something to send
@@ -259,7 +263,7 @@ describe('OTLPExportDelegate', function () {
         // simulate that it returns a full success (empty response)
         deserializeResponse: sinon.stub().returns({}),
       };
-      const mockSerializer = <FakeSerializer>serializerStubs;
+      const mockSerializer = serializerStubs as FakeSerializer;
 
       // mock a queue that has not yet reached capacity
       const promiseHandlerStubs = {
@@ -267,13 +271,14 @@ describe('OTLPExportDelegate', function () {
         hasReachedLimit: sinon.stub().returns(false),
         awaitAll: sinon.stub(),
       };
-      const promiseHandler = <IExportPromiseHandler>promiseHandlerStubs;
+      const promiseHandler = promiseHandlerStubs as IExportPromiseHandler;
 
       const exporter = createOtlpExportDelegate(
         {
           promiseHandler: promiseHandler,
           serializer: mockSerializer,
           transport: mockTransport,
+          metrics: noopMetrics,
         },
         {
           timeout: 1000,
@@ -309,7 +314,7 @@ describe('OTLPExportDelegate', function () {
         send: sinon.stub().returns(Promise.resolve(exportResponse)),
         shutdown: sinon.stub,
       };
-      const mockTransport = <IExporterTransport>transportStubs;
+      const mockTransport = transportStubs as IExporterTransport;
 
       const serializerStubs = {
         // simulate that the serializer returns something to send
@@ -317,7 +322,7 @@ describe('OTLPExportDelegate', function () {
         // simulate that it returns a full success (empty response)
         deserializeResponse: sinon.stub().returns({}),
       };
-      const mockSerializer = <FakeSerializer>serializerStubs;
+      const mockSerializer = serializerStubs as FakeSerializer;
 
       // mock a queue that has not yet reached capacity
       const promiseHandlerStubs = {
@@ -325,13 +330,14 @@ describe('OTLPExportDelegate', function () {
         hasReachedLimit: sinon.stub().returns(false),
         awaitAll: sinon.stub(),
       };
-      const promiseHandler = <IExportPromiseHandler>promiseHandlerStubs;
+      const promiseHandler = promiseHandlerStubs as IExportPromiseHandler;
 
       const exporter = createOtlpExportDelegate(
         {
           promiseHandler: promiseHandler,
           serializer: mockSerializer,
           transport: mockTransport,
+          metrics: noopMetrics,
         },
         {
           timeout: 1000,
@@ -367,7 +373,7 @@ describe('OTLPExportDelegate', function () {
         send: sinon.stub().returns(Promise.resolve(exportResponse)),
         shutdown: sinon.stub,
       };
-      const mockTransport = <IExporterTransport>transportStubs;
+      const mockTransport = transportStubs as IExporterTransport;
 
       const serializerStubs = {
         // simulate that the serializer returns something to send
@@ -375,7 +381,7 @@ describe('OTLPExportDelegate', function () {
         // simulate that it returns a full success (empty response)
         deserializeResponse: sinon.stub().returns({}),
       };
-      const mockSerializer = <FakeSerializer>serializerStubs;
+      const mockSerializer = serializerStubs as FakeSerializer;
 
       // mock a queue that has not yet reached capacity
       const promiseHandlerStubs = {
@@ -383,13 +389,14 @@ describe('OTLPExportDelegate', function () {
         hasReachedLimit: sinon.stub().returns(false),
         awaitAll: sinon.stub(),
       };
-      const promiseHandler = <IExportPromiseHandler>promiseHandlerStubs;
+      const promiseHandler = promiseHandlerStubs as IExportPromiseHandler;
 
       const exporter = createOtlpExportDelegate(
         {
           promiseHandler: promiseHandler,
           serializer: mockSerializer,
           transport: mockTransport,
+          metrics: noopMetrics,
         },
         {
           timeout: 1000,
@@ -427,7 +434,7 @@ describe('OTLPExportDelegate', function () {
         send: sinon.stub().returns(Promise.resolve(exportResponse)),
         shutdown: sinon.stub(),
       };
-      const mockTransport = <IExporterTransport>transportStubs;
+      const mockTransport = transportStubs as IExporterTransport;
 
       const serializerStubs = {
         // simulate that the serializer returns something to send
@@ -435,7 +442,7 @@ describe('OTLPExportDelegate', function () {
         // simulate that it returns a full success (empty response)
         deserializeResponse: sinon.stub().returns({}),
       };
-      const mockSerializer = <FakeSerializer>serializerStubs;
+      const mockSerializer = serializerStubs as FakeSerializer;
 
       // mock a queue that has not yet reached capacity
       const promiseHandlerStubs = {
@@ -443,13 +450,14 @@ describe('OTLPExportDelegate', function () {
         hasReachedLimit: sinon.stub().returns(false),
         awaitAll: sinon.stub(),
       };
-      const promiseHandler = <IExportPromiseHandler>promiseHandlerStubs;
+      const promiseHandler = promiseHandlerStubs as IExportPromiseHandler;
 
       const exporter = createOtlpExportDelegate(
         {
           promiseHandler: promiseHandler,
           serializer: mockSerializer,
           transport: mockTransport,
+          metrics: noopMetrics,
         },
         {
           timeout: 1000,
@@ -490,7 +498,7 @@ describe('OTLPExportDelegate', function () {
         send: sinon.stub().returns(Promise.resolve(exportResponse)),
         shutdown: sinon.stub(),
       };
-      const mockTransport = <IExporterTransport>transportStubs;
+      const mockTransport = transportStubs as IExporterTransport;
 
       const response: FakeSignalResponse = {};
 
@@ -500,7 +508,7 @@ describe('OTLPExportDelegate', function () {
         // simulate that it returns a partial success (response with contents)
         deserializeResponse: sinon.stub().returns(response),
       };
-      const mockSerializer = <FakeSerializer>serializerStubs;
+      const mockSerializer = serializerStubs as FakeSerializer;
 
       // mock a queue that has not yet reached capacity
       const promiseHandlerStubs = {
@@ -508,13 +516,14 @@ describe('OTLPExportDelegate', function () {
         hasReachedLimit: sinon.stub().returns(false),
         awaitAll: sinon.stub(),
       };
-      const promiseHandler = <IExportPromiseHandler>promiseHandlerStubs;
+      const promiseHandler = promiseHandlerStubs as IExportPromiseHandler;
 
       const exporter = createOtlpExportDelegate(
         {
           promiseHandler: promiseHandler,
           serializer: mockSerializer,
           transport: mockTransport,
+          metrics: noopMetrics,
         },
         {
           timeout: 1000,
@@ -553,7 +562,7 @@ describe('OTLPExportDelegate', function () {
         send: sinon.stub().returns(Promise.resolve(exportResponse)),
         shutdown: sinon.stub(),
       };
-      const mockTransport = <IExporterTransport>transportStubs;
+      const mockTransport = transportStubs as IExporterTransport;
 
       const serializerStubs = {
         // simulate that the serializer returns something to send
@@ -561,7 +570,7 @@ describe('OTLPExportDelegate', function () {
         // simulate that it returns a partial success (response with contents)
         deserializeResponse: sinon.stub().throws(new Error()),
       };
-      const mockSerializer = <FakeSerializer>serializerStubs;
+      const mockSerializer = serializerStubs as FakeSerializer;
 
       // mock a queue that has not yet reached capacity
       const promiseHandlerStubs = {
@@ -569,13 +578,14 @@ describe('OTLPExportDelegate', function () {
         hasReachedLimit: sinon.stub().returns(false),
         awaitAll: sinon.stub(),
       };
-      const promiseHandler = <IExportPromiseHandler>promiseHandlerStubs;
+      const promiseHandler = promiseHandlerStubs as IExportPromiseHandler;
 
       const exporter = createOtlpExportDelegate(
         {
           promiseHandler: promiseHandler,
           serializer: mockSerializer,
           transport: mockTransport,
+          metrics: noopMetrics,
         },
         {
           timeout: 1000,
@@ -621,7 +631,7 @@ describe('OTLPExportDelegate', function () {
         send: sinon.stub().returns(Promise.resolve(exportResponse)),
         shutdown: sinon.stub(),
       };
-      const mockTransport = <IExporterTransport>transportStubs;
+      const mockTransport = transportStubs as IExporterTransport;
 
       const partialSuccessResponse: FakeSignalResponse = {
         partialSuccess: { foo: 'bar' },
@@ -633,7 +643,7 @@ describe('OTLPExportDelegate', function () {
         // simulate that it returns a partial success (response with contents)
         deserializeResponse: sinon.stub().returns(partialSuccessResponse),
       };
-      const mockSerializer = <FakeSerializer>serializerStubs;
+      const mockSerializer = serializerStubs as FakeSerializer;
 
       // mock a queue that has not yet reached capacity
       const promiseHandlerStubs = {
@@ -641,13 +651,14 @@ describe('OTLPExportDelegate', function () {
         hasReachedLimit: sinon.stub().returns(false),
         awaitAll: sinon.stub(),
       };
-      const promiseHandler = <IExportPromiseHandler>promiseHandlerStubs;
+      const promiseHandler = promiseHandlerStubs as IExportPromiseHandler;
 
       const exporter = createOtlpExportDelegate(
         {
           promiseHandler: promiseHandler,
           serializer: mockSerializer,
           transport: mockTransport,
+          metrics: noopMetrics,
         },
         {
           timeout: 1000,
@@ -684,7 +695,7 @@ describe('OTLPExportDelegate', function () {
         send: sinon.stub().returns(Promise.reject(new Error())),
         shutdown: sinon.stub(),
       };
-      const mockTransport = <IExporterTransport>transportStubs;
+      const mockTransport = transportStubs as IExporterTransport;
 
       const serializerStubs = {
         // simulate that the serializer returns something to send
@@ -692,7 +703,7 @@ describe('OTLPExportDelegate', function () {
         // does not need to do anything, should never be called.
         deserializeResponse: sinon.stub(),
       };
-      const mockSerializer = <FakeSerializer>serializerStubs;
+      const mockSerializer = serializerStubs as FakeSerializer;
 
       // mock a queue that has not yet reached capacity
       const promiseHandlerStubs = {
@@ -700,13 +711,14 @@ describe('OTLPExportDelegate', function () {
         hasReachedLimit: sinon.stub().returns(false),
         awaitAll: sinon.stub(),
       };
-      const promiseHandler = <IExportPromiseHandler>promiseHandlerStubs;
+      const promiseHandler = promiseHandlerStubs as IExportPromiseHandler;
 
       const exporter = createOtlpExportDelegate(
         {
           promiseHandler: promiseHandler,
           serializer: mockSerializer,
           transport: mockTransport,
+          metrics: noopMetrics,
         },
         {
           timeout: 1000,
@@ -731,6 +743,224 @@ describe('OTLPExportDelegate', function () {
           done(err);
         }
       });
+    });
+  });
+
+  describe('sdk metrics', () => {
+    it('records metrics for success', async () => {
+      const metricReader = new TestMetricReader();
+      const meterProvider = new MeterProvider({
+        readers: [metricReader],
+      });
+      const exportResponse: ExportResponse = {
+        data: Uint8Array.from([]),
+        status: 'success',
+      };
+
+      const { resolve: resolveSend, promise: sendPromise } =
+        withResolvers<typeof exportResponse>();
+
+      const transportStubs = {
+        send: sinon.stub().returns(sendPromise),
+        shutdown: sinon.stub(),
+      };
+      const mockTransport = transportStubs as IExporterTransport;
+
+      const serializerStubs = {
+        // simulate that the serializer returns something to send
+        serializeRequest: sinon.stub().returns(Uint8Array.from([1])),
+        // simulate that it returns a full success (empty response)
+        deserializeResponse: sinon.stub().returns({}),
+      };
+      const mockSerializer = serializerStubs as FakeSerializer;
+
+      // mock a queue that has not yet reached capacity
+      const promiseHandlerStubs = {
+        pushPromise: sinon.stub(),
+        hasReachedLimit: sinon.stub().returns(false),
+        awaitAll: sinon.stub(),
+      };
+      const promiseHandler = promiseHandlerStubs as IExportPromiseHandler;
+
+      const exporter = createOtlpExportDelegate(
+        {
+          promiseHandler,
+          serializer: mockSerializer,
+          transport: mockTransport,
+          metrics: new ExporterMetrics({
+            componentType: 'test_exporter',
+            metricsHelper: { name: 'span', countItems: () => 5 },
+            url: 'http://localhost:12234',
+            meterProvider,
+            responseAttributesFromError: () => ({}),
+          }),
+        },
+        {
+          timeout: 1000,
+        }
+      );
+
+      const exportPromise = new Promise<void>(resolve => {
+        exporter.export(internalRepresentation, result => {
+          assert.strictEqual(result.code, ExportResultCode.SUCCESS);
+          assert.strictEqual(result.error, undefined);
+          resolve();
+        });
+      });
+
+      let { resourceMetrics } = await metricReader.collect();
+      let metrics = resourceMetrics.scopeMetrics[0].metrics;
+      let inflight = metrics.find(
+        metric => metric.descriptor.name === 'otel.sdk.exporter.span.inflight'
+      );
+      assert.ok(inflight);
+      assert.strictEqual(inflight.dataPoints[0].value, 5);
+      assert.deepStrictEqual(inflight.dataPoints[0].attributes, {
+        'otel.component.type': 'test_exporter',
+        'otel.component.name': 'test_exporter/0',
+        'server.address': 'localhost',
+        'server.port': 12234,
+      });
+
+      resolveSend(exportResponse);
+      await exportPromise;
+
+      ({ resourceMetrics } = await metricReader.collect());
+      metrics = resourceMetrics.scopeMetrics[0].metrics;
+      inflight = metrics.find(
+        metric => metric.descriptor.name === 'otel.sdk.exporter.span.inflight'
+      );
+      const exported = metrics.find(
+        metric => metric.descriptor.name === 'otel.sdk.exporter.span.exported'
+      );
+      const duration = metrics.find(
+        metric =>
+          metric.descriptor.name === 'otel.sdk.exporter.operation.duration'
+      );
+      assert.ok(inflight);
+      assert.strictEqual(inflight.dataPoints[0].value, 0);
+      assert.deepStrictEqual(inflight.dataPoints[0].attributes, {
+        'otel.component.type': 'test_exporter',
+        'otel.component.name': 'test_exporter/0',
+        'server.address': 'localhost',
+        'server.port': 12234,
+      });
+
+      assert.ok(exported);
+      assert.ok(duration);
+      assert.strictEqual(exported.dataPoints[0].value, 5);
+      assert.deepStrictEqual(exported.dataPoints[0].attributes, {
+        'otel.component.type': 'test_exporter',
+        'otel.component.name': 'test_exporter/0',
+        'server.address': 'localhost',
+        'server.port': 12234,
+      });
+      const histogram = duration.dataPoints[0].value as Histogram;
+      assert.strictEqual(histogram.count, 1);
+      assert.deepStrictEqual(duration.dataPoints[0].attributes, {
+        'otel.component.type': 'test_exporter',
+        'otel.component.name': 'test_exporter/0',
+        'server.address': 'localhost',
+        'server.port': 12234,
+      });
+
+      await exporter.shutdown();
+    });
+
+    it('records metrics for Error', async () => {
+      const metricReader = new TestMetricReader();
+      const meterProvider = new MeterProvider({
+        readers: [metricReader],
+      });
+      const exportResponse: ExportResponse = {
+        status: 'failure',
+        error: TypeError('code 123'),
+      };
+
+      const transportStubs = {
+        send: sinon.stub().returns(Promise.resolve(exportResponse)),
+        shutdown: sinon.stub(),
+      };
+      const mockTransport = transportStubs as IExporterTransport;
+
+      const serializerStubs = {
+        // simulate that the serializer returns something to send
+        serializeRequest: sinon.stub().returns(Uint8Array.from([1])),
+        // simulate that it returns a full success (empty response)
+        deserializeResponse: sinon.stub().returns({}),
+      };
+      const mockSerializer = serializerStubs as FakeSerializer;
+
+      // mock a queue that has not yet reached capacity
+      const promiseHandlerStubs = {
+        pushPromise: sinon.stub(),
+        hasReachedLimit: sinon.stub().returns(false),
+        awaitAll: sinon.stub(),
+      };
+      const promiseHandler = promiseHandlerStubs as IExportPromiseHandler;
+
+      const exporter = createOtlpExportDelegate(
+        {
+          promiseHandler,
+          serializer: mockSerializer,
+          transport: mockTransport,
+          metrics: new ExporterMetrics({
+            componentType: 'test_exporter',
+            metricsHelper: { name: 'span', countItems: () => 5 },
+            url: 'http://localhost:12234',
+            meterProvider,
+            responseAttributesFromError: (e: Error | string | undefined) => {
+              if (e instanceof TypeError) {
+                return { code: e.message.split(' ')[1] };
+              }
+              return {};
+            },
+          }),
+        },
+        {
+          timeout: 1000,
+        }
+      );
+
+      await new Promise<void>(resolve => {
+        exporter.export(internalRepresentation, result => {
+          assert.strictEqual(result.code, ExportResultCode.FAILED);
+          resolve();
+        });
+      });
+
+      const { resourceMetrics } = await metricReader.collect();
+      const metrics = resourceMetrics.scopeMetrics[0].metrics;
+      const exported = metrics.find(
+        metric => metric.descriptor.name === 'otel.sdk.exporter.span.exported'
+      );
+      const duration = metrics.find(
+        metric =>
+          metric.descriptor.name === 'otel.sdk.exporter.operation.duration'
+      );
+      assert.ok(exported);
+      assert.ok(duration);
+      assert.strictEqual(exported.dataPoints[0].value, 5);
+      assert.deepStrictEqual(exported.dataPoints[0].attributes, {
+        'otel.component.type': 'test_exporter',
+        'otel.component.name': 'test_exporter/1',
+        'server.address': 'localhost',
+        'server.port': 12234,
+        'error.type': 'TypeError',
+      });
+      const histogram = duration.dataPoints[0].value as Histogram;
+      assert.strictEqual(histogram.count, 1);
+      assert.strictEqual(histogram.count, 1);
+      assert.deepStrictEqual(duration.dataPoints[0].attributes, {
+        'otel.component.type': 'test_exporter',
+        'otel.component.name': 'test_exporter/1',
+        'server.address': 'localhost',
+        'server.port': 12234,
+        'error.type': 'TypeError',
+        code: '123',
+      });
+
+      await exporter.shutdown();
     });
   });
 });

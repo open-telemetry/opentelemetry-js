@@ -1,23 +1,12 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { SpanContext } from '@opentelemetry/api';
 import {
   defaultTextMapGetter,
   defaultTextMapSetter,
-  SpanContext,
   trace,
   TraceFlags,
 } from '@opentelemetry/api';
@@ -501,6 +490,26 @@ describe('B3MultiPropagator', () => {
       assert.ok(ctx1 === ROOT_CONTEXT);
       assert.ok(ctx2 === ROOT_CONTEXT);
       assert.ok(ctx3 === ROOT_CONTEXT);
+    });
+
+    it('should preserve the input context for invalid trace id lengths', () => {
+      const context = trace.setSpanContext(ROOT_CONTEXT, {
+        traceId: '0af7651916cd43dd8448eb211c80319c',
+        spanId: 'b7ad6b7169203331',
+        traceFlags: TraceFlags.NONE,
+      });
+      carrier[X_B3_SPAN_ID] = 'e457b5a2e4d86bd1';
+      carrier[X_B3_SAMPLED] = '1';
+
+      for (let length = 0; length <= 33; length++) {
+        if (length === 16 || length === 32) continue;
+        carrier[X_B3_TRACE_ID] = 'f'.repeat(length);
+        assert.strictEqual(
+          b3Propagator.extract(context, carrier, defaultTextMapGetter),
+          context,
+          `trace id length ${length}`
+        );
+      }
     });
 
     it('should left-pad 64 bit trace ids with 0', () => {

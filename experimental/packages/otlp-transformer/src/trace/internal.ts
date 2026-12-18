@@ -1,28 +1,17 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 import type { Link } from '@opentelemetry/api';
-import { Resource } from '@opentelemetry/resources';
-import type { ReadableSpan, TimedEvent } from '@opentelemetry/sdk-trace-base';
+import type { Resource } from '@opentelemetry/resources';
+import type { ReadableSpan, TimedEvent } from '@opentelemetry/sdk-trace';
 import type { Encoder } from '../common/utils';
 import {
   createInstrumentationScope,
   createResource,
   toAttributes,
 } from '../common/internal';
-import {
+import type {
   EStatusCode,
   IEvent,
   IExportTraceServiceRequest,
@@ -66,16 +55,22 @@ export function sdkSpanToOtlpSpan(span: ReadableSpan, encoder: Encoder): ISpan {
     startTimeUnixNano: encoder.encodeHrTime(span.startTime),
     endTimeUnixNano: encoder.encodeHrTime(span.endTime),
     attributes: toAttributes(span.attributes, encoder),
-    droppedAttributesCount: span.droppedAttributesCount,
-    events: span.events.map(event => toOtlpSpanEvent(event, encoder)),
-    droppedEventsCount: span.droppedEventsCount,
+    droppedAttributesCount: span.droppedAttributesCount || undefined,
+    events:
+      span.events.length > 0
+        ? span.events.map(event => toOtlpSpanEvent(event, encoder))
+        : undefined,
+    droppedEventsCount: span.droppedEventsCount || undefined,
     status: {
       // API and proto enums share the same values
-      code: status.code as unknown as EStatusCode,
+      code: (status.code as unknown as EStatusCode) || undefined,
       message: status.message,
     },
-    links: span.links.map(link => toOtlpLink(link, encoder)),
-    droppedLinksCount: span.droppedLinksCount,
+    links:
+      span.links.length > 0
+        ? span.links.map(link => toOtlpLink(link, encoder))
+        : undefined,
+    droppedLinksCount: span.droppedLinksCount || undefined,
     flags: buildSpanFlagsFrom(ctx.traceFlags, span.parentSpanContext?.isRemote),
   };
 }
@@ -86,7 +81,7 @@ export function toOtlpLink(link: Link, encoder: Encoder): ILink {
     spanId: encoder.encodeSpanContext(link.context.spanId),
     traceId: encoder.encodeSpanContext(link.context.traceId),
     traceState: link.context.traceState?.serialize(),
-    droppedAttributesCount: link.droppedAttributesCount || 0,
+    droppedAttributesCount: link.droppedAttributesCount || undefined,
     flags: buildSpanFlagsFrom(link.context.traceFlags, link.context.isRemote),
   };
 }
@@ -101,7 +96,7 @@ export function toOtlpSpanEvent(
       : [],
     name: timedEvent.name,
     timeUnixNano: encoder.encodeHrTime(timedEvent.time),
-    droppedAttributesCount: timedEvent.droppedAttributesCount || 0,
+    droppedAttributesCount: timedEvent.droppedAttributesCount || undefined,
   };
 }
 
@@ -163,7 +158,10 @@ function spanRecordsToResourceSpans(
         );
 
         scopeResourceSpans.push({
-          scope: createInstrumentationScope(scopeSpans[0].instrumentationScope),
+          scope: createInstrumentationScope(
+            scopeSpans[0].instrumentationScope,
+            encoder
+          ),
           spans: spans,
           schemaUrl: scopeSpans[0].instrumentationScope.schemaUrl,
         });

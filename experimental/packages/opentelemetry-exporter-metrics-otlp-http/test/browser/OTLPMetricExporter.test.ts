@@ -1,22 +1,11 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 import { AggregationTemporalityPreference } from '../../src';
+import type { AggregationOption } from '@opentelemetry/sdk-metrics';
 import {
-  AggregationOption,
   AggregationTemporality,
   AggregationType,
   InstrumentType,
@@ -26,6 +15,7 @@ import {
 import * as assert from 'assert';
 import * as sinon from 'sinon';
 import { OTLPMetricExporter } from '../../src/platform/browser';
+import { TestMetricReader } from '../utils';
 
 /*
  * NOTE: Tests here are not intended to test the underlying components directly. They are intended as a quick
@@ -45,17 +35,21 @@ describe('OTLPMetricExporter', function () {
       const stubFetch = sinon
         .stub(window, 'fetch')
         .resolves(new Response('', { status: 200 }));
+      const testMetricReader = new TestMetricReader();
+      const exporter = new OTLPMetricExporter();
       const meterProvider = new MeterProvider({
         readers: [
           new PeriodicExportingMetricReader({
-            exporter: new OTLPMetricExporter(),
+            exporter,
           }),
+          testMetricReader,
         ],
       });
+      exporter.setSelfObsMeterProvider(meterProvider);
 
       // act
       meterProvider.getMeter('test-meter').createCounter('test-counter').add(1);
-      await meterProvider.shutdown();
+      await meterProvider.forceFlush();
 
       // assert
       const request = new Request(...stubFetch.args[0]);
@@ -64,6 +58,13 @@ describe('OTLPMetricExporter', function () {
         () => JSON.parse(body),
         'expected request body to be in JSON format, but parsing failed'
       );
+
+      const metrics = await testMetricReader.collect();
+      const scopeMetrics = metrics.resourceMetrics.scopeMetrics.find(
+        sm => sm.scope.name === '@opentelemetry/otlp-exporter'
+      );
+      assert.ok(scopeMetrics);
+      await meterProvider.shutdown();
     });
   });
 

@@ -1,34 +1,20 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 import { PatternPredicate } from './Predicate';
+import type { IAttributesProcessor } from './AttributesProcessor';
 import {
   createMultiAttributesProcessor,
   createNoopAttributesProcessor,
-  IAttributesProcessor,
 } from './AttributesProcessor';
 import { InstrumentSelector } from './InstrumentSelector';
 import { MeterSelector } from './MeterSelector';
-import { Aggregation } from './Aggregation';
-import {
-  AggregationOption,
-  AggregationType,
-  toAggregation,
-} from './AggregationOption';
-import { InstrumentType } from '../export/MetricData';
+import type { Aggregation } from './Aggregation';
+import type { AggregationOption } from './AggregationOption';
+import { AggregationType, toAggregation } from './AggregationOption';
+import type { InstrumentType } from '../export/MetricData';
 
 export type ViewOptions = {
   /**
@@ -167,9 +153,23 @@ function validateViewOptions(viewOptions: ViewOptions) {
 }
 
 /**
+ * Resolved metric stream configuration produced by a {@link View} or a
+ * composition of multiple matching views.
+ *
+ * @internal
+ */
+export interface ResolvedView {
+  readonly name?: string;
+  readonly description?: string;
+  readonly aggregation: Aggregation;
+  readonly attributesProcessor: IAttributesProcessor;
+  readonly aggregationCardinalityLimit?: number;
+}
+
+/**
  * Can be passed to a {@link MeterProvider} to select instruments and alter their metric stream.
  */
-export class View {
+export class View implements ResolvedView {
   readonly name?: string;
   readonly description?: string;
   readonly aggregation: Aggregation;
@@ -177,6 +177,10 @@ export class View {
   readonly instrumentSelector: InstrumentSelector;
   readonly meterSelector: MeterSelector;
   readonly aggregationCardinalityLimit?: number;
+  /** @internal */
+  readonly hasExplicitAggregation: boolean;
+  /** @internal */
+  readonly attributesProcessors?: IAttributesProcessor[];
 
   /**
    * Create a new {@link View} instance.
@@ -239,15 +243,16 @@ export class View {
 
     // Create multi-processor if attributesProcessors are defined.
     if (viewOptions.attributesProcessors != null) {
-      this.attributesProcessor = createMultiAttributesProcessor(
-        viewOptions.attributesProcessors
-      );
+      const processors = viewOptions.attributesProcessors.slice();
+      this.attributesProcessors = processors;
+      this.attributesProcessor = createMultiAttributesProcessor(processors);
     } else {
       this.attributesProcessor = createNoopAttributesProcessor();
     }
 
     this.name = viewOptions.name;
     this.description = viewOptions.description;
+    this.hasExplicitAggregation = viewOptions.aggregation != null;
     this.aggregation = toAggregation(
       viewOptions.aggregation ?? { type: AggregationType.DEFAULT }
     );

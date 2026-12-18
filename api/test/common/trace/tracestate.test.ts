@@ -1,22 +1,11 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 import * as assert from 'assert';
 import { createTraceState } from '../../../src/trace/internal/utils';
-import { TraceStateImpl } from '../../../src/trace/internal/tracestate-impl';
+import type { TraceStateImpl } from '../../../src/trace/internal/tracestate-impl';
 
 describe('TraceState', function () {
   describe('.serialize()', function () {
@@ -50,6 +39,51 @@ describe('TraceState', function () {
       state = state.unset('c').unset('A');
       assert.deepStrictEqual(state.serialize(), 'a=1');
       assert.strictEqual(orgState.serialize(), 'c=4,b=3,a=1');
+    });
+  });
+
+  describe('.set()', function () {
+    // 32 list-members, well below the 512 character limit
+    const fullState = new Array(32)
+      .fill(0)
+      .map((_: null, num: number) => `a${num}=${num}`)
+      .join(',');
+    // 508 characters, just below the 512 character limit
+    const longState = 'a=' + '1'.repeat(252) + ',b=' + '2'.repeat(251);
+
+    it('must not add a new list member once the list holds the max number of items', function () {
+      const orgState = createTraceState(fullState);
+      const state = orgState.set('b', '1'); // this would make it 33 items
+      assert.strictEqual(state, orgState);
+      assert.deepStrictEqual(orgState.serialize(), fullState);
+    });
+
+    it('must still update an existing list member once the list is full', function () {
+      const orgState = createTraceState(fullState);
+      const state = orgState.set('a31', '99') as TraceStateImpl;
+      assert.deepStrictEqual(state['_keys']().length, 32);
+      assert.deepStrictEqual(state.get('a31'), '99');
+      assert.ok(state.serialize().startsWith('a31=99,'));
+    });
+
+    it('must not add a new list member if it makes exceed the total limit', function () {
+      const orgState = createTraceState(longState);
+      const state = orgState.set('c', 'xy'); // 508 + 5 exceeds 512
+      assert.strictEqual(state, orgState);
+      assert.deepStrictEqual(orgState.serialize(), longState);
+    });
+
+    it('must add a new list member that fits exactly within the total limit', function () {
+      const state = createTraceState(longState).set('c', 'x'); // 508 + 4 is exactly 512
+      assert.deepStrictEqual(state.serialize().length, 512);
+      assert.deepStrictEqual(state.get('c'), 'x');
+    });
+
+    it('must not update a list member if the longer value makes exceed the total limit', function () {
+      const orgState = createTraceState(longState);
+      const state = orgState.set('b', '2'.repeat(256)); // 508 + 5 exceeds 512
+      assert.strictEqual(state, orgState);
+      assert.deepStrictEqual(orgState.serialize(), longState);
     });
   });
 

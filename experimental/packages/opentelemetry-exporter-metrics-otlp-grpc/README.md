@@ -55,6 +55,50 @@ const counter = meter.createCounter('metric_name');
 counter.add(10, { 'key': 'value' });
 ```
 
+By default, the exporter creates a secure (TLS) connection. When connecting to a local development collector without TLS, you can use an insecure connection by specifying the `http://` scheme in the URL:
+
+```js
+const { MeterProvider, PeriodicExportingMetricReader } = require('@opentelemetry/sdk-metrics');
+const { OTLPMetricExporter } = require('@opentelemetry/exporter-metrics-otlp-grpc');
+
+const collectorOptions = {
+  url: 'http://localhost:4317',  // http:// creates an insecure connection
+};
+
+const metricExporter = new OTLPMetricExporter(collectorOptions);
+const meterProvider = new MeterProvider({
+  readers: [
+    new PeriodicExportingMetricReader({
+      exporter: metricExporter,
+      exportIntervalMillis: 1000,
+    }),
+  ],
+});
+```
+
+Alternatively, you can explicitly configure insecure credentials:
+
+```js
+const grpc = require('@grpc/grpc-js');
+const { MeterProvider, PeriodicExportingMetricReader } = require('@opentelemetry/sdk-metrics');
+const { OTLPMetricExporter } = require('@opentelemetry/exporter-metrics-otlp-grpc');
+
+const collectorOptions = {
+  url: 'localhost:4317',
+  credentials: grpc.credentials.createInsecure(),
+};
+
+const metricExporter = new OTLPMetricExporter(collectorOptions);
+const meterProvider = new MeterProvider({
+  readers: [
+    new PeriodicExportingMetricReader({
+      exporter: metricExporter,
+      exportIntervalMillis: 1000,
+    }),
+  ],
+});
+```
+
 ## Environment Variable Configuration
 
 In addition to settings passed to the constructor, the exporter also supports configuration via environment variables:
@@ -76,11 +120,6 @@ In addition to settings passed to the constructor, the exporter also supports co
 
 > Settings configured programmatically take precedence over environment variables. Per-signal environment variables take precedence over non-per-signal environment variables.
 
-## Running opentelemetry-collector locally to see the metrics
-
-1. Go to `examples/otlp-exporter-node`
-2. Follow the instructions there to observe the metrics.
-
 ## Useful links
 
 - For more information on OpenTelemetry, visit: <https://opentelemetry.io/>
@@ -96,5 +135,5 @@ Apache 2.0 - See [LICENSE][license-url] for more information.
 [license-image]: https://img.shields.io/badge/license-Apache_2.0-green.svg?style=flat
 [npm-url]: https://www.npmjs.com/package/@opentelemetry/exporter-metrics-otlp-grpc
 [npm-img]: https://badge.fury.io/js/%40opentelemetry%2Fexporter-metrics-otlp-grpc.svg
-[semconv-resource-service-name]: https://github.com/open-telemetry/opentelemetry-specification/blob/main/specification/resource/semantic_conventions/README.md#service
-[trace-exporter-url]: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/exporter-trace-otlp-grpc
+[semconv-resource-service-name]: https://opentelemetry.io/docs/specs/semconv/resource/#service
+[trace-exporter-url]: https://github.com/open-telemetry/opentelemetry-js/tree/main/experimental/packages/exporter-trace-otlp-grpc

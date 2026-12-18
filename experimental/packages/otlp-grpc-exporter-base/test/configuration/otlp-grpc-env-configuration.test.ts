@@ -1,17 +1,6 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 import * as assert from 'assert';
@@ -100,6 +89,38 @@ describe('getOtlpGrpcConfigurationFromEnvironment', function () {
         foo: 'foo-non-specific',
         bar: 'bar-non-specific',
       });
+    });
+
+    it('ignores entries that gRPC metadata rejects instead of throwing', function () {
+      const warn = sinon.stub(diag, 'warn');
+      try {
+        process.env.OTEL_EXPORTER_OTLP_HEADERS =
+          'foo=foo-value,bad key=x,accent=caf%C3%A9,tab=a%09b,baz=baz-value';
+
+        const config = getOtlpGrpcConfigurationFromEnv('METRICS');
+        assert.deepEqual(config.metadata?.().getMap(), {
+          foo: 'foo-value',
+          baz: 'baz-value',
+        });
+        assert.strictEqual(warn.callCount, 3);
+        for (const call of warn.getCalls()) {
+          assert.ok(!String(call.args[0]).includes('caf'));
+        }
+      } finally {
+        warn.restore();
+      }
+    });
+
+    it('remains unset if every entry is rejected by gRPC metadata', function () {
+      const warn = sinon.stub(diag, 'warn');
+      try {
+        process.env.OTEL_EXPORTER_OTLP_METRICS_HEADERS = 'bad key=x';
+
+        const config = getOtlpGrpcConfigurationFromEnv('METRICS');
+        assert.strictEqual(config.metadata, undefined);
+      } finally {
+        warn.restore();
+      }
     });
 
     it('allows specific only metadata', function () {
@@ -408,6 +429,69 @@ describe('getOtlpGrpcConfigurationFromEnvironment', function () {
 
       process.env.OTEL_EXPORTER_OTLP_CERTIFICATE = './test/certs/ca.crt';
       process.env.OTEL_EXPORTER_OTLP_CLIENT_KEY = './test/certs/client.key';
+      // OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE not set
+
+      // act
+      const config = getOtlpGrpcConfigurationFromEnv('METRICS');
+      const credentials = config.credentials?.('example.test:4317')();
+
+      // assert
+      sinon.assert.calledOnceWithExactly(
+        spyLoggerWarn,
+        'Client key and certificate must both be provided, but one was missing - attempting to create credentials from just the root certificate'
+      );
+      assert.deepStrictEqual(credentials, expectedCredentials);
+    });
+
+    it('should not warn when only root certificate is provided', function () {
+      // arrange
+      const spyLoggerWarn = sinon.stub(diag, 'warn');
+      const expectedCredentials = createSslCredentials(
+        Buffer.from(fs.readFileSync('./test/certs/ca.crt'))
+      );
+
+      process.env.OTEL_EXPORTER_OTLP_CERTIFICATE = './test/certs/ca.crt';
+      // OTEL_EXPORTER_OTLP_CLIENT_KEY not set
+      // OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE not set
+
+      // act
+      const config = getOtlpGrpcConfigurationFromEnv('METRICS');
+      const credentials = config.credentials?.('example.test:4317')();
+
+      // assert
+      sinon.assert.notCalled(spyLoggerWarn);
+      assert.deepStrictEqual(credentials, expectedCredentials);
+    });
+
+    it('should warn when client key and root certificate are missing', function () {
+      // arrange
+      const spyLoggerWarn = sinon.stub(diag, 'warn');
+      const expectedCredentials = createSslCredentials();
+
+      process.env.OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE =
+        './test/certs/client.crt';
+      // OTEL_EXPORTER_OTLP_CERTIFICATE not set
+      // OTEL_EXPORTER_OTLP_CLIENT_KEY not set
+
+      // act
+      const config = getOtlpGrpcConfigurationFromEnv('METRICS');
+      const credentials = config.credentials?.('example.test:4317')();
+
+      // assert
+      sinon.assert.calledOnceWithExactly(
+        spyLoggerWarn,
+        'Client key and certificate must both be provided, but one was missing - attempting to create credentials from just the root certificate'
+      );
+      assert.deepStrictEqual(credentials, expectedCredentials);
+    });
+
+    it('should warn when client cert and root certificate are missing', function () {
+      // arrange
+      const spyLoggerWarn = sinon.stub(diag, 'warn');
+      const expectedCredentials = createSslCredentials();
+
+      process.env.OTEL_EXPORTER_OTLP_CLIENT_KEY = './test/certs/client.key';
+      // OTEL_EXPORTER_OTLP_CERTIFICATE not set
       // OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE not set
 
       // act

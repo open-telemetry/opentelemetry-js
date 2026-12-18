@@ -25,28 +25,22 @@
       "path": "../../../packages/opentelemetry-propagator-b3"
     },
     {
-      "path": "../../../packages/opentelemetry-propagator-jaeger"
-    },
-    {
       "path": "../../../packages/opentelemetry-resources"
-    },
-    {
-      "path": "../../../packages/opentelemetry-sdk-trace-base"
-    },
-    {
-      "path": "../../../packages/opentelemetry-sdk-trace-node"
     },
     {
       "path": "../../../packages/sdk-metrics"
     },
     {
+      "path": "../../../packages/sdk-trace"
+    },
+    {
       "path": "../../../semantic-conventions"
     },
     {
-      "path": "../api-logs"
+      "path": "../api-config"
     },
     {
-      "path": "../configuration"
+      "path": "../sdk-config"
     },
     {
       "path": "../exporter-logs-otlp-grpc"
@@ -82,7 +76,13 @@
       "path": "../opentelemetry-instrumentation"
     },
     {
-      "path": "../sdk-logs"
+      "path": "../otlp-exporter-base"
+    },
+    {
+      "path": "../otlp-grpc-exporter-base"
+    },
+    {
+      "path": "../../../packages/sdk-logs"
     }
   ]
 }

@@ -1,33 +1,21 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
-import {
-  diag,
+import type {
   DiagLogger,
-  metrics,
   Meter,
   MeterProvider,
-  trace,
   Tracer,
   TracerProvider,
   Span,
 } from '@opentelemetry/api';
-import { Logger, LoggerProvider, logs } from '@opentelemetry/api-logs';
+import { diag, metrics, trace } from '@opentelemetry/api';
+import type { Logger, LoggerProvider } from '@opentelemetry/api';
+import { logs } from '@opentelemetry/api';
 import * as shimmer from './shimmer';
-import {
+import type {
   InstrumentationModuleDefinition,
   Instrumentation,
   InstrumentationConfig,
@@ -39,8 +27,7 @@ import {
  */
 export abstract class InstrumentationAbstract<
   ConfigType extends InstrumentationConfig = InstrumentationConfig,
-> implements Instrumentation<ConfigType>
-{
+> implements Instrumentation<ConfigType> {
   protected _config: ConfigType = {} as ConfigType;
 
   private _tracer: Tracer;
@@ -156,7 +143,7 @@ export abstract class InstrumentationAbstract<
   }
 
   /**
-   * Sets TraceProvider to this plugin
+   * Sets TracerProvider to this plugin
    * @param tracerProvider
    */
   public setTracerProvider(tracerProvider: TracerProvider): void {
@@ -182,9 +169,7 @@ export abstract class InstrumentationAbstract<
    * methods.
    */
   protected abstract init():
-    | InstrumentationModuleDefinition
-    | InstrumentationModuleDefinition[]
-    | void;
+    InstrumentationModuleDefinition | InstrumentationModuleDefinition[] | void;
 
   /**
    * Execute span customization hook, if configured, and log any errors.
@@ -208,7 +193,7 @@ export abstract class InstrumentationAbstract<
       hookHandler(span, info);
     } catch (e) {
       this._diag.error(
-        `Error running span customization hook due to exception in handler`,
+        'Error running span customization hook due to exception in handler',
         { triggerName },
         e
       );

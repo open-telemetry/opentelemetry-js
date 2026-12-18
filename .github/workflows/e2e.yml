@@ -14,46 +14,35 @@ jobs:
       fail-fast: false
       matrix:
         node_version:
-          - "18.19.0"
-          - "18"
-          - "20.6.0"
-          - "20"
-          - "22"
-          - "24"
-          - "25"
+          - 22.15.0
+          - 22
+          - 24
+          - 26
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           cache: 'npm'
           cache-dependency-path: |
             package-lock.json
-          node-version: ${{ matrix.node_version }}
-
-      # npm@11.0.0 drops support for Node.js v18
-      # Install the latest npm compatible with this version of Node.js
-      # - npm@11.1.0 supports: {"node":"^20.17.0 || >=22.9.0"}
-      - run: npm install -g npm@"<11.0.0"
-        if: ${{
-          matrix.node_version == '18.19.0' ||
-          matrix.node_version == '18' ||
-          matrix.node_version == '20.6.0'
-          }}
-      - run: npm install -g npm@latest
-        if: ${{
-          matrix.node_version == '20' ||
-          matrix.node_version == '22' ||
-          matrix.node_version == '24' ||
-          matrix.node_version == '25'
-          }}
+          node-version: ^26.3.0
 
       - name: Bootstrap
         run: npm ci --ignore-scripts
 
       - name: Build 🔧
         run: npm run compile
+
+      # The compile above runs on the repo's pinned build Node (^26.3.0).
+      # Switch to the matrix Node version so tests exercise every supported
+      # runtime.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node_version }}
 
       - name: Install collector
         run: |

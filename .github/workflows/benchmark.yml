@@ -15,33 +15,34 @@ jobs:
       fail-fast: false
       matrix:
         node_version:
-          - "22"
-    runs-on: oracle-bare-metal-64cpu-512gb-x86-64
+          - ^26.3.0
+    runs-on: oracle-bare-metal-64cpu-1024gb-x86-64-ubuntu-24
     container:
-      image: ubuntu:24.04@sha256:d1e2e92c075e5ca139d51a140fff46f84315c0fdce203eab2807c7e495eff4f9
+      image: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
     timeout-minutes: 10
     steps:
       # Apt packages:
       # - git: Needed for 'npm run submodule'
+      # - libatomic1: Needed by Node.js 26
       - name: Setup container environment
         run: |
-          apt-get update && apt-get install --fix-missing -y git
+          apt-get update && apt-get install --fix-missing -y git libatomic1
 
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # Avoid "detected dubious ownership in repository" error when running
       # `npm run submodule`.
       - run: git config --global --add safe.directory $GITHUB_WORKSPACE
 
-      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           cache: 'npm'
           cache-dependency-path: |
             package-lock.json
           node-version: ${{ matrix.node_version }}
-
-      - run: npm install -g npm@latest
 
       - name: Bootstrap
         run: npm ci --ignore-scripts
@@ -55,7 +56,7 @@ jobs:
           find . -name .benchmark-results.txt -exec cat {} + > combined_benchmarks.txt
 
       - name: Store benchmark results
-        uses: benchmark-action/github-action-benchmark@v1
+        uses: benchmark-action/github-action-benchmark@4322e5726e6334590d251fc4f92bec0efafc45dc # v1.22.2
         with:
           tool: 'benchmarkjs'
           output-file-path: combined_benchmarks.txt

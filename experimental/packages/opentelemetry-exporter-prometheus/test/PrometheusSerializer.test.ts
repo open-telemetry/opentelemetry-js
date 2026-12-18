@@ -1,26 +1,15 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 import * as assert from 'assert';
-import { Attributes, UpDownCounter } from '@opentelemetry/api';
+import { diag } from '@opentelemetry/api';
+import type { Attributes, Meter, UpDownCounter } from '@opentelemetry/api';
+import type { DataPoint, Histogram } from '@opentelemetry/sdk-metrics';
 import {
   AggregationTemporality,
-  DataPoint,
   DataPointType,
-  Histogram,
   MeterProvider,
   MetricReader,
 } from '@opentelemetry/sdk-metrics';
@@ -137,7 +126,10 @@ describe('PrometheusSerializer', () => {
     });
 
     describe('Histogram', () => {
-      async function testSerializer(serializer: PrometheusSerializer) {
+      async function testSerializer(
+        serializer: PrometheusSerializer,
+        pointAttributes: Attributes = attributes
+      ) {
         const reader = new TestMetricReader();
         const meterProvider = new MeterProvider({
           views: [
@@ -156,7 +148,7 @@ describe('PrometheusSerializer', () => {
         const meter = meterProvider.getMeter('test');
 
         const histogram = meter.createHistogram('test');
-        histogram.record(5, attributes);
+        histogram.record(5, pointAttributes);
 
         const { resourceMetrics, errors } = await reader.collect();
         assert.strictEqual(errors.length, 0);
@@ -221,6 +213,25 @@ describe('PrometheusSerializer', () => {
             `test_bucket{foo1="bar1",foo2="bar2",${resourceAttributes},le="+Inf"} 1 ${mockedHrTimeMs}\n`
         );
       });
+
+      it('should escape attribute values on every line of a histogram', async () => {
+        const serializer = new PrometheusSerializer();
+        // Raw value: `"bar"\<LF>` (7 chars). Expected escaped form in output:
+        // `\"bar\"\\\n` (every `"` escaped, `\` doubled, newline becomes `\n`).
+        const result = await testSerializer(serializer, {
+          foo: '"bar"\\\n',
+        });
+        const escaped = 'foo="\\"bar\\"\\\\\\n"';
+        assert.strictEqual(
+          result,
+          `test_count{${escaped}} 1\n` +
+            `test_sum{${escaped}} 5\n` +
+            `test_bucket{${escaped},le="1"} 0\n` +
+            `test_bucket{${escaped},le="10"} 1\n` +
+            `test_bucket{${escaped},le="100"} 1\n` +
+            `test_bucket{${escaped},le="+Inf"} 1\n`
+        );
+      });
     });
   });
 
@@ -255,7 +266,11 @@ describe('PrometheusSerializer', () => {
           '_filterResourceConstantLabels'
         ](resourceAttributes, serializer['_withResourceConstantLabels']);
 
-        const result = serializer['_serializeScopeMetrics'](scopeMetrics);
+        const result =
+          serializer['_serializeMetricData'](
+            scopeMetrics.metrics[0],
+            scopeMetrics.scope
+          ) + '\n';
         return result;
       }
 
@@ -326,7 +341,12 @@ describe('PrometheusSerializer', () => {
           '_filterResourceConstantLabels'
         ](resourceAttributes, serializer['_withResourceConstantLabels']);
 
-        return serializer['_serializeScopeMetrics'](scopeMetrics);
+        return (
+          serializer['_serializeMetricData'](
+            scopeMetrics.metrics[0],
+            scopeMetrics.scope
+          ) + '\n'
+        );
       }
 
       it('should serialize metric record', async () => {
@@ -399,7 +419,12 @@ describe('PrometheusSerializer', () => {
           '_filterResourceConstantLabels'
         ](resourceAttributes, serializer['_withResourceConstantLabels']);
 
-        return serializer['_serializeScopeMetrics'](scopeMetrics);
+        return (
+          serializer['_serializeMetricData'](
+            scopeMetrics.metrics[0],
+            scopeMetrics.scope
+          ) + '\n'
+        );
       }
 
       it('should serialize metric record', async () => {
@@ -475,7 +500,11 @@ describe('PrometheusSerializer', () => {
           '_filterResourceConstantLabels'
         ](resourceAttributes, serializer['_withResourceConstantLabels']);
 
-        const result = serializer['_serializeScopeMetrics'](scopeMetrics);
+        const result =
+          serializer['_serializeMetricData'](
+            scopeMetrics.metrics[0],
+            scopeMetrics.scope
+          ) + '\n';
         return result;
       }
 
@@ -559,7 +588,11 @@ describe('PrometheusSerializer', () => {
           '_filterResourceConstantLabels'
         ](resourceAttributes, serializer['_withResourceConstantLabels']);
 
-        const result = serializer['_serializeScopeMetrics'](scopeMetrics);
+        const result =
+          serializer['_serializeMetricData'](
+            scopeMetrics.metrics[0],
+            scopeMetrics.scope
+          ) + '\n';
         assert.strictEqual(
           result,
           '# HELP test foobar\n' +
@@ -576,6 +609,465 @@ describe('PrometheusSerializer', () => {
             'test_bucket{val="2",otel_scope_name="test",le="+Inf"} 1\n'
         );
       });
+    });
+  });
+
+  describe('metric metadata', () => {
+    async function serializeScopedMetrics(
+      createInstruments: (
+        firstMeter: Meter,
+        secondMeter: Meter,
+        thirdMeter: Meter,
+        fourthMeter: Meter
+      ) => void,
+      serializer = new PrometheusSerializer()
+    ) {
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({ readers: [reader] });
+      const firstMeter = meterProvider.getMeter('first-scope');
+      const secondMeter = meterProvider.getMeter('second-scope');
+      const thirdMeter = meterProvider.getMeter('third-scope');
+      const fourthMeter = meterProvider.getMeter('fourth-scope');
+
+      try {
+        createInstruments(firstMeter, secondMeter, thirdMeter, fourthMeter);
+
+        const { resourceMetrics, errors } = await reader.collect();
+        assert.strictEqual(errors.length, 0);
+
+        const result = serializer.serialize(resourceMetrics);
+        assert.strictEqual(serializer.serialize(resourceMetrics), result);
+        return result;
+      } finally {
+        await meterProvider.shutdown();
+      }
+    }
+
+    it('keeps interleaved families contiguous across scopes after name translation', async () => {
+      for (const withoutScopeInfo of [false, true]) {
+        const result = await serializeScopedMetrics(
+          (firstMeter, secondMeter) => {
+            firstMeter.createCounter('requests').add(1, { plugin: 'first' });
+            firstMeter
+              .createUpDownCounter('queue.depth')
+              .add(3, { plugin: 'first' });
+            secondMeter
+              .createUpDownCounter('queue-depth')
+              .add(4, { plugin: 'second' });
+            secondMeter
+              .createCounter('requests_total')
+              .add(2, { plugin: 'second' });
+          },
+          new PrometheusSerializer(
+            'app',
+            false,
+            undefined,
+            true,
+            withoutScopeInfo
+          )
+        );
+
+        const firstScope = withoutScopeInfo
+          ? ''
+          : ',otel_scope_name="first-scope"';
+        const secondScope = withoutScopeInfo
+          ? ''
+          : ',otel_scope_name="second-scope"';
+        assert.strictEqual(
+          result,
+          '# HELP app_requests_total description missing\n' +
+            '# TYPE app_requests_total counter\n' +
+            `app_requests_total{plugin="first"${firstScope}} 1\n` +
+            `app_requests_total{plugin="second"${secondScope}} 2\n` +
+            '# HELP app_queue_depth description missing\n' +
+            '# TYPE app_queue_depth gauge\n' +
+            `app_queue_depth{plugin="first"${firstScope}} 3\n` +
+            `app_queue_depth{plugin="second"${secondScope}} 4\n`
+        );
+      }
+    });
+
+    it('keeps all histogram samples together across interleaved scopes', async () => {
+      const result = await serializeScopedMetrics((firstMeter, secondMeter) => {
+        firstMeter.createHistogram('duration').record(2);
+        firstMeter.createUpDownCounter('workers').add(1);
+        secondMeter.createUpDownCounter('workers').add(2);
+        secondMeter.createHistogram('duration').record(7);
+      });
+      const lines = result.trim().split('\n');
+      const workersStart = lines.indexOf('# HELP workers description missing');
+      const histogramLines = lines.filter(line => line.startsWith('duration_'));
+      assert(
+        histogramLines.some(line =>
+          line.includes('otel_scope_name="first-scope"')
+        )
+      );
+      assert(
+        histogramLines.some(line =>
+          line.includes('otel_scope_name="second-scope"')
+        )
+      );
+      assert.strictEqual(
+        lines.filter(line => line === '# TYPE duration histogram').length,
+        1
+      );
+      assert(histogramLines.every(line => lines.indexOf(line) < workersStart));
+      for (const scope of ['first-scope', 'second-scope']) {
+        assert(lines.includes(`duration_count{otel_scope_name="${scope}"} 1`));
+        assert(
+          lines.includes(
+            `duration_bucket{otel_scope_name="${scope}",le="+Inf"} 1`
+          )
+        );
+      }
+      assert(lines.includes('duration_sum{otel_scope_name="first-scope"} 2'));
+      assert(lines.includes('duration_sum{otel_scope_name="second-scope"} 7'));
+      assert.deepStrictEqual(lines.slice(workersStart), [
+        '# HELP workers description missing',
+        '# TYPE workers gauge',
+        'workers{otel_scope_name="first-scope"} 1',
+        'workers{otel_scope_name="second-scope"} 2',
+      ]);
+    });
+
+    it('keeps application target_info samples adjacent to the generated resource sample', async () => {
+      const result = await serializeScopedMetrics((firstMeter, secondMeter) => {
+        firstMeter.createUpDownCounter('workers').add(3);
+        firstMeter
+          .createUpDownCounter('target_info', {
+            description: 'Target metadata',
+          })
+          .add(1);
+        secondMeter
+          .createUpDownCounter('target_info', {
+            description: 'Target metadata',
+          })
+          .add(2);
+      });
+      assert.strictEqual(
+        result,
+        serializedDefaultResource +
+          'target_info{otel_scope_name="first-scope"} 1\n' +
+          'target_info{otel_scope_name="second-scope"} 2\n' +
+          '# HELP workers description missing\n' +
+          '# TYPE workers gauge\n' +
+          'workers{otel_scope_name="first-scope"} 3\n'
+      );
+    });
+
+    it('keeps application target_info metadata when resource metadata is disabled', async () => {
+      const result = await serializeScopedMetrics(
+        firstMeter => {
+          firstMeter
+            .createUpDownCounter('target_info', {
+              description: 'Application target metadata',
+            })
+            .add(1);
+        },
+        new PrometheusSerializer(undefined, false, undefined, true)
+      );
+
+      assert.strictEqual(
+        result,
+        '# HELP target_info Application target metadata\n' +
+          '# TYPE target_info gauge\n' +
+          'target_info{otel_scope_name="first-scope"} 1\n'
+      );
+    });
+
+    it('emits metadata once for the same family in different scopes', async () => {
+      const warn = sinon.stub(diag, 'warn');
+      const result = await serializeScopedMetrics((firstMeter, secondMeter) => {
+        firstMeter
+          .createCounter('requests', {
+            description: 'Number of requests',
+            unit: 'requests',
+          })
+          .add(1);
+        secondMeter
+          .createCounter('requests', {
+            description: 'Number of requests',
+            unit: 'requests',
+          })
+          .add(2);
+      });
+
+      assert.strictEqual(
+        result,
+        serializedDefaultResource +
+          '# HELP requests_total Number of requests\n' +
+          '# UNIT requests_total requests\n' +
+          '# TYPE requests_total counter\n' +
+          'requests_total{otel_scope_name="first-scope"} 1\n' +
+          'requests_total{otel_scope_name="second-scope"} 2\n'
+      );
+      sinon.assert.notCalled(warn);
+    });
+
+    it('keeps points and warns when HELP metadata conflicts', async () => {
+      const warn = sinon.stub(diag, 'warn');
+      const result = await serializeScopedMetrics((firstMeter, secondMeter) => {
+        firstMeter
+          .createUpDownCounter('jobs', { description: 'First description' })
+          .add(1);
+        secondMeter
+          .createUpDownCounter('jobs', { description: 'Second description' })
+          .add(2);
+      });
+
+      assert.strictEqual(
+        result,
+        serializedDefaultResource +
+          '# HELP jobs First description\n' +
+          '# TYPE jobs gauge\n' +
+          'jobs{otel_scope_name="first-scope"} 1\n' +
+          'jobs{otel_scope_name="second-scope"} 2\n'
+      );
+      sinon.assert.calledOnceWithExactly(
+        warn,
+        'Conflicting HELP comments for metric "jobs": "First description", "Second description"; exporting "First description".'
+      );
+    });
+
+    it('quotes and escapes metadata values in conflict warnings', async () => {
+      const warn = sinon.stub(diag, 'warn');
+      await serializeScopedMetrics((firstMeter, secondMeter) => {
+        firstMeter
+          .createUpDownCounter('jobs', {
+            description: 'First "description"\ncontinued',
+          })
+          .add(1);
+        secondMeter
+          .createUpDownCounter('jobs', { description: 'Second description' })
+          .add(2);
+      });
+
+      sinon.assert.calledOnceWithExactly(
+        warn,
+        'Conflicting HELP comments for metric "jobs": "First \\"description\\"\\ncontinued", "Second description"; exporting "First \\"description\\"\\ncontinued".'
+      );
+    });
+
+    it('keeps points and warns when UNIT metadata conflicts', async () => {
+      const warn = sinon.stub(diag, 'warn');
+      const result = await serializeScopedMetrics((firstMeter, secondMeter) => {
+        firstMeter.createUpDownCounter('queue_size', { unit: 'jobs' }).add(1);
+        secondMeter
+          .createUpDownCounter('queue_size', { unit: 'requests' })
+          .add(2);
+      });
+
+      assert.strictEqual(
+        result,
+        serializedDefaultResource +
+          '# HELP queue_size description missing\n' +
+          '# UNIT queue_size jobs\n' +
+          '# TYPE queue_size gauge\n' +
+          'queue_size{otel_scope_name="first-scope"} 1\n' +
+          'queue_size{otel_scope_name="second-scope"} 2\n'
+      );
+      sinon.assert.calledOnceWithExactly(
+        warn,
+        'Conflicting UNIT comments for metric "queue_size": "jobs", "requests"; exporting "jobs".'
+      );
+    });
+
+    it('uses later non-empty HELP and UNIT metadata', async () => {
+      const warn = sinon.stub(diag, 'warn');
+      const result = await serializeScopedMetrics((firstMeter, secondMeter) => {
+        firstMeter.createUpDownCounter('active_jobs').add(1);
+        secondMeter
+          .createUpDownCounter('active_jobs', {
+            description: 'Number of active jobs',
+            unit: 'jobs',
+          })
+          .add(2);
+      });
+
+      assert.strictEqual(
+        result,
+        serializedDefaultResource +
+          '# HELP active_jobs Number of active jobs\n' +
+          '# UNIT active_jobs jobs\n' +
+          '# TYPE active_jobs gauge\n' +
+          'active_jobs{otel_scope_name="first-scope"} 1\n' +
+          'active_jobs{otel_scope_name="second-scope"} 2\n'
+      );
+      sinon.assert.notCalled(warn);
+    });
+
+    it('drops the family and warns when TYPE metadata conflicts', async () => {
+      const warn = sinon.stub(diag, 'warn');
+      const result = await serializeScopedMetrics((firstMeter, secondMeter) => {
+        firstMeter.createUpDownCounter('workers').add(1);
+        firstMeter.createUpDownCounter('healthy_workers').add(3);
+        secondMeter.createHistogram('workers').record(2);
+      });
+
+      assert.strictEqual(
+        result,
+        serializedDefaultResource +
+          '# HELP healthy_workers description missing\n' +
+          '# TYPE healthy_workers gauge\n' +
+          'healthy_workers{otel_scope_name="first-scope"} 3\n'
+      );
+      sinon.assert.calledOnceWithExactly(
+        warn,
+        'Conflicting TYPE comments for metric "workers": "gauge", "histogram"; dropping the metric.'
+      );
+    });
+
+    it('groups metadata by the normalized Prometheus family name', async () => {
+      const result = await serializeScopedMetrics((firstMeter, secondMeter) => {
+        firstMeter.createUpDownCounter('queue.depth').add(1);
+        secondMeter.createUpDownCounter('queue-depth').add(2);
+      });
+
+      assert.strictEqual(
+        result,
+        serializedDefaultResource +
+          '# HELP queue_depth description missing\n' +
+          '# TYPE queue_depth gauge\n' +
+          'queue_depth{otel_scope_name="first-scope"} 1\n' +
+          'queue_depth{otel_scope_name="second-scope"} 2\n'
+      );
+    });
+
+    it('detects TYPE conflicts after applying counter suffixes', async () => {
+      const warn = sinon.stub(diag, 'warn');
+      const result = await serializeScopedMetrics((firstMeter, secondMeter) => {
+        firstMeter.createCounter('requests').add(1);
+        secondMeter.createUpDownCounter('requests_total').add(2);
+      });
+
+      assert.strictEqual(
+        result,
+        serializedDefaultResource + '# no registered metrics'
+      );
+      sinon.assert.calledOnceWithExactly(
+        warn,
+        'Conflicting TYPE comments for metric "requests_total": "counter", "gauge"; dropping the metric.'
+      );
+    });
+
+    it('resolves metadata collisions with generated target_info', async () => {
+      const warn = sinon.stub(diag, 'warn');
+      const result = await serializeScopedMetrics(firstMeter => {
+        firstMeter
+          .createUpDownCounter('target_info', {
+            description: 'Application target metadata',
+            unit: 'items',
+          })
+          .add(2);
+      });
+
+      assert.strictEqual(
+        result,
+        '# HELP target_info Target metadata\n' +
+          '# UNIT target_info items\n' +
+          '# TYPE target_info gauge\n' +
+          `target_info{${resourceAttributes}} 1\n` +
+          'target_info{otel_scope_name="first-scope"} 2\n'
+      );
+      sinon.assert.calledOnceWithExactly(
+        warn,
+        'Conflicting HELP comments for metric "target_info": "Target metadata", "Application target metadata"; exporting "Target metadata".'
+      );
+    });
+
+    it('drops generated target_info when its TYPE conflicts', async () => {
+      const warn = sinon.stub(diag, 'warn');
+      const result = await serializeScopedMetrics(firstMeter => {
+        firstMeter.createHistogram('target_info').record(2);
+        firstMeter.createUpDownCounter('healthy_workers').add(3);
+      });
+
+      assert.strictEqual(
+        result,
+        '# HELP healthy_workers description missing\n' +
+          '# TYPE healthy_workers gauge\n' +
+          'healthy_workers{otel_scope_name="first-scope"} 3\n'
+      );
+      sinon.assert.calledOnceWithExactly(
+        warn,
+        'Conflicting TYPE comments for metric "target_info": "gauge", "histogram"; dropping the metric.'
+      );
+    });
+
+    it('warns once per active metadata conflict and again after recurrence', async () => {
+      const warn = sinon.stub(diag, 'warn');
+      const serializer = new PrometheusSerializer();
+      const conflictingInstruments = (
+        firstMeter: Meter,
+        secondMeter: Meter
+      ) => {
+        firstMeter
+          .createUpDownCounter('jobs', { description: 'First description' })
+          .add(1);
+        secondMeter
+          .createUpDownCounter('jobs', { description: 'Second description' })
+          .add(2);
+      };
+
+      await serializeScopedMetrics(conflictingInstruments, serializer);
+      await serializeScopedMetrics(conflictingInstruments, serializer);
+      await serializeScopedMetrics(firstMeter => {
+        firstMeter
+          .createUpDownCounter('jobs', { description: 'First description' })
+          .add(1);
+      }, serializer);
+      await serializeScopedMetrics(conflictingInstruments, serializer);
+
+      sinon.assert.calledTwice(warn);
+      assert.deepStrictEqual(warn.firstCall.args, [
+        'Conflicting HELP comments for metric "jobs": "First description", "Second description"; exporting "First description".',
+      ]);
+      assert.deepStrictEqual(warn.secondCall.args, warn.firstCall.args);
+    });
+
+    it('warns once when more than two metadata values conflict', async () => {
+      const warn = sinon.stub(diag, 'warn');
+      await serializeScopedMetrics((firstMeter, secondMeter, thirdMeter) => {
+        firstMeter
+          .createUpDownCounter('jobs', { description: 'First description' })
+          .add(1);
+        secondMeter
+          .createUpDownCounter('jobs', { description: 'Second description' })
+          .add(2);
+        thirdMeter
+          .createUpDownCounter('jobs', { description: 'Third description' })
+          .add(3);
+      });
+
+      sinon.assert.calledOnceWithExactly(
+        warn,
+        'Conflicting HELP comments for metric "jobs": "First description", "Second description"; exporting "First description".'
+      );
+    });
+
+    it('drops later metrics and only warns about TYPE when a conflict drops the family', async () => {
+      const warn = sinon.stub(diag, 'warn');
+      const result = await serializeScopedMetrics(
+        (firstMeter, secondMeter, thirdMeter, fourthMeter) => {
+          firstMeter
+            .createUpDownCounter('jobs', { description: 'First description' })
+            .add(1);
+          secondMeter
+            .createUpDownCounter('jobs', { description: 'Second description' })
+            .add(2);
+          thirdMeter.createHistogram('jobs').record(3);
+          fourthMeter.createUpDownCounter('jobs').add(4);
+        }
+      );
+
+      assert.strictEqual(
+        result,
+        serializedDefaultResource + '# no registered metrics'
+      );
+      sinon.assert.calledOnceWithExactly(
+        warn,
+        'Conflicting TYPE comments for metric "jobs": "gauge", "histogram"; dropping the metric.'
+      );
     });
   });
 
@@ -628,6 +1120,26 @@ describe('PrometheusSerializer', () => {
       }
     }
 
+    it('should escape backslash and line feed, but not double-quote, in the unit block', async () => {
+      const serializer = new PrometheusSerializer();
+      // Raw unit value: `\"<LF>"\n` (6 chars: backslash, quote, LF, quote,
+      // backslash, n). The UNIT comment uses `escapeString`, which escapes
+      // backslash and newline but leaves `"` alone, so expected output is
+      // `\\"\n"\\n` (8 chars).
+      const result = await getCounterResult('test', serializer, {
+        unit: '\\"\n"\\n',
+        exportAll: true,
+      });
+      assert.strictEqual(
+        result,
+        serializedDefaultResource +
+          '# HELP test_total description missing\n' +
+          '# UNIT test_total \\\\"\\n"\\\\n\n' +
+          '# TYPE test_total counter\n' +
+          'test_total{otel_scope_name="test"} 1\n'
+      );
+    });
+
     it('should export unit block when unit of metric is given', async () => {
       const serializer = new PrometheusSerializer();
 
@@ -664,8 +1176,16 @@ describe('PrometheusSerializer', () => {
     it('should rename metric of type counter when name misses _total suffix', async () => {
       const serializer = new PrometheusSerializer();
 
-      const result = await getCounterResult('test', serializer);
-      assert.strictEqual(result, 'test_total 1\n');
+      const result = await getCounterResult('test', serializer, {
+        exportAll: true,
+      });
+      assert.strictEqual(
+        result,
+        serializedDefaultResource +
+          '# HELP test_total description missing\n' +
+          '# TYPE test_total counter\n' +
+          'test_total{otel_scope_name="test"} 1\n'
+      );
     });
 
     it('should not rename metric of type counter when name contains _total suffix', async () => {
@@ -673,6 +1193,97 @@ describe('PrometheusSerializer', () => {
       const result = await getCounterResult('test_total', serializer);
 
       assert.strictEqual(result, 'test_total 1\n');
+    });
+
+    it('replaces special characters with underscores when escaping is enabled', async () => {
+      const serializer = new PrometheusSerializer();
+      const result = await getCounterResult(
+        'metric@with#special$chars',
+        serializer,
+        {
+          exportAll: true,
+        }
+      );
+
+      assert.strictEqual(
+        result,
+        serializedDefaultResource +
+          '# HELP metric_with_special_chars_total description missing\n' +
+          '# TYPE metric_with_special_chars_total counter\n' +
+          'metric_with_special_chars_total{otel_scope_name="test"} 1\n'
+      );
+    });
+
+    it('metric names do not start with a digit when escaping is enabled', async () => {
+      const serializer = new PrometheusSerializer();
+      const result = await getCounterResult('123metric', serializer, {
+        exportAll: true,
+      });
+
+      assert.strictEqual(
+        result,
+        serializedDefaultResource +
+          '# HELP _123metric_total description missing\n' +
+          '# TYPE _123metric_total counter\n' +
+          '_123metric_total{otel_scope_name="test"} 1\n'
+      );
+    });
+
+    it('multiple special characters are collapsed to a single underscore when escaping is enabled', async () => {
+      const serializer = new PrometheusSerializer();
+      const result = await getCounterResult('metric@@##$$name', serializer, {
+        exportAll: true,
+      });
+
+      assert.strictEqual(
+        result,
+        serializedDefaultResource +
+          '# HELP metric_name_total description missing\n' +
+          '# TYPE metric_name_total counter\n' +
+          'metric_name_total{otel_scope_name="test"} 1\n'
+      );
+    });
+
+    it('metric names of only special characters are not serialized when escaping is enabled', async () => {
+      const serializer = new PrometheusSerializer();
+      const diagErr = diag.error;
+      const spy = sinon.spy();
+      diag.error = spy;
+      const result = await getCounterResult('@#$%', serializer, {
+        exportAll: true,
+      });
+      diag.error = diagErr;
+
+      assert.strictEqual(
+        result,
+        serializedDefaultResource + '# no registered metrics'
+      );
+      assert.strictEqual(spy.calledOnce, true);
+      sinon.assert.calledWith(
+        spy,
+        'Normalization for metric "@#$%" resulted in an invalid name: "_"'
+      );
+    });
+
+    it('metrics with empty names are not serialized', async () => {
+      const serializer = new PrometheusSerializer();
+      const diagErr = diag.error;
+      const spy = sinon.spy();
+      diag.error = spy;
+      const result = await getCounterResult('', serializer, {
+        exportAll: true,
+      });
+      diag.error = diagErr;
+
+      assert.strictEqual(
+        result,
+        serializedDefaultResource + '# no registered metrics'
+      );
+      assert.strictEqual(spy.calledOnce, true);
+      sinon.assert.calledWith(
+        spy,
+        'Normalization for metric "" resulted in empty name'
+      );
     });
   });
 

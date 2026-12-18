@@ -1,19 +1,8 @@
 /*
  * Copyright The OpenTelemetry Authors
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *      https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * SPDX-License-Identifier: Apache-2.0
  */
-import { UnresolvedOtlpGrpcConfiguration } from './otlp-grpc-configuration';
+import type { UnresolvedOtlpGrpcConfiguration } from './otlp-grpc-configuration';
 import type { ChannelCredentials, Metadata } from '@grpc/grpc-js';
 import { parseKeyPairsIntoRecord } from '@opentelemetry/core';
 import {
@@ -70,11 +59,21 @@ function getMetadataFromEnv(signalIdentifier: string): Metadata | undefined {
   const metadata = createEmptyMetadata();
 
   // for this to work, metadata MUST be empty - otherwise `Metadata#set()` will merge items.
+  let added = 0;
   for (const [key, value] of Object.entries(mergeHeaders)) {
-    metadata.set(key, value);
+    try {
+      metadata.set(key, value);
+      added++;
+    } catch {
+      // @grpc/grpc-js throws on keys or values it cannot send. The value is
+      // left out of the message on purpose, it may be a credential.
+      diag.warn(
+        `Configuration: ignoring header '${key}' from the OTLP headers environment variables, the key or value is not valid gRPC metadata`
+      );
+    }
   }
 
-  return metadata;
+  return added > 0 ? metadata : undefined;
 }
 
 function getMetadataProviderFromEnv(
@@ -102,7 +101,7 @@ function getUrlFromEnv(signalIdentifier: string) {
   const specificEndpoint =
     process.env[`OTEL_EXPORTER_OTLP_${signalIdentifier}_ENDPOINT`]?.trim();
   const nonSpecificEndpoint =
-    process.env[`OTEL_EXPORTER_OTLP_ENDPOINT`]?.trim();
+    process.env['OTEL_EXPORTER_OTLP_ENDPOINT']?.trim();
 
   return fallbackIfNullishOrBlank(specificEndpoint, nonSpecificEndpoint);
 }
@@ -134,7 +133,7 @@ function getInsecureSettingFromEnv(signalIdentifier: string): boolean {
     ?.toLowerCase()
     .trim();
   const nonSignalSpecificInsecureValue = process.env[
-    `OTEL_EXPORTER_OTLP_INSECURE`
+    'OTEL_EXPORTER_OTLP_INSECURE'
   ]
     ?.toLowerCase()
     .trim();
@@ -207,14 +206,13 @@ function getCredentialsFromEnvIgnoreInsecure(
   const clientCertificate = getClientCertificateFromEnv(signalIdentifier);
   const rootCertificate = getRootCertificateFromEnv(signalIdentifier);
 
-  // if the chain is not intact, @grpc/grpc-js will throw. This is fine when a user provides it in code, but env var
+  // If only one half of the client pair is provided, @grpc/grpc-js will throw. This is fine when a user provides it in code, but env var
   // config is not allowed to throw, so we add this safeguard and try to make the best of it here.
-  const clientChainIntact = clientKey != null && clientCertificate != null;
-  if (rootCertificate != null && !clientChainIntact) {
+  if ((clientKey != null) !== (clientCertificate != null)) {
     diag.warn(
       'Client key and certificate must both be provided, but one was missing - attempting to create credentials from just the root certificate'
     );
-    return createSslCredentials(getRootCertificateFromEnv(signalIdentifier));
+    return createSslCredentials(rootCertificate);
   }
 
   return createSslCredentials(rootCertificate, clientKey, clientCertificate);
