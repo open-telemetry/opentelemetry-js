@@ -11,6 +11,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :rocket: Features
 
+* feat(instrumentation): add `getMapping()`, `getMappingArray()` and `getKeys()` to the `readDeclarativeConfig()` reader, so instrumentations can read mappings and arrays of mappings from declarative config [#7489](https://github.com/open-telemetry/opentelemetry-js/pull/7489) @mwear
+
 ### :bug: Bug Fixes
 
 * fix(otlp-transformer): keep JSON timestamps within the `fixed64` range, so that a record with an invalid or out of range time no longer fails the export of its whole batch [#7490](https://github.com/open-telemetry/opentelemetry-js/pull/7490) @maryliag
