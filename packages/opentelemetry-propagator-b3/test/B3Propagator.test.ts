@@ -179,6 +179,65 @@ describe('B3Propagator', () => {
     });
   });
 
+  describe('debug flag across encodings', () => {
+    const traceId = 'd4cda95b652f4a1592b449d5929fda1b';
+    const spanId = '6e0c63257de34c92';
+
+    it('re-injects a multi-header debug request as single header debug', () => {
+      const multi = new B3Propagator({
+        injectEncoding: B3InjectEncoding.MULTI_HEADER,
+      });
+      const single = new B3Propagator();
+      const context = multi.extract(
+        ROOT_CONTEXT,
+        {
+          [X_B3_TRACE_ID]: traceId,
+          [X_B3_SPAN_ID]: spanId,
+          [X_B3_FLAGS]: '1',
+        },
+        defaultTextMapGetter
+      );
+
+      single.inject(context, carrier, defaultTextMapSetter);
+
+      assert.strictEqual(carrier[B3_CONTEXT_HEADER], `${traceId}-${spanId}-d`);
+    });
+
+    it('re-injects a single header debug request as a multi-header debug request', () => {
+      const single = new B3Propagator();
+      const multi = new B3Propagator({
+        injectEncoding: B3InjectEncoding.MULTI_HEADER,
+      });
+      const context = single.extract(
+        ROOT_CONTEXT,
+        { [B3_CONTEXT_HEADER]: `${traceId}-${spanId}-d` },
+        defaultTextMapGetter
+      );
+
+      multi.inject(context, carrier, defaultTextMapSetter);
+
+      assert.strictEqual(carrier[X_B3_FLAGS], '1');
+      assert.strictEqual(carrier[X_B3_SAMPLED], undefined);
+    });
+
+    it('leaves a sampled request that is not debug alone', () => {
+      const single = new B3Propagator();
+      const multi = new B3Propagator({
+        injectEncoding: B3InjectEncoding.MULTI_HEADER,
+      });
+      const context = single.extract(
+        ROOT_CONTEXT,
+        { [B3_CONTEXT_HEADER]: `${traceId}-${spanId}-1` },
+        defaultTextMapGetter
+      );
+
+      multi.inject(context, carrier, defaultTextMapSetter);
+
+      assert.strictEqual(carrier[X_B3_SAMPLED], '1');
+      assert.strictEqual(carrier[X_B3_FLAGS], undefined);
+    });
+  });
+
   describe('fields()', () => {
     it('returns single header field by default', () => {
       const propagator = new B3Propagator();

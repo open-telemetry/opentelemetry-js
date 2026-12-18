@@ -51,8 +51,9 @@ export class B3SinglePropagator implements TextMapPropagator {
     )
       return;
 
-    const samplingState =
-      context.getValue(B3_DEBUG_FLAG_KEY) || spanContext.traceFlags & 0x1;
+    const samplingState = context.getValue(B3_DEBUG_FLAG_KEY)
+      ? DEBUG_STATE
+      : spanContext.traceFlags & 0x1;
     const value = `${spanContext.traceId}-${spanContext.spanId}-${samplingState}`;
     setter.set(carrier, B3_CONTEXT_HEADER, value);
   }

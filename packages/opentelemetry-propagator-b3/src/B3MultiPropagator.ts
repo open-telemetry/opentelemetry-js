@@ -98,8 +98,8 @@ export class B3MultiPropagator implements TextMapPropagator {
     setter.set(carrier, X_B3_SPAN_ID, spanContext.spanId);
     // According to the B3 spec, if the debug flag is set,
     // the sampled flag shouldn't be propagated as well.
-    if (debug === '1') {
-      setter.set(carrier, X_B3_FLAGS, debug);
+    if (debug) {
+      setter.set(carrier, X_B3_FLAGS, '1');
     } else if (spanContext.traceFlags !== undefined) {
       // We set the header only if there is an existing sampling decision.
       // Otherwise we will omit it => Absent.
