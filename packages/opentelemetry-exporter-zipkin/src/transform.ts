@@ -36,7 +36,7 @@ export function toZipkinSpan(
     name: span.name,
     id: span.spanContext().spanId,
     kind: ZIPKIN_SPAN_KIND_MAPPING[span.kind],
-    timestamp: hrTimeToMicroseconds(span.startTime),
+    timestamp: Math.round(hrTimeToMicroseconds(span.startTime)),
     duration: Math.round(hrTimeToMicroseconds(span.duration)),
     localEndpoint: { serviceName },
     tags: _toZipkinTags(span, statusCodeTagName, statusErrorTagName),

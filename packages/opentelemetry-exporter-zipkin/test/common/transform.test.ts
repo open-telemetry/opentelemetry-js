@@ -211,6 +211,26 @@ describe('transform', () => {
         });
       })
     );
+
+    it('should round the timestamp to whole microseconds', () => {
+      const span = getSpan({
+        startTime: [1566156729, 709542525],
+        duration: [0, 1664725],
+      });
+
+      const zipkinSpan = toZipkinSpan(
+        span,
+        'my-service',
+        defaultStatusCodeTagName,
+        defaultStatusErrorTagName
+      );
+
+      assert.ok(
+        Number.isInteger(zipkinSpan.timestamp),
+        `timestamp must be an integer, got ${zipkinSpan.timestamp}`
+      );
+      assert.strictEqual(zipkinSpan.timestamp, 1566156729709543);
+    });
   });
 
   describe('_toZipkinTags', () => {
