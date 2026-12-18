@@ -15,6 +15,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :bug: Bug Fixes
 
+* fix(otlp-exporter-base): bound full HTTP request including TCP connect by timeoutMillis [#7508](https://github.com/open-telemetry/opentelemetry-js/pull/7508) @luckyjakhar
+
 ### :books: Documentation
 
 ### :house: Internal
