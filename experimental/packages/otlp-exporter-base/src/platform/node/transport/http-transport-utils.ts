@@ -59,7 +59,12 @@ export function sendWithHttp(
       agent,
     };
 
+    let responseSucceeded = false;
+
     const req = request(parsedUrl, options, (res: http.IncomingMessage) => {
+      if (res.statusCode && res.statusCode <= 299) {
+        responseSucceeded = true;
+      }
       const responseData: Buffer[] = [];
       let responseSize = 0;
       res.on('data', (chunk: Buffer) => {
@@ -136,13 +141,20 @@ export function sendWithHttp(
     });
 
     let settled = false;
-    const timer = setTimeout(() => {
+    const onTimeout = () => {
       req.destroy();
-      finish({
-        status: 'retryable',
-        error: new Error('Request timed out'),
-      });
-    }, timeoutMillis);
+      if (responseSucceeded) {
+        finish({
+          status: 'success',
+        });
+      } else {
+        finish({
+          status: 'retryable',
+          error: new Error('Request timed out'),
+        });
+      }
+    };
+    const timer = setTimeout(onTimeout, timeoutMillis);
 
     const finish = (result: ExportResponse) => {
       if (settled) {
@@ -153,13 +165,7 @@ export function sendWithHttp(
       resolve(result);
     };
 
-    req.setTimeout(timeoutMillis, () => {
-      req.destroy();
-      finish({
-        status: 'retryable',
-        error: new Error('Request timed out'),
-      });
-    });
+    req.setTimeout(timeoutMillis, onTimeout);
 
     req.on('error', (error: Error) => {
       if (isHttpTransportNetworkErrorRetryable(error)) {

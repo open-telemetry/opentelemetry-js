@@ -104,4 +104,44 @@ describe('sendWithHttp', function () {
       assert.strictEqual(result.error?.message, 'Request timed out');
     }
   });
+
+  it('treats timeout while streaming a 200 response body as success', async function () {
+    const fakeReq = new PassThrough() as unknown as http.ClientRequest;
+    let destroyed = false;
+    fakeReq.destroy = (() => {
+      destroyed = true;
+      return fakeReq;
+    }) as any;
+    fakeReq.setTimeout = (() => fakeReq) as any;
+
+    const streamingRequestFn: any = (
+      _url: URL,
+      _options: http.RequestOptions,
+      cb: (res: http.IncomingMessage) => void
+    ) => {
+      const resStream = new PassThrough();
+      const fakeRes = resStream as unknown as http.IncomingMessage;
+      fakeRes.statusCode = 200;
+      process.nextTick(() => {
+        cb(fakeRes);
+        resStream.write(Buffer.from('partial'));
+        // Never ends before timeoutMillis
+      });
+      return fakeReq;
+    };
+
+    const result = await sendWithHttp(
+      streamingRequestFn,
+      'http://localhost:4318/v1/traces',
+      {},
+      'none',
+      undefined,
+      new http.Agent(),
+      Buffer.from([1, 2, 3]),
+      25
+    );
+
+    assert.strictEqual(destroyed, true);
+    assert.strictEqual(result.status, 'success');
+  });
 });
