@@ -35,7 +35,6 @@ class TestInstrumentation extends InstrumentationBase<TestConfig> {
     const config = readDeclarativeConfig({
       configProvider,
       instrumentationName: this.instrumentationName,
-      generalDomains: ['http'],
       diag: this._diag,
       reader: (own, general): Partial<TestConfig> => ({
         serverName: own.getString('server_name'),
