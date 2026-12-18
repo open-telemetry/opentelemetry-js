@@ -4,7 +4,7 @@
  */
 
 export { OTLPExporterBase } from './OTLPExporterBase';
-export { OTLPExporterError } from './types';
+export { OTLPExporterError, RequestTooLargeError } from './types';
 
 export type {
   ExportResponse,
