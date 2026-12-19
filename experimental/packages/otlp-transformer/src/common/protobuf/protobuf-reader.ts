@@ -37,7 +37,7 @@ export class ProtobufReader {
   /**
    * Read a base-128 varint.
    * Returns a JS `number`; precision above 2^53 is silently lost.
-   * Throws if the buffer is truncated mid-varint.
+   * Throws if the buffer is truncated mid-varint or exceeds 10 bytes.
    */
   readVarint(): number {
     let result = 0;
@@ -46,10 +46,15 @@ export class ProtobufReader {
     while (this.pos < this._buf.length) {
       const b = this._buf[this.pos++];
       result += (b & 0x7f) * Math.pow(2, shift);
-      shift += 7;
       if ((b & 0x80) === 0) {
         terminated = true;
         break;
+      }
+      shift += 7;
+      if (shift > 63) {
+        throw new Error(
+          'Malformed varint: exceeded maximum length of 10 bytes'
+        );
       }
     }
     if (!terminated) {
@@ -93,16 +98,25 @@ export class ProtobufReader {
         this.readVarint();
         break;
       case 1: // 64-bit fixed
-        this.pos += 8;
+        this._skipFixed(8);
         break;
       case 2: // length-delimited
         this.readBytes();
         break;
       case 5: // 32-bit fixed
-        this.pos += 4;
+        this._skipFixed(4);
         break;
       default:
         throw new Error(`Unknown wire type ${wireType}, cannot safely skip`);
     }
+  }
+
+  private _skipFixed(byteLength: number): void {
+    if (this.pos + byteLength > this._buf.length) {
+      throw new Error(
+        `Truncated buffer: expected ${byteLength} bytes at position ${this.pos}, but only ${this._buf.length - this.pos} available`
+      );
+    }
+    this.pos += byteLength;
   }
 }
