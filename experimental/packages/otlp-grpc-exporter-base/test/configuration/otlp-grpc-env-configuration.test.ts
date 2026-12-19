@@ -111,13 +111,13 @@ describe('getOtlpGrpcConfigurationFromEnvironment', function () {
       }
     });
 
-    it('remains unset if every entry is rejected by gRPC metadata', function () {
+    it('provides empty metadata if every entry is rejected by gRPC metadata', function () {
       const warn = sinon.stub(diag, 'warn');
       try {
         process.env.OTEL_EXPORTER_OTLP_METRICS_HEADERS = 'bad key=x';
 
         const config = getOtlpGrpcConfigurationFromEnv('METRICS');
-        assert.strictEqual(config.metadata, undefined);
+        assert.deepEqual(config.metadata?.().getMap(), {});
       } finally {
         warn.restore();
       }
