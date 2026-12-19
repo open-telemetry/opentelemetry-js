@@ -675,5 +675,26 @@ describe('Logs', () => {
         'Oversized response should result in an empty object being returned'
       );
     });
+
+    it('preserves scope droppedAttributesCount when scope attributes are empty', () => {
+      const record = createReadableLogRecord(
+        resource_1,
+        {
+          name: 'scope_empty_attrs',
+          version: '0.1.0',
+          attributes: {},
+          droppedAttributesCount: 4,
+        },
+        DEFAULT_LOG_FRAGMENT
+      );
+      const serialized = JsonLogsSerializer.serializeRequest([record]);
+      const actual = JSON.parse(new TextDecoder().decode(serialized));
+      const scopeLog = actual.resourceLogs[0].scopeLogs[0];
+      assert.deepStrictEqual(scopeLog.scope, {
+        name: 'scope_empty_attrs',
+        version: '0.1.0',
+        droppedAttributesCount: 4,
+      });
+    });
   });
 });
