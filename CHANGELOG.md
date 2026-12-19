@@ -17,6 +17,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
+- fix(exporter-zipkin): avoid throwing when exporting an empty span array without configured serviceName @Teja-ManiKumar
+
 ### :books: Documentation
 
 ### :house: Internal

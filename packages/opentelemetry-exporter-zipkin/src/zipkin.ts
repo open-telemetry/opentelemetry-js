@@ -58,12 +58,6 @@ export class ZipkinExporter implements SpanExporter {
     spans: ReadableSpan[],
     resultCallback: (result: ExportResult) => void
   ): void {
-    const serviceName = String(
-      this._serviceName ||
-        spans[0].resource.attributes[ATTR_SERVICE_NAME] ||
-        this.DEFAULT_SERVICE_NAME
-    );
-
     diag.debug('Zipkin exporter export');
     if (this._isShutdown) {
       setTimeout(() =>
@@ -74,6 +68,12 @@ export class ZipkinExporter implements SpanExporter {
       );
       return;
     }
+
+    const serviceName = String(
+      this._serviceName ||
+        spans[0]?.resource.attributes[ATTR_SERVICE_NAME] ||
+        this.DEFAULT_SERVICE_NAME
+    );
     const promise = new Promise<void>(resolve => {
       this._sendSpans(spans, serviceName, result => {
         resolve();
