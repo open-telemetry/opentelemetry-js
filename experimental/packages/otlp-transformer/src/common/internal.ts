@@ -45,7 +45,9 @@ export function createInstrumentationScope(
 
   if (scope.attributes && Object.keys(scope.attributes).length > 0) {
     result.attributes = toAttributes(scope.attributes, encoder);
-    result.droppedAttributesCount = scope.droppedAttributesCount || undefined;
+  }
+  if (scope.droppedAttributesCount) {
+    result.droppedAttributesCount = scope.droppedAttributesCount;
   }
 
   return result;
