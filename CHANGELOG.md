@@ -17,6 +17,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
+* fix(core): copy truncated string and `Buffer` attribute values, so that they do not keep the full original value in memory @OMD-123
+
 ### :books: Documentation
 
 ### :house: Internal

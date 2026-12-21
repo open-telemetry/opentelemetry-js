@@ -403,6 +403,18 @@ function isAnyValueObject(
 }
 
 /**
+ * Return the first `limit` characters of `val`, without keeping `val` alive.
+ *
+ * In V8 a long enough substring is a view that references its parent string, so
+ * the result of `val.substring()` alone would keep all of `val` in memory for as
+ * long as the attribute is held, e.g. in a batch processor's queue. Slicing a
+ * newly concatenated string instead leaves a view of that short string.
+ */
+function truncateString(val: string, limit: number): string {
+  return (' ' + val.substring(0, limit)).slice(1);
+}
+
+/**
  * Attribute value length limiting/truncation per:
  * https://opentelemetry.io/docs/specs/otel/common/#attribute-limits
  *
@@ -438,7 +450,7 @@ function copyAndTruncAnyValue(
       if (val.length <= limit) {
         return val;
       } else {
-        return val.substring(0, limit);
+        return truncateString(val, limit);
       }
     case 'object':
       // Handled below.
@@ -458,7 +470,10 @@ function copyAndTruncAnyValue(
     if (val.length <= limit) {
       return val;
     } else {
-      return val.slice(0, limit);
+      // `Buffer` overrides `slice()` to return a view that keeps all of `val`
+      // in memory. The `Uint8Array` method copies, and still returns a `Buffer`
+      // for a `Buffer`.
+      return Uint8Array.prototype.slice.call(val, 0, limit);
     }
   }
 
