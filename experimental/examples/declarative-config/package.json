@@ -12,11 +12,11 @@
   "license": "Apache-2.0",
   "dependencies": {
     "@opentelemetry/api": "^1.7.0",
-    "@opentelemetry/sdk-config": "0.302.0",
-    "@opentelemetry/sdk-node": "0.302.0"
+    "@opentelemetry/sdk-config": "0.303.0",
+    "@opentelemetry/sdk-node": "0.303.0"
   },
   "devDependencies": {
-    "@types/node": "18.19.130",
+    "@types/node": "22.15.35",
     "ts-node": "^10.9.1"
   }
 }

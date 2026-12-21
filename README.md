@@ -265,7 +265,7 @@ We have a weekly SIG meeting! See the [community page](https://github.com/open-t
 - [Chengzhong Wu](https://github.com/legendecas), Bloomberg
 - [Daniel Dyla](https://github.com/dyladan), Dynatrace
 - [David Luna](https://github.com/david-luna), Elastic
-- [Jamie Danielson](https://github.com/JamieDanielson), Honeycomb
+- [Jamie Danielson](https://github.com/JamieDanielson), OllyGarden
 - [Marc Pichler](https://github.com/pichlermarc), Dynatrace
 - [Marylia Gutierrez](https://github.com/maryliag), Grafana Labs
 - [Trent Mick](https://github.com/trentm), Elastic

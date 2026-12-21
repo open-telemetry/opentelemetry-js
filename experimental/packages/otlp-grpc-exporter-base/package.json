@@ -1,6 +1,6 @@
 {
   "name": "@opentelemetry/otlp-grpc-exporter-base",
-  "version": "0.302.0",
+  "version": "0.303.0",
   "description": "OpenTelemetry OTLP-gRPC Exporter base (for internal use only)",
   "main": "./dist/index.cjs",
   "types": "./dist/index.d.cts",
@@ -56,7 +56,7 @@
   "devDependencies": {
     "@opentelemetry/api": "1.10.0",
     "@types/mocha": "10.0.10",
-    "@types/node": "18.19.130",
+    "@types/node": "22.15.35",
     "@types/sinon": "22.0.2",
     "mocha": "12.0.3",
     "nyc": "18.0.0",
@@ -68,9 +68,9 @@
   },
   "dependencies": {
     "@grpc/grpc-js": "^1.14.5",
-    "@opentelemetry/core": "3.1.2",
-    "@opentelemetry/otlp-exporter-base": "0.302.0",
-    "@opentelemetry/otlp-transformer": "0.302.0"
+    "@opentelemetry/core": "3.2.0",
+    "@opentelemetry/otlp-exporter-base": "0.303.0",
+    "@opentelemetry/otlp-transformer": "0.303.0"
   },
   "homepage": "https://github.com/open-telemetry/opentelemetry-js/tree/main/experimental/packages/otlp-grpc-exporter-base",
   "sideEffects": false
