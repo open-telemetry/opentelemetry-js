@@ -6,6 +6,7 @@
 import * as assert from 'assert';
 import { readDeclarativeConfig } from '../../src';
 import type { ConfigProvider } from '@opentelemetry/api-config';
+import type { ConfigPropertiesReader } from '../../src';
 
 interface TestCfg {
   serverName?: string;
@@ -17,6 +18,9 @@ interface TestCfg {
     client?: { requestHeaders?: string[]; responseHeaders?: string[] };
     server?: { requestHeaders?: string[]; responseHeaders?: string[] };
   };
+  limits?: { maxLen?: number };
+  routes?: { path?: string; port?: number }[];
+  severityMapping?: Record<string, string>;
 }
 
 describe('readDeclarativeConfig', function () {
@@ -350,6 +354,355 @@ describe('readDeclarativeConfig', function () {
     assert.deepStrictEqual(config, {});
     assert.strictEqual(warnings.length, 1);
     assert.match(warnings[0], /error reading declarative config.*boom/);
+  });
+
+  describe('getMapping', function () {
+    it('reads a nested mapping', function () {
+      const config = readDeclarativeConfig({
+        configProvider: provider({
+          '@otel/test': { limits: { max_len: 8 } },
+        }),
+        instrumentationName: '@otel/test',
+        reader: (own): Partial<TestCfg> => ({
+          limits: { maxLen: own.getMapping('limits')?.getNumber('max_len') },
+        }),
+        diag,
+      });
+      assert.deepStrictEqual(config, { limits: { maxLen: 8 } });
+      assert.deepStrictEqual(warnings, []);
+    });
+
+    it('returns undefined for a missing or null mapping, without warning', function () {
+      let missing: ConfigPropertiesReader | undefined;
+      let nulled: ConfigPropertiesReader | undefined;
+      readDeclarativeConfig({
+        configProvider: provider({ '@otel/test': { limits: null } }),
+        instrumentationName: '@otel/test',
+        reader: (own): Partial<TestCfg> => {
+          missing = own.getMapping('nope');
+          nulled = own.getMapping('limits');
+          return {};
+        },
+        diag,
+      });
+      assert.strictEqual(missing, undefined);
+      assert.strictEqual(nulled, undefined);
+      assert.deepStrictEqual(warnings, []);
+    });
+
+    it('warns and returns undefined when the property is not a mapping', function () {
+      const results: unknown[] = [];
+      readDeclarativeConfig({
+        configProvider: provider({
+          '@otel/test': { a: 'x', b: [{ c: 1 }] },
+        }),
+        instrumentationName: '@otel/test',
+        reader: (own): Partial<TestCfg> => {
+          results.push(own.getMapping('a'), own.getMapping('b'));
+          return {};
+        },
+        diag,
+      });
+      assert.deepStrictEqual(results, [undefined, undefined]);
+      assert.match(
+        warnings[0],
+        /"instrumentation\/development\.js\.@otel\/test\.a": expected mapping/
+      );
+      assert.match(
+        warnings[1],
+        /"instrumentation\/development\.js\.@otel\/test\.b": expected mapping/
+      );
+    });
+
+    it('reports unread keys inside a nested mapping with their full path', function () {
+      readDeclarativeConfig({
+        configProvider: provider({
+          '@otel/test': { limits: { max_len: 8, max_lne: 9 } },
+        }),
+        instrumentationName: '@otel/test',
+        reader: (own): Partial<TestCfg> => ({
+          limits: { maxLen: own.getMapping('limits')?.getNumber('max_len') },
+        }),
+        diag,
+      });
+      assert.deepStrictEqual(warnings, [
+        'unhandled declarative configuration properties: ["instrumentation/development.js.@otel/test.limits.max_lne"]',
+      ]);
+    });
+
+    it('reads a mapping in the general block', function () {
+      const config = readDeclarativeConfig({
+        configProvider: provider(
+          {},
+          { http: { client: { request_captured_headers: ['a'] } } }
+        ),
+        instrumentationName: '@otel/test',
+        generalDomains: ['http'],
+        reader: (_own, general): Partial<TestCfg> => ({
+          headersToSpanAttributes: {
+            client: {
+              requestHeaders: general
+                .getMapping('http.client')
+                ?.getStringArray('request_captured_headers'),
+            },
+          },
+        }),
+        diag,
+      });
+      assert.deepStrictEqual(config, {
+        headersToSpanAttributes: { client: { requestHeaders: ['a'] } },
+      });
+      assert.deepStrictEqual(warnings, []);
+    });
+  });
+
+  describe('getMappingArray', function () {
+    it('reads an array of mappings', function () {
+      const config = readDeclarativeConfig({
+        configProvider: provider({
+          '@otel/test': {
+            routes: [{ path: '/a', port: 80 }, { path: '/b' }],
+          },
+        }),
+        instrumentationName: '@otel/test',
+        reader: (own): Partial<TestCfg> => ({
+          routes: own.getMappingArray('routes')?.map(r => ({
+            path: r.getString('path'),
+            port: r.getNumber('port'),
+          })),
+        }),
+        diag,
+      });
+      assert.deepStrictEqual(config, {
+        routes: [
+          { path: '/a', port: 80 },
+          { path: '/b', port: undefined },
+        ],
+      });
+      assert.deepStrictEqual(warnings, []);
+    });
+
+    it('returns an empty array for an empty list', function () {
+      let routes: ConfigPropertiesReader[] | undefined;
+      readDeclarativeConfig({
+        configProvider: provider({ '@otel/test': { routes: [] } }),
+        instrumentationName: '@otel/test',
+        reader: (own): Partial<TestCfg> => {
+          routes = own.getMappingArray('routes');
+          return {};
+        },
+        diag,
+      });
+      assert.deepStrictEqual(routes, []);
+      assert.deepStrictEqual(warnings, []);
+    });
+
+    it('returns undefined for a missing or null list, without warning', function () {
+      const results: unknown[] = [];
+      readDeclarativeConfig({
+        configProvider: provider({ '@otel/test': { routes: null } }),
+        instrumentationName: '@otel/test',
+        reader: (own): Partial<TestCfg> => {
+          results.push(
+            own.getMappingArray('routes'),
+            own.getMappingArray('nope')
+          );
+          return {};
+        },
+        diag,
+      });
+      assert.deepStrictEqual(results, [undefined, undefined]);
+      assert.deepStrictEqual(warnings, []);
+    });
+
+    it('warns and returns undefined unless every item is a mapping', function () {
+      const results: unknown[] = [];
+      readDeclarativeConfig({
+        configProvider: provider({
+          '@otel/test': {
+            a: { path: '/a' },
+            b: ['/a'],
+            c: [{ path: '/a' }, null],
+          },
+        }),
+        instrumentationName: '@otel/test',
+        reader: (own): Partial<TestCfg> => {
+          results.push(
+            own.getMappingArray('a'),
+            own.getMappingArray('b'),
+            own.getMappingArray('c')
+          );
+          return {};
+        },
+        diag,
+      });
+      assert.deepStrictEqual(results, [undefined, undefined, undefined]);
+      const typeWarnings = warnings.filter(w =>
+        w.startsWith('unexpected type')
+      );
+      assert.strictEqual(typeWarnings.length, 3);
+      for (const w of typeWarnings) {
+        assert.match(w, /expected array of mappings/);
+      }
+    });
+
+    it('reports unread keys inside list items with an index', function () {
+      readDeclarativeConfig({
+        configProvider: provider({
+          '@otel/test': {
+            routes: [{ path: '/a' }, { path: '/b', prot: 80 }],
+          },
+        }),
+        instrumentationName: '@otel/test',
+        reader: (own): Partial<TestCfg> => ({
+          routes: own
+            .getMappingArray('routes')
+            ?.map(r => ({ path: r.getString('path') })),
+        }),
+        diag,
+      });
+      assert.deepStrictEqual(warnings, [
+        'unhandled declarative configuration properties: ["instrumentation/development.js.@otel/test.routes[1].prot"]',
+      ]);
+    });
+
+    it('reports every item key when the list is not read', function () {
+      readDeclarativeConfig({
+        configProvider: provider({
+          '@otel/test': { routes: [{ path: '/a' }, { path: '/b' }] },
+        }),
+        instrumentationName: '@otel/test',
+        reader: (): Partial<TestCfg> => ({}),
+        diag,
+      });
+      assert.deepStrictEqual(warnings, [
+        'unhandled declarative configuration properties: ["instrumentation/development.js.@otel/test.routes[0].path","instrumentation/development.js.@otel/test.routes[1].path"]',
+      ]);
+    });
+
+    it('reports an unread empty list or scalar list by its own path', function () {
+      readDeclarativeConfig({
+        configProvider: provider({
+          '@otel/test': { empty: [], ports: [80] },
+        }),
+        instrumentationName: '@otel/test',
+        reader: (): Partial<TestCfg> => ({}),
+        diag,
+      });
+      assert.deepStrictEqual(warnings, [
+        'unhandled declarative configuration properties: ["instrumentation/development.js.@otel/test.empty","instrumentation/development.js.@otel/test.ports"]',
+      ]);
+    });
+  });
+
+  describe('getKeys', function () {
+    it('returns the keys present on the node', function () {
+      let keys: string[] | undefined;
+      let nestedKeys: string[] | undefined;
+      readDeclarativeConfig({
+        configProvider: provider({
+          '@otel/test': { a: 1, b: null, c: { d: 1 } },
+        }),
+        instrumentationName: '@otel/test',
+        reader: (own): Partial<TestCfg> => {
+          keys = own.getKeys();
+          nestedKeys = own.getMapping('c')?.getKeys();
+          return {};
+        },
+        diag,
+      });
+      assert.deepStrictEqual(keys, ['a', 'b', 'c']);
+      assert.deepStrictEqual(nestedKeys, ['d']);
+    });
+
+    it('marks nothing as read', function () {
+      readDeclarativeConfig({
+        configProvider: provider({ '@otel/test': { a: 1 } }),
+        instrumentationName: '@otel/test',
+        reader: (own): Partial<TestCfg> => {
+          own.getKeys();
+          return {};
+        },
+        diag,
+      });
+      assert.deepStrictEqual(warnings, [
+        'unhandled declarative configuration properties: ["instrumentation/development.js.@otel/test.a"]',
+      ]);
+    });
+  });
+
+  describe('winston-shaped severity mapping', function () {
+    const name = '@opentelemetry/instrumentation-winston';
+
+    it('reads an array of mappings', function () {
+      // severity_mapping:
+      //   - level: verbose
+      //     severity: debug
+      //   - level: silly
+      //     severty: trace
+      const config = readDeclarativeConfig({
+        configProvider: provider({
+          [name]: {
+            severity_mapping: [
+              { level: 'verbose', severity: 'debug' },
+              { level: 'silly', severty: 'trace' },
+            ],
+          },
+        }),
+        instrumentationName: name,
+        reader: (own): Partial<TestCfg> => {
+          const entries = own.getMappingArray('severity_mapping');
+          if (!entries) return {};
+          const severityMapping: Record<string, string> = {};
+          for (const entry of entries) {
+            const level = entry.getString('level');
+            const severity = entry.getString('severity');
+            if (level !== undefined && severity !== undefined) {
+              severityMapping[level] = severity;
+            }
+          }
+          return { severityMapping };
+        },
+        diag,
+      });
+      assert.deepStrictEqual(config, {
+        severityMapping: { verbose: 'debug' },
+      });
+      assert.deepStrictEqual(warnings, [
+        `unhandled declarative configuration properties: ["instrumentation/development.js.${name}.severity_mapping[1].severty"]`,
+      ]);
+    });
+
+    it('reads a mapping with arbitrary keys', function () {
+      // severity_mapping:
+      //   verbose: debug
+      //   silly: 7
+      const config = readDeclarativeConfig({
+        configProvider: provider({
+          [name]: { severity_mapping: { verbose: 'debug', silly: 7 } },
+        }),
+        instrumentationName: name,
+        reader: (own): Partial<TestCfg> => {
+          const mapping = own.getMapping('severity_mapping');
+          if (!mapping) return {};
+          const severityMapping: Record<string, string> = {};
+          for (const level of mapping.getKeys()) {
+            const severity = mapping.getString(level);
+            if (severity !== undefined) {
+              severityMapping[level] = severity;
+            }
+          }
+          return { severityMapping };
+        },
+        diag,
+      });
+      assert.deepStrictEqual(config, {
+        severityMapping: { verbose: 'debug' },
+      });
+      assert.deepStrictEqual(warnings, [
+        `unexpected type for declarative config property "instrumentation/development.js.${name}.severity_mapping.silly": expected "string", got "number"`,
+      ]);
+    });
   });
 
   it('returns an empty object when nothing is declared', function () {
