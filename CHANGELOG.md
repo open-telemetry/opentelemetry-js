@@ -17,6 +17,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
+* fix(core): format traceFlags as 2-digit hex in W3CTraceContextPropagator.inject [#7380](https://github.com/open-telemetry/opentelemetry-js/pull/7380) @xgbtxy
+
 ### :books: Documentation
 
 ### :house: Internal
