@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Match the Node.js major version used to build the project in CI.
-FROM node:26-bookworm
+FROM node:26-bookworm@sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255
 
 ENV DEBIAN_FRONTEND=noninteractive \
     NX_DAEMON=false \
