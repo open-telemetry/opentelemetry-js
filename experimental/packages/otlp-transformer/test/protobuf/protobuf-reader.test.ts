@@ -670,5 +670,60 @@ describe('ProtobufReader', function () {
         assert.throws(() => reader.readString(), /Truncated buffer/);
       });
     });
+
+    describe('skip()', function () {
+      it('throws on truncated fixed64 (wire type 1) without advancing pos', function () {
+        const reader = new ProtobufReader(new Uint8Array(7));
+        assert.throws(
+          () => reader.skip(1),
+          /Truncated buffer: expected 8 bytes at position 0, but only 7 available/
+        );
+        assert.strictEqual(reader.pos, 0);
+      });
+
+      it('throws on truncated fixed32 (wire type 5) without advancing pos', function () {
+        const reader = new ProtobufReader(new Uint8Array(3));
+        assert.throws(
+          () => reader.skip(5),
+          /Truncated buffer: expected 4 bytes at position 0, but only 3 available/
+        );
+        assert.strictEqual(reader.pos, 0);
+      });
+    });
+
+    describe('malformed varint handling', function () {
+      it('accepts a valid 10-byte varint (such as -1)', function () {
+        const writer = new ProtobufWriter(16);
+        writer.writeVarint(-1);
+        const bytes = writer.finish();
+        assert.strictEqual(bytes.length, 10);
+        const reader = new ProtobufReader(bytes);
+        assert.strictEqual(Number.isFinite(reader.readVarint()), true);
+        assert.ok(reader.isAtEnd());
+      });
+
+      it('throws on an over-long varint exceeding 10 bytes', function () {
+        // 11-byte varint: 10 continuation bytes followed by a terminating byte
+        const bytes = new Uint8Array(11).fill(0x80);
+        bytes[10] = 0x01;
+        const reader = new ProtobufReader(bytes);
+        assert.throws(
+          () => reader.readVarint(),
+          /Malformed varint: exceeded maximum length of 10 bytes/
+        );
+      });
+
+      it('rejects over-long varint length prefix in readBytes()', function () {
+        // Without a varint length cap, 150 continuation bytes overflow to NaN
+        // and bypass the bounds check in readBytes().
+        const bytes = new Uint8Array(151).fill(0x80);
+        bytes[150] = 0x00;
+        const reader = new ProtobufReader(bytes);
+        assert.throws(
+          () => reader.readBytes(),
+          /Malformed varint: exceeded maximum length of 10 bytes/
+        );
+      });
+    });
   });
 });
