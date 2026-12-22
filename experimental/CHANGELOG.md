@@ -15,6 +15,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :bug: Bug Fixes
 
+* fix(instrumentation-fetch): preserve request bodies when tracing is skipped [#7126](https://github.com/open-telemetry/opentelemetry-js/pull/7126) @jstar0
 * fix(otlp-transformer, otlp-exporter-base): skip parsing an OTLP/JSON export response larger than 64 KiB, and ignore a partial-success response whose `partialSuccess` is not a plain object [#7494](https://github.com/open-telemetry/opentelemetry-js/pull/7494) @maryliag
 
 ### :books: Documentation
