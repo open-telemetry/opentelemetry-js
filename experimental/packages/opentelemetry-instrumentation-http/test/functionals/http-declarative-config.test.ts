@@ -67,8 +67,7 @@ describe('HttpInstrumentation declarative config', function () {
             client: {
               request_captured_headers: ['A', 'B'],
               response_captured_headers: ['C', 'D'],
-              // This is to test that we get a diag.warn, because
-              // instrumentation-http doesn't currently support this setting.
+              // Unsupported, but in `general`, so it is not reported.
               known_methods:
                 'GET,HEAD,POST,PUT,DELETE,CONNECT,OPTIONS,TRACE'.split(','),
             },
@@ -102,7 +101,7 @@ describe('HttpInstrumentation declarative config', function () {
       },
     });
 
-    sinon.assert.calledThrice(warn);
+    sinon.assert.calledTwice(warn);
     sinon.assert.calledWithMatch(
       warn.firstCall,
       '@opentelemetry/instrumentation-http',
@@ -112,11 +111,6 @@ describe('HttpInstrumentation declarative config', function () {
       warn.secondCall,
       '@opentelemetry/instrumentation-http',
       'unexpected type for declarative config property "instrumentation/development.js.@opentelemetry/instrumentation-http.redacted_query_params": expected array of strings'
-    );
-    sinon.assert.calledWithMatch(
-      warn.thirdCall,
-      '@opentelemetry/instrumentation-http',
-      'unhandled declarative configuration properties: ["instrumentation/development.general.http.client.known_methods"]'
     );
   });
 
