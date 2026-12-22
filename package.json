@@ -90,6 +90,12 @@
     "typescript-eslint": "8.76.0",
     "util": "0.12.5"
   },
+  "//overrides": "nx has an optional peer on typescript ^5.8 || ^6, which we don't use. Remove this override once we are on typescript@5.8 or newer.",
+  "overrides": {
+    "nx": {
+      "typescript": "$typescript"
+    }
+  },
   "workspaces": [
     "api",
     "packages/*",
