@@ -28,6 +28,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 * feat(sdk-node): support `tracer_configurator/development` in declarative configuration [#6960](https://github.com/open-telemetry/opentelemetry-js/issues/6960)
 * feat(sdk-node): add `idGenerator` option to `startNodeSdk()` [#7461](https://github.com/open-telemetry/opentelemetry-js/pull/7461) @sautrikroy17
+* feat(exporter-metrics-otlp-http, exporter-metrics-otlp-proto, exporter-metrics-otlp-grpc): support the `OTEL_EXPORTER_OTLP_METRICS_DEFAULT_HISTOGRAM_AGGREGATION` environment variable [#7437](https://github.com/open-telemetry/opentelemetry-js/pull/7437) @juissi-t
 
 ### :bug: Bug Fixes
 
