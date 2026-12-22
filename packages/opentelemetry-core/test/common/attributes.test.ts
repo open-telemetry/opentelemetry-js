@@ -452,6 +452,24 @@ describe('attributes', () => {
       assert.equal(droppedAttributesCount, 0);
     });
 
+    it('truncates strings by UTF-16 code unit', () => {
+      const { attributes } = cleanAttributes(
+        {
+          ascii: 'x'.repeat(40),
+          cjk: '\u4f60\u597d'.repeat(20),
+          // The limit falls between the two halves of the last emoji.
+          surrogates: 'a' + '\u{1f600}'.repeat(20),
+        },
+        { attributeCountLimit: Infinity, attributeValueLengthLimit: 20 }
+      );
+
+      assert.deepStrictEqual(attributes, {
+        ascii: 'x'.repeat(20),
+        cjk: '\u4f60\u597d'.repeat(10),
+        surrogates: 'a' + '\u{1f600}'.repeat(9) + '\ud83d',
+      });
+    });
+
     it('ignores a non-positive attributeValueLengthLimit', () => {
       const { attributes, droppedAttributesCount } = cleanAttributes(
         { str: 'abcdef' },
