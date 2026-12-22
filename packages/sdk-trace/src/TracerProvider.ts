@@ -99,36 +99,44 @@ export class TracerProvider implements ApiTracerProvider {
 
   forceFlush(options?: ForceFlushOptions): Promise<void> {
     const timeout = options?.timeoutMillis ?? 30000;
-    const promises = this._activeSpanProcessor['_spanProcessors'].map(
-      (spanProcessor: SpanProcessor) => {
-        return new Promise(resolve => {
-          let state: ForceFlushState;
-          const timeoutInterval = setTimeout(() => {
-            resolve(
-              new Error(
-                `Span processor did not completed within timeout period of ${timeout} ms`
-              )
-            );
-            state = ForceFlushState.timeout;
-          }, timeout);
+    const processors = this._activeSpanProcessor['_spanProcessors'].slice();
+    const promises = processors.map((spanProcessor: SpanProcessor) => {
+      return new Promise(resolve => {
+        let state: ForceFlushState;
+        const timeoutInterval = setTimeout(() => {
+          resolve(
+            new Error(
+              `Span processor did not completed within timeout period of ${timeout} ms`
+            )
+          );
+          state = ForceFlushState.timeout;
+        }, timeout);
 
-          spanProcessor
-            .forceFlush()
-            .then(() => {
-              clearTimeout(timeoutInterval);
-              if (state !== ForceFlushState.timeout) {
-                state = ForceFlushState.resolved;
-                resolve(state);
-              }
-            })
-            .catch(error => {
-              clearTimeout(timeoutInterval);
-              state = ForceFlushState.error;
-              resolve(error);
-            });
-        });
-      }
-    );
+        let flushPromise: Promise<void>;
+        try {
+          flushPromise = spanProcessor.forceFlush();
+        } catch (error) {
+          clearTimeout(timeoutInterval);
+          state = ForceFlushState.error;
+          resolve(error);
+          return;
+        }
+
+        flushPromise
+          .then(() => {
+            clearTimeout(timeoutInterval);
+            if (state !== ForceFlushState.timeout) {
+              state = ForceFlushState.resolved;
+              resolve(state);
+            }
+          })
+          .catch(error => {
+            clearTimeout(timeoutInterval);
+            state = ForceFlushState.error;
+            resolve(error);
+          });
+      });
+    });
 
     return new Promise<void>((resolve, reject) => {
       Promise.all(promises)
