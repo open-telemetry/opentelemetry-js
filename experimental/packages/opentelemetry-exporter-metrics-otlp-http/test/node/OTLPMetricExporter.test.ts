@@ -138,6 +138,45 @@ describe('OTLPMetricExporter', () => {
     });
   });
 
+  describe('ignoreEnvironmentConfig', () => {
+    beforeEach(() => {
+      process.env.OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE = 'delta';
+    });
+
+    afterEach(() => {
+      delete process.env.OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE;
+    });
+
+    it('should use temporality preference from environment when not set', () => {
+      const exporter = new OTLPMetricExporter();
+      assert.equal(
+        exporter.selectAggregationTemporality(InstrumentType.COUNTER),
+        AggregationTemporality.DELTA
+      );
+    });
+
+    it('should ignore temporality preference from environment when true', () => {
+      const exporter = new OTLPMetricExporter({
+        ignoreEnvironmentConfig: true,
+      });
+      assert.equal(
+        exporter.selectAggregationTemporality(InstrumentType.COUNTER),
+        AggregationTemporality.CUMULATIVE
+      );
+    });
+
+    it('should still apply user-provided temporality preference when true', () => {
+      const exporter = new OTLPMetricExporter({
+        ignoreEnvironmentConfig: true,
+        temporalityPreference: AggregationTemporalityPreference.DELTA,
+      });
+      assert.equal(
+        exporter.selectAggregationTemporality(InstrumentType.COUNTER),
+        AggregationTemporality.DELTA
+      );
+    });
+  });
+
   describe('aggregation', () => {
     it('aggregationSelector calls the selector supplied to the constructor', () => {
       const aggregation: AggregationOption = {

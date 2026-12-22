@@ -38,7 +38,9 @@ export function convertLegacyOtlpGrpcOptions(
           : undefined,
       userAgent: config.userAgent,
     },
-    getOtlpGrpcConfigurationFromEnv(signalIdentifier),
+    config.ignoreEnvironmentConfig === true
+      ? {}
+      : getOtlpGrpcConfigurationFromEnv(signalIdentifier),
     getOtlpGrpcDefaultConfiguration()
   );
 }
