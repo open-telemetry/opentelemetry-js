@@ -12,6 +12,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 ### :rocket: Features
 
 * feat(instrumentation): add `getMapping()`, `getMappingArray()` and `getKeys()` to the `readDeclarativeConfig()` reader, so instrumentations can read mappings and arrays of mappings from declarative config [#7489](https://github.com/open-telemetry/opentelemetry-js/pull/7489) @mwear
+* feat(sdk-node): pass `attribute_value_depth_limit` from declarative config to the tracer and logger providers [#7324](https://github.com/open-telemetry/opentelemetry-js/issues/7324) @Goldloli
 
 ### :bug: Bug Fixes
 
