@@ -13,6 +13,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 * feat(instrumentation): add `getMapping()`, `getMappingArray()` and `getKeys()` to the `readDeclarativeConfig()` reader, so instrumentations can read mappings and arrays of mappings from declarative config [#7489](https://github.com/open-telemetry/opentelemetry-js/pull/7489) @mwear
 
+* feat(instrumentation-http): add `ignoreIncomingPropagationHook` config option to skip extracting the propagation context from incoming requests, e.g. based on the request's IP address [#6901](https://github.com/open-telemetry/opentelemetry-js/pull/6901) @matthieusieben
+
 ### :bug: Bug Fixes
 
 * fix(otlp-transformer, otlp-exporter-base): skip parsing an OTLP/JSON export response larger than 64 KiB, and ignore a partial-success response whose `partialSuccess` is not a plain object [#7494](https://github.com/open-telemetry/opentelemetry-js/pull/7494) @maryliag
