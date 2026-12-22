@@ -9,6 +9,7 @@ import type { ServiceError } from '@grpc/grpc-js';
 import type { IOtlpExportDelegate } from '@opentelemetry/otlp-exporter-base';
 import {
   createOtlpNetworkExportDelegate,
+  createRetryingTransport,
   ExporterMetrics,
 } from '@opentelemetry/otlp-exporter-base';
 import type {
@@ -69,14 +70,16 @@ export function createOtlpGrpcExportDelegate<Internal, Response>(
       options.url,
       meterProvider
     ),
-    createOtlpGrpcExporterTransport({
-      address: options.url,
-      compression: options.compression,
-      credentials: options.credentials,
-      metadata: options.metadata,
-      userAgent: options.userAgent,
-      grpcName,
-      grpcPath,
+    createRetryingTransport({
+      transport: createOtlpGrpcExporterTransport({
+        address: options.url,
+        compression: options.compression,
+        credentials: options.credentials,
+        metadata: options.metadata,
+        userAgent: options.userAgent,
+        grpcName,
+        grpcPath,
+      }),
     })
   );
 }

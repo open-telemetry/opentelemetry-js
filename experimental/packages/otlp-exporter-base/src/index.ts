@@ -25,5 +25,6 @@ export { CompressionAlgorithm } from './configuration/compression';
 export type { OTLPExporterConfigBase } from './configuration/legacy-base-configuration';
 export type { IOtlpExportDelegate } from './otlp-export-delegate';
 export { createOtlpNetworkExportDelegate } from './otlp-network-export-delegate';
+export { createRetryingTransport } from './retrying-transport';
 
 export { ExporterMetrics } from './ExporterMetrics';
