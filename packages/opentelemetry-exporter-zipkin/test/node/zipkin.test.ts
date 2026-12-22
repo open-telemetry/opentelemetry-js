@@ -111,6 +111,26 @@ describe('Zipkin Exporter - node', () => {
       });
     });
 
+    it('should skip send with empty array when serviceName is not configured', done => {
+      const exporter = new ZipkinExporter();
+
+      exporter.export([], (result: ExportResult) => {
+        assert.strictEqual(result.code, ExportResultCode.SUCCESS);
+        done();
+      });
+    });
+
+    it('should return failed result after shutdown with empty array when serviceName is not configured', done => {
+      const exporter = new ZipkinExporter();
+
+      exporter.shutdown();
+
+      exporter.export([], (result: ExportResult) => {
+        assert.strictEqual(result.code, ExportResultCode.FAILED);
+        done();
+      });
+    });
+
     it('should send spans to Zipkin backend and return with Success', () => {
       let requestBody: [zipkinTypes.Span];
       const scope = nock('http://localhost:9411')
