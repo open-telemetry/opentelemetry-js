@@ -16,7 +16,7 @@ import type {
 } from '../../src';
 import * as zlib from 'zlib';
 import type { TcpNetConnectOpts } from 'net';
-import { createConnection } from 'net';
+import { createConnection, Socket } from 'net';
 
 const sampleRequestData = new Uint8Array([1, 2, 3]);
 
@@ -266,7 +266,71 @@ describe('HttpExporterTransport', function () {
           done(error);
         });
       // pass more time than passed as timeout value
-      timer.tick(200);
+      void timer.tickAsync(200);
+    });
+
+    it('returns retryable when the response streams past the deadline', async function () {
+      // arrange: a server that keeps the connection active, sending a chunk far more often
+      // than the timeout, but never finishes. An inactivity timeout never fires here; the
+      // export deadline must. Real timers: Node's socket timer ignores sinon's fake clock.
+      server = http.createServer((_, res) => {
+        res.writeHead(200);
+        const interval = setInterval(() => res.write('.'), 10);
+        res.on('close', () => clearInterval(interval));
+      });
+      server.listen(8080);
+
+      const transport = createHttpExporterTransport({
+        url: 'http://localhost:8080',
+        headers: async () => ({}),
+        compression: 'none',
+        agentFactory: () => new http.Agent(),
+      });
+
+      // act
+      const result = await transport.send(sampleRequestData, 100);
+
+      // assert
+      assert.strictEqual(result.status, 'retryable');
+      assert.ok(result.error, 'Expected error object to be present');
+      assert.strictEqual(result.error.message, 'Request timed out');
+    });
+
+    it('returns retryable when the connection is never established', function (done) {
+      // arrange
+      const timer = sinon.useFakeTimers();
+      const transport = createHttpExporterTransport({
+        url: 'http://localhost:8080',
+        headers: async () => ({}),
+        compression: 'none',
+        agentFactory: () => {
+          // A connect that never completes, like a SYN to a host that drops it: the socket
+          // stays `connecting` and buffers the request, and no 'connect' ever follows.
+          const agent = new http.Agent();
+          (agent as any).createConnection = () => {
+            const socket = new Socket();
+            (socket as any).connecting = true;
+            return socket;
+          };
+          return agent;
+        },
+      });
+
+      // act
+      transport
+        .send(sampleRequestData, 100)
+        .then(result => {
+          // assert
+          assert.strictEqual(result.status, 'retryable');
+          assert.ok(result.error, 'Expected error object to be present');
+          assert.strictEqual(result.error.message, 'Request timed out');
+          done();
+        })
+        .catch(error => {
+          done(error);
+        });
+      // pass more time than passed as timeout value
+      void timer.tickAsync(200);
     });
 
     it('returns retryable when socket hangs up (ECONNRESET)', async function () {
@@ -423,13 +487,21 @@ describe('HttpExporterTransport', function () {
     });
 
     it('returns retryable when server does not exist (ENOTFOUND)', async function () {
-      // arrange
+      // arrange: simulate a DNS failure without relying on the system resolver
+      const error = Object.assign(
+        new Error('getaddrinfo ENOTFOUND example.test'),
+        { code: 'ENOTFOUND' }
+      );
       const transport = createHttpExporterTransport({
-        // use wrong port
         url: 'http://example.test',
         headers: async () => ({}),
         compression: 'none',
-        agentFactory: () => new http.Agent(),
+        agentFactory: () =>
+          new http.Agent({
+            lookup: (_hostname, _options, callback) => {
+              process.nextTick(() => callback(error, '', 0));
+            },
+          }),
       });
 
       // act
