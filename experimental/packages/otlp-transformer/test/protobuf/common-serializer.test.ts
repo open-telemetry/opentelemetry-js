@@ -515,6 +515,46 @@ describe('common-serializer', function () {
         ]);
       });
     });
+
+    describe('depth limit', function () {
+      // Matches MAX_ANY_VALUE_DEPTH in src/common/utils.ts.
+      const MAX_DEPTH = 30;
+
+      function nestArrays(levels: number, leaf: unknown): unknown {
+        let v: unknown = leaf;
+        for (let i = 0; i < levels; i++) v = [v];
+        return v;
+      }
+
+      it('serializes arrays at the depth limit all the way through', function () {
+        const value = nestArrays(MAX_DEPTH, 'leaf');
+        let node: any = serializeAndDecodeAnyValue(value as AnyValue);
+        for (let i = 0; i < MAX_DEPTH; i++) {
+          assert.ok(node.arrayValue, `expected arrayValue at level ${i}`);
+          node = node.arrayValue.values[0];
+        }
+        assert.deepStrictEqual(node, { stringValue: 'leaf' });
+      });
+
+      it('cuts arrays past the depth limit off with an empty AnyValue', function () {
+        const value = nestArrays(MAX_DEPTH + 1, 'leaf');
+        let node: any = serializeAndDecodeAnyValue(value as AnyValue);
+        for (let i = 0; i < MAX_DEPTH; i++) {
+          node = node.arrayValue.values[0];
+        }
+        // At the cutoff, the innermost AnyValue is empty (no fields set).
+        assert.deepStrictEqual(node, {});
+      });
+
+      it('does not overflow the stack on very deeply nested arrays', function () {
+        const value = nestArrays(200_000, 'leaf');
+        assert.doesNotThrow(() => {
+          const writer = new ProtobufWriter();
+          writeAnyValue(writer, value as AnyValue);
+          writer.finish();
+        });
+      });
+    });
   });
 
   describe('writeKeyValue', function () {

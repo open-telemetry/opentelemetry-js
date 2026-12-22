@@ -1,6 +1,6 @@
 {
   "name": "@opentelemetry/instrumentation-grpc",
-  "version": "0.302.0",
+  "version": "0.303.0",
   "description": "OpenTelemetry instrumentation for `@grpc/grpc-js` rpc client and server for gRPC framework",
   "main": "./dist/index.cjs",
   "types": "./dist/index.d.cts",
@@ -60,15 +60,15 @@
     "@grpc/grpc-js": "^1.14.5",
     "@grpc/proto-loader": "^0.8.0",
     "@opentelemetry/api": "1.10.0",
-    "@opentelemetry/context-async-hooks": "3.1.2",
-    "@opentelemetry/core": "3.1.2",
-    "@opentelemetry/sdk-trace": "3.1.2",
+    "@opentelemetry/context-async-hooks": "3.2.0",
+    "@opentelemetry/core": "3.2.0",
+    "@opentelemetry/sdk-trace": "3.2.0",
     "@protobuf-ts/grpc-transport": "2.11.1",
     "@protobuf-ts/plugin": "2.11.1",
     "@protobuf-ts/runtime": "2.11.1",
     "@protobuf-ts/runtime-rpc": "2.11.1",
     "@types/mocha": "10.0.10",
-    "@types/node": "18.19.130",
+    "@types/node": "22.15.35",
     "@types/sinon": "22.0.2",
     "@typescript/vfs": "1.6.6",
     "mocha": "12.0.3",
@@ -79,7 +79,7 @@
     "@opentelemetry/api": "^1.10.0"
   },
   "dependencies": {
-    "@opentelemetry/instrumentation": "0.302.0",
+    "@opentelemetry/instrumentation": "0.303.0",
     "@opentelemetry/semantic-conventions": "^1.29.0"
   },
   "homepage": "https://github.com/open-telemetry/opentelemetry-js/tree/main/experimental/packages/opentelemetry-instrumentation-grpc",

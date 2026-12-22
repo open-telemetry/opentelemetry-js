@@ -59,6 +59,19 @@ import { parse as forwardedParse } from 'forwarded-parse';
 const defaultQueryStringsToRedact = Array.from(DEFAULT_QUERY_STRINGS_TO_REDACT);
 
 /**
+ * Coerce a value to a port number. Returns the port when it is an integer in
+ * [0, 65535], or undefined otherwise.
+ */
+export function parsePort(value: unknown): number | undefined {
+  if (value == null) return undefined;
+  const port = Number(value);
+  if (Number.isInteger(port) && port >= 0 && port <= 65535) {
+    return port;
+  }
+  return undefined;
+}
+
+/**
  * Redacts sensitive query parameters from a query string (without leading '?').
  * Returns the input unchanged if it cannot be parsed.
  */
@@ -524,7 +537,6 @@ export const getOutgoingRequestAttributes = (
     // Required attributes
     [ATTR_HTTP_REQUEST_METHOD]: normalizedMethod,
     [ATTR_SERVER_ADDRESS]: hostname,
-    [ATTR_SERVER_PORT]: Number(port),
     [ATTR_URL_FULL]: urlFull,
     [ATTR_USER_AGENT_ORIGINAL]: userAgent,
     // leaving out protocol version, it is not yet negotiated
@@ -533,6 +545,11 @@ export const getOutgoingRequestAttributes = (
 
     // Opt-in attributes left off for now
   };
+
+  const parsedPort = parsePort(port);
+  if (parsedPort !== undefined) {
+    attributes[ATTR_SERVER_PORT] = parsedPort;
+  }
 
   // conditionally required if request method required case normalization
   if (method !== normalizedMethod) {
@@ -883,8 +900,9 @@ export const getIncomingRequestAttributes = (
     attributes[ATTR_CLIENT_ADDRESS] = remoteClientAddress;
   }
 
-  if (serverAddress?.port != null) {
-    attributes[ATTR_SERVER_PORT] = Number(serverAddress.port);
+  const parsedServerPort = parsePort(serverAddress?.port);
+  if (parsedServerPort !== undefined) {
+    attributes[ATTR_SERVER_PORT] = parsedServerPort;
   }
 
   // Conditionally required if request method required case normalization.
