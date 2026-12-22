@@ -11,6 +11,22 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :rocket: Features
 
+* feat(instrumentation): add `getMapping()`, `getMappingArray()` and `getKeys()` to the `readDeclarativeConfig()` reader, so instrumentations can read mappings and arrays of mappings from declarative config [#7489](https://github.com/open-telemetry/opentelemetry-js/pull/7489) @mwear
+
+### :bug: Bug Fixes
+
+* fix(otlp-transformer, otlp-exporter-base): skip parsing an OTLP/JSON export response larger than 64 KiB, and ignore a partial-success response whose `partialSuccess` is not a plain object [#7494](https://github.com/open-telemetry/opentelemetry-js/pull/7494) @maryliag
+* fix(instrumentation-http): capture user-agent regardless of header casing [#7416](https://github.com/open-telemetry/opentelemetry-js/pull/7416) @sansynx
+
+### :books: Documentation
+
+### :house: Internal
+
+## 0.303.0
+
+### :rocket: Features
+
+* feat(sdk-node): support `tracer_configurator/development` in declarative configuration [#6960](https://github.com/open-telemetry/opentelemetry-js/issues/6960)
 * feat(sdk-node): add `idGenerator` option to `startNodeSdk()` [#7461](https://github.com/open-telemetry/opentelemetry-js/pull/7461) @sautrikroy17
 
 ### :bug: Bug Fixes
@@ -24,6 +40,10 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 * fix(sdk-node): in declarative configuration, an omitted `otlp_grpc` exporter endpoint now defaults to `http://localhost:4317` instead of falling back to `OTEL_EXPORTER_OTLP_*_ENDPOINT` environment variables [#7467](https://github.com/open-telemetry/opentelemetry-js/pull/7467) @maryliag
 * fix(exporter-prometheus): escape attribute values in a single pass and serialize each histogram data point's attributes once per data point instead of once per line, reducing memory and CPU usage during scrapes [#7478](https://github.com/open-telemetry/opentelemetry-js/pull/7478) @maryliag
 * fix(exporter-prometheus): respond with a 500 when the metrics serializer throws (for example, a `RangeError` when the response would exceed V8's maximum string length), instead of leaving the error unhandled [#7478](https://github.com/open-telemetry/opentelemetry-js/pull/7478) @maryliag
+* fix(instrumentation-grpc): record `server.port` only when the target has an integer port in `[0, 65535]`, and record `rpc.grpc.status_code` only when the code is a non-negative integer [#7497](https://github.com/open-telemetry/opentelemetry-js/pull/7497) @maryliag
+* fix(instrumentation-http): record `server.port` only when it is an integer in `[0, 65535]`, instead of coercing any value through `Number()` [#7496](https://github.com/open-telemetry/opentelemetry-js/pull/7496) @maryliag
+* fix(otlp-transformer): in OTLP/JSON, encode `NaN`, `Infinity` and `-Infinity` as the ProtoJSON strings `"NaN"`, `"Infinity"` and `"-Infinity"` instead of `null`, and route integer-valued numbers above `Number.MAX_SAFE_INTEGER` through the `doubleValue` branch so they do not reach the wire as out-of-range `intValue` [#7495](https://github.com/open-telemetry/opentelemetry-js/pull/7495) @maryliag
+* fix(otlp-transformer): limit the depth of nested array and map values that the OTLP serializers descend into to 30 levels; deeper arrays and maps are written as an empty value, applying to attributes, log record bodies, and any other `AnyValue` the serializers touch [#7501](https://github.com/open-telemetry/opentelemetry-js/pull/7501) @maryliag
 
 ### :books: Documentation
 

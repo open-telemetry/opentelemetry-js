@@ -6,6 +6,7 @@ import type { AnyValue, Attributes, HrTime } from '@opentelemetry/api';
 import type { InstrumentationScope } from '@opentelemetry/core';
 import type { Resource } from '@opentelemetry/resources';
 import type { IProtobufWriter } from './i-protobuf-writer';
+import { MAX_ANY_VALUE_DEPTH } from '../utils';
 
 /**
  * Write HrTime [seconds, nanoseconds] directly as fixed64 to the serializer.
@@ -120,9 +121,17 @@ const MIN_64_BIT_INT = -(2 ** 63);
 const MAX_64_BIT_INT = 2 ** 63;
 
 /**
- * Write an AnyValue directly from raw attribute value to protobuf
+ * Write an AnyValue directly from raw attribute value to protobuf.
+ *
+ * Arrays and maps nested deeper than MAX_ANY_VALUE_DEPTH are written as an
+ * empty AnyValue, which keeps the output decodable by receivers with their
+ * own nesting limits and bounds the recursion.
  */
-export function writeAnyValue(writer: IProtobufWriter, value: AnyValue): void {
+export function writeAnyValue(
+  writer: IProtobufWriter,
+  value: AnyValue,
+  depth = 1
+): void {
   const t = typeof value;
   if (t === 'string') {
     writer.writeTag(1, 2); // AnyValue.string_value (field 1, length-delimited)
@@ -150,6 +159,9 @@ export function writeAnyValue(writer: IProtobufWriter, value: AnyValue): void {
   } else if (value instanceof Uint8Array) {
     writer.writeTag(7, 2); // AnyValue.bytes_value (field 7, length-delimited)
     writer.writeBytes(value);
+  } else if (depth > MAX_ANY_VALUE_DEPTH) {
+    // Arrays and maps beyond the limit are written as an empty AnyValue.
+    return;
   } else if (Array.isArray(value)) {
     writer.writeTag(5, 2); // AnyValue.array_value (field 5, ArrayValue, length-delimited)
     const arrayStart = writer.startLengthDelimited();
@@ -158,7 +170,7 @@ export function writeAnyValue(writer: IProtobufWriter, value: AnyValue): void {
       writer.writeTag(1, 2); // ArrayValue.values (field 1, AnyValue, length-delimited)
       const itemStart = writer.startLengthDelimited();
       const itemStartPos = writer.pos;
-      writeAnyValue(writer, item);
+      writeAnyValue(writer, item, depth + 1);
       writer.finishLengthDelimited(itemStart, writer.pos - itemStartPos);
     }
     writer.finishLengthDelimited(arrayStart, writer.pos - arrayStartPos);
@@ -180,7 +192,7 @@ export function writeAnyValue(writer: IProtobufWriter, value: AnyValue): void {
       writer.writeTag(2, 2); // KeyValue.value (field 2, AnyValue, length-delimited)
       const valueStart = writer.startLengthDelimited();
       const valueStartPos = writer.pos;
-      writeAnyValue(writer, v);
+      writeAnyValue(writer, v, depth + 1);
       writer.finishLengthDelimited(valueStart, writer.pos - valueStartPos);
       writer.finishLengthDelimited(kvStart, writer.pos - kvStartPos);
     }

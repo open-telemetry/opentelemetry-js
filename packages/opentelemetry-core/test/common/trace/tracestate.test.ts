@@ -139,6 +139,22 @@ describe('TraceState', () => {
       assert.deepStrictEqual(state.serialize(), 'c=d');
     });
 
+    it('must still parse a header that is moderately over the length limit', () => {
+      // 2048 characters, only the last list-member is valid
+      const state = new TraceState('b'.repeat(2044) + ',c=d');
+      assert.deepStrictEqual(state.get('c'), 'd');
+      assert.deepStrictEqual(state.serialize(), 'c=d');
+    });
+
+    it('must drop a header that is far over the length limit', () => {
+      // 2049 characters, the last list-member would be valid
+      const state = new TraceState('b'.repeat(2045) + ',c=d');
+      assert.deepStrictEqual(state, new TraceState());
+      assert.deepStrictEqual(state.get('c'), undefined);
+      assert.deepStrictEqual(state.serialize(), '');
+      assert.deepStrictEqual(state.set('e', 'f').serialize(), 'e=f');
+    });
+
     it('must skip list-members that cannot be parsed', () => {
       const state = new TraceState('a=1,b,c=3');
       assert.deepStrictEqual(state.get('a'), '1');

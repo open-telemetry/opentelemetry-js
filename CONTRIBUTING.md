@@ -10,6 +10,7 @@ We'd love your help!
 - [Report a bug or requesting feature](#report-a-bug-or-requesting-feature)
 - [How to contribute](#how-to-contribute)
   - [Before you start](#before-you-start)
+    - [Agree on the approach first](#agree-on-the-approach-first)
     - [Conventional commit](#conventional-commit)
   - [Changelog](#changelog)
   - [Fork](#fork)
@@ -147,6 +148,13 @@ Reporting bugs is an important contribution. Please make sure to include:
 Please read project contribution
 [guide](https://github.com/open-telemetry/community/blob/main/guides/contributor)
 for general practices for OpenTelemetry project.
+
+#### Agree on the approach first
+
+For anything beyond a small, self-evident fix (new features, behavior changes, refactors), open or
+find an issue and agree on the approach with maintainers there before writing code. Raise open
+questions in the issue rather than resolving them in the pull request. This avoids work that
+cannot be merged.
 
 #### Conventional commit
 

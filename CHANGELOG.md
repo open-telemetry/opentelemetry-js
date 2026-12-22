@@ -15,15 +15,29 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :rocket: Features
 
+### :bug: Bug Fixes
+
+### :books: Documentation
+
+### :house: Internal
+
+## 3.2.0
+
+### :rocket: Features
+
+* feat(sdk-trace): add experimental per-scope `TracerConfigurator` support [#6960](https://github.com/open-telemetry/opentelemetry-js/issues/6960)
 * feat(sdk-metrics): add experimental `viewMatchingMode` option (`'independent' | 'composable'`) to `MeterProvider` [#7413](https://github.com/open-telemetry/opentelemetry-js/pull/7413) @dashpole
 
 ### :bug: Bug Fixes
 
+* fix(core): count every parsed entry of an incoming `baggage` header against the 180-entry and 8192-byte limits, not only the accepted ones @maryliag
 * fix(propagator-b3): only extract a `b3` header that is entirely a valid single-header value, instead of matching a valid-looking substring [#7459](https://github.com/open-telemetry/opentelemetry-js/pull/7459) @ketan-2905
 * fix(sdk-trace, sdk-logs): don't throw when recording a Symbol exception [#7425](https://github.com/open-telemetry/opentelemetry-js/pull/7425) @akkupratap323
 * fix(sdk-trace, sdk-logs, sdk-metrics): wait for every span processor, log record processor and metric reader before `shutdown()`/`forceFlush()` settles, instead of settling at the first rejection [#7421](https://github.com/open-telemetry/opentelemetry-js/pull/7421) @overbalance
 * fix(sdk-metrics): enforce `aggregationCardinalityLimit` across collections for cumulative readers, so the per-instrument series count stays bounded instead of growing at every collection [#7484](https://github.com/open-telemetry/opentelemetry-js/pull/7484) @maryliag
 * fix(sdk-metrics): when a view matches an instrument and two readers are registered, merge the per-collection state eagerly so the retained state of a slower reader stays bounded by the cardinality limit instead of accumulating one map per collection of the faster reader [#7484](https://github.com/open-telemetry/opentelemetry-js/pull/7484) @maryliag
+* fix(core): reject an incoming `traceparent` longer than 256 characters and an incoming `tracestate` longer than 2048 characters at parse/construction time, instead of retaining the raw strings and deferring parsing to export [#7492](https://github.com/open-telemetry/opentelemetry-js/pull/7492) @maryliag
+* fix(core): limit the depth of nested array and map attribute values to 64 levels, replacing anything deeper with `null`; applies to span, span link and log record attributes [#7499](https://github.com/open-telemetry/opentelemetry-js/pull/7499) @maryliag
 
 ### :books: Documentation
 
