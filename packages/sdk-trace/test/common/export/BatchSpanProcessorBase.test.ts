@@ -349,6 +349,71 @@ describe('BatchSpanProcessorBase', () => {
         });
       });
 
+      it('should await a timer-triggered export before completing shutdown', async () => {
+        const clock = sinon.useFakeTimers();
+        const events: string[] = [];
+        let releaseExport: ((result: ExportResult) => void) | undefined;
+        let clockRestored = false;
+        let shutdownCompleted = false;
+        const delayedExporter: SpanExporter = {
+          export(_spans, callback) {
+            events.push('export:start');
+            releaseExport = result => {
+              events.push('export:complete');
+              callback(result);
+            };
+          },
+          async shutdown() {
+            events.push('shutdown:start');
+            events.push('shutdown:complete');
+          },
+        };
+        const delayedProcessor = new BatchSpanProcessor({
+          exporter: delayedExporter,
+          maxExportBatchSize: 2,
+          maxQueueSize: 2,
+          scheduledDelayMillis: 10,
+        });
+
+        try {
+          delayedProcessor.onEnd(createSampledSpan('test'));
+          await clock.tickAsync(10);
+          assert.deepStrictEqual(events, ['export:start']);
+
+          const shutdownPromise = delayedProcessor.shutdown().then(() => {
+            shutdownCompleted = true;
+            events.push('processor:shutdown:complete');
+          });
+          await clock.tickAsync(0);
+
+          assert.strictEqual(
+            shutdownCompleted,
+            false,
+            `shutdown completed before the export callback; events: ${events.join(' -> ')}`
+          );
+
+          releaseExport!({ code: ExportResultCode.SUCCESS });
+          releaseExport = undefined;
+          clock.restore();
+          clockRestored = true;
+          await shutdownPromise;
+
+          assert.ok(events.includes('shutdown:start'));
+          assert.ok(
+            events.indexOf('export:complete') <
+              events.indexOf('processor:shutdown:complete'),
+            'processor shutdown should complete after the active export callback'
+          );
+        } finally {
+          if (!clockRestored) {
+            clock.restore();
+          }
+          if (releaseExport) {
+            releaseExport({ code: ExportResultCode.SUCCESS });
+          }
+        }
+      });
+
       it('should call globalErrorHandler when exporting fails', done => {
         const clock = sinon.useFakeTimers();
         const expectedError = new Error('Exporter failed');
