@@ -14,6 +14,9 @@ export type {
 } from './export-response';
 
 export type { IExporterTransport } from './exporter-transport';
+export type { FetchTransportParameters } from './platform/browser/transport/fetch-transport';
+export { createRetryingTransport } from './retrying-transport';
+export { createFetchTransport } from './platform/browser/transport/fetch-transport';
 
 export {
   mergeOtlpSharedConfigurationWithDefaults,
