@@ -28,6 +28,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 * feat(sdk-node): support `tracer_configurator/development` in declarative configuration [#6960](https://github.com/open-telemetry/opentelemetry-js/issues/6960)
 * feat(sdk-node): add `idGenerator` option to `startNodeSdk()` [#7461](https://github.com/open-telemetry/opentelemetry-js/pull/7461) @sautrikroy17
+* feat(sdk-node): add `contextManager` option to `startNodeSdk()` [#7453](https://github.com/open-telemetry/opentelemetry-js/pull/7453) @sautrikroy17
 
 ### :bug: Bug Fixes
 

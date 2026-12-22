@@ -137,6 +137,12 @@ export interface StartSdkFromConfigOptions {
   customizeConfig?: (config: ConfigurationModel) => void;
 
   /**
+   * Custom ContextManager to use instead of the default
+   * `AsyncLocalStorageContextManager`.
+   */
+  contextManager?: ContextManager;
+
+  /**
    * If not provided, *no* instrumentations are enabled.
    */
   instrumentations?: (Instrumentation | Instrumentation[])[];
@@ -247,6 +253,12 @@ export interface StartSdkFromEnvOptions {
    * https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#attribute-limits
    */
   logRecordLimits?: LogRecordLimits;
+
+  /**
+   * Custom ContextManager to use instead of the default
+   * `AsyncLocalStorageContextManager`.
+   */
+  contextManager?: ContextManager;
 
   /**
    * If not provided, *no* instrumentations are enabled.

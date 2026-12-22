@@ -117,7 +117,8 @@ function startNodeSdkFromEnv(opts?: StartSdkFromEnvOptions): NodeSdk {
   const toShutdown: Shutdownable[] = [];
 
   try {
-    const contextManager = new AsyncLocalStorageContextManager();
+    const contextManager =
+      opts?.contextManager ?? new AsyncLocalStorageContextManager();
     contextManager.enable();
     const propagator = createPropagatorFromOptsAndEnv(opts);
     const resource = createResourceFromOptsAndEnv(opts);
@@ -223,7 +224,7 @@ function startNodeSdkFromConfig(opts: StartSdkFromConfigOptions): NodeSdk {
 
   let components: SdkComponents;
   try {
-    components = createFromConfig(reg, config);
+    components = createFromConfig(reg, config, opts.contextManager);
   } catch (createErr) {
     diag.error(
       `Could not create OpenTelemetry SDK from configuration, SDK will not be setup: ${createErr.message}`
@@ -276,12 +277,14 @@ function startNodeSdkFromConfig(opts: StartSdkFromConfigOptions): NodeSdk {
  */
 function createFromConfig(
   reg: ComponentProviderRegistry,
-  config: ConfigurationModel
+  config: ConfigurationModel,
+  contextManagerOption?: ContextManager
 ): SdkComponents {
   const components: SdkComponents = {};
 
   try {
-    components.contextManager = new AsyncLocalStorageContextManager();
+    components.contextManager =
+      contextManagerOption ?? new AsyncLocalStorageContextManager();
     components.contextManager.enable();
 
     const resource = createResourceFromConfig(reg, config.resource);
