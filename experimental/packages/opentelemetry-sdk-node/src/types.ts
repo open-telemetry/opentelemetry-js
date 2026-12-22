@@ -3,7 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { Attributes, ContextManager } from '@opentelemetry/api';
+import type {
+  Attributes,
+  ContextManager,
+  DiagLogger,
+} from '@opentelemetry/api';
 import type { TextMapPropagator } from '@opentelemetry/api';
 import type { Instrumentation } from '@opentelemetry/instrumentation';
 import type { Resource, ResourceDetector } from '@opentelemetry/resources';
@@ -121,6 +125,13 @@ export interface StartSdkFromConfigOptions {
   componentProviderRegistries?: ComponentProviderRegistry[];
 
   /**
+   * The logger for the SDK's diagnostics, registered with `diag.setLogger()`
+   * at the `log_level` from the config file. If not provided, a
+   * `DiagConsoleLogger` is used.
+   */
+  diagLogger?: DiagLogger;
+
+  /**
    * A function invoked after declarative config is parsed, to allow
    * customization of the config.
    *
@@ -150,6 +161,13 @@ export interface StartSdkFromEnvOptions {
    * "info", "warn", "error", "none".
    */
   logLevel?: string;
+
+  /**
+   * The logger for the SDK's diagnostics, registered with `diag.setLogger()`
+   * at the level from `logLevel` or `OTEL_LOG_LEVEL`. If not provided, a
+   * `DiagConsoleLogger` is used.
+   */
+  diagLogger?: DiagLogger;
 
   // Propagation
   /**
