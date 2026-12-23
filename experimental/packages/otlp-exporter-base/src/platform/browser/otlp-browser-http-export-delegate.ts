@@ -17,17 +17,13 @@ export function createOtlpFetchExportDelegate<Internal, Response>(
   serializer: ISerializer<Internal, Response>,
   metrics: ExporterMetrics<Internal>
 ): IOtlpExportDelegate<Internal> {
+  const transport = createRetryingTransport({
+    transport: createFetchTransport(options),
+  });
   return createKeepaliveBudgetExportDelegate(
-    createOtlpNetworkExportDelegate(
-      options,
-      serializer,
-      metrics,
-      createRetryingTransport({
-        transport: createFetchTransport(options),
-      })
-    ),
-    serializer,
-    metrics
+    createOtlpNetworkExportDelegate(options, serializer, metrics, transport),
+    createOtlpNetworkExportDelegate(options, serializer, metrics, transport),
+    serializer
   );
 }
 
