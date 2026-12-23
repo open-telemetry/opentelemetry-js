@@ -6,7 +6,7 @@
 import type { HrTime, Attributes } from '@opentelemetry/api';
 import { millisToHrTime } from '@opentelemetry/core';
 import type { Maybe } from '../utils';
-import { hashAttributes } from '../utils';
+import { OVERFLOW_ATTRIBUTES, OVERFLOW_HASH_CODE } from '../utils';
 import type { Accumulation, Aggregator } from '../aggregator/types';
 import { AttributeHashMap } from './HashMap';
 
@@ -23,14 +23,11 @@ export class DeltaMetricProcessor<T extends Maybe<Accumulation>> {
   // https://github.com/open-telemetry/opentelemetry-specification/pull/2208
   private _cumulativeMemoStorage = new AttributeHashMap<T>();
   private _cardinalityLimit: number;
-  private _overflowAttributes = { 'otel.metric.overflow': true };
-  private _overflowHashCode: string;
   private _aggregator: Aggregator<T>;
 
   constructor(aggregator: Aggregator<T>, aggregationCardinalityLimit?: number) {
     this._aggregator = aggregator;
     this._cardinalityLimit = (aggregationCardinalityLimit ?? 2000) - 1;
-    this._overflowHashCode = hashAttributes(this._overflowAttributes);
   }
 
   record(value: number, attributes: Attributes, collectionTime: number) {
@@ -40,7 +37,7 @@ export class DeltaMetricProcessor<T extends Maybe<Accumulation>> {
       const hrTime = millisToHrTime(collectionTime);
       if (this._activeCollectionStorage.size >= this._cardinalityLimit) {
         const overflowAccumulation = this._activeCollectionStorage.getOrDefault(
-          this._overflowAttributes,
+          OVERFLOW_ATTRIBUTES,
           () => this._aggregator.createAccumulation(hrTime)
         );
         overflowAccumulation?.record(value);
@@ -76,8 +73,8 @@ export class DeltaMetricProcessor<T extends Maybe<Accumulation>> {
       } else {
         // If the cardinality limit is reached, we need to change the attributes
         if (this._cumulativeMemoStorage.size >= this._cardinalityLimit) {
-          attributes = this._overflowAttributes;
-          hashCode = this._overflowHashCode;
+          attributes = OVERFLOW_ATTRIBUTES;
+          hashCode = OVERFLOW_HASH_CODE;
           if (this._cumulativeMemoStorage.has(attributes, hashCode)) {
             // has() returned true, previous is present.
             const previous = this._cumulativeMemoStorage.get(
