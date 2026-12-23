@@ -155,6 +155,54 @@ describe('SimpleSpanProcessor', () => {
       //reset global error handler
       setGlobalErrorHandler(loggingErrorHandler());
     });
+
+    it('should report the result code when exporting fails without an error', async () => {
+      const processor = new SimpleSpanProcessor({ exporter });
+      const tracer = provider.getTracer('default') as Tracer;
+      const span = new SpanImpl({
+        scope: tracer.instrumentationScope,
+        resource: tracer['_resource'],
+        context: ROOT_CONTEXT,
+        spanContext: {
+          traceId: 'a3cda95b652f4a1592b449d5929fda1b',
+          spanId: '5e0c63257de34c92',
+          traceFlags: TraceFlags.SAMPLED,
+        },
+        name: 'span-name',
+        kind: SpanKind.CLIENT,
+        spanLimits: cheatSpanLimitsFromTracer(tracer),
+        spanProcessor: tracer['_spanProcessor'],
+      });
+      processor.onStart(span, ROOT_CONTEXT);
+
+      sinon.stub(exporter, 'export').callsFake((_, callback) => {
+        setTimeout(() => {
+          callback({ code: ExportResultCode.FAILED });
+        }, 0);
+      });
+
+      const errorHandlerSpy = sinon.spy();
+      setGlobalErrorHandler(errorHandlerSpy);
+
+      try {
+        processor.onEnd(span);
+
+        await new Promise<void>(resolve => {
+          setTimeout(() => {
+            resolve();
+          }, 0);
+        });
+
+        assert.strictEqual(errorHandlerSpy.callCount, 1);
+        const [[error]] = errorHandlerSpy.args;
+        assert.strictEqual(
+          error.message,
+          `SimpleSpanProcessor: span export failed (status ${ExportResultCode.FAILED})`
+        );
+      } finally {
+        setGlobalErrorHandler(loggingErrorHandler());
+      }
+    });
   });
 
   describe('force flush', () => {

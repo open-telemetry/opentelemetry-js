@@ -98,7 +98,9 @@ export class SimpleSpanProcessor implements SpanProcessor {
     if (result.code !== ExportResultCode.SUCCESS) {
       throw (
         result.error ??
-        new Error(`SimpleSpanProcessor: span export failed (status ${result})`)
+        new Error(
+          `SimpleSpanProcessor: span export failed (status ${result.code})`
+        )
       );
     }
   }
