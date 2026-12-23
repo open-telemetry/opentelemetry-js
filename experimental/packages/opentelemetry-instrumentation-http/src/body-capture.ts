@@ -114,14 +114,15 @@ export class BodyBuffer {
     if (this._length === 0) {
       return undefined;
     }
-    // Copy so later writes do not mutate a value already set on a span.
-    const data = new Uint8Array(this._data.subarray(0, this._length));
+    // Returned bytes are copied so later writes do not mutate a value already
+    // set on a span.
+    const data = this._data.subarray(0, this._length);
     if (this._contentType === undefined || this._contentType === '') {
-      return data;
+      return new Uint8Array(data);
     }
     const { mediaType, charset } = parseContentType(this._contentType);
     if (charset === undefined && !isTextual(mediaType)) {
-      return data;
+      return new Uint8Array(data);
     }
     let text: string;
     try {
@@ -135,7 +136,7 @@ export class BodyBuffer {
     } catch {
       // Unknown charset labels throw RangeError and invalid data throws
       // TypeError.
-      return data;
+      return new Uint8Array(data);
     }
     return text === '' ? undefined : text;
   }
