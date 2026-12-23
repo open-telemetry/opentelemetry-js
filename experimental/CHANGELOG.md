@@ -11,8 +11,12 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :rocket: Features
 
+* feat(instrumentation): add `getMapping()`, `getMappingArray()` and `getKeys()` to the `readDeclarativeConfig()` reader, so instrumentations can read mappings and arrays of mappings from declarative config [#7489](https://github.com/open-telemetry/opentelemetry-js/pull/7489) @mwear
+
 ### :bug: Bug Fixes
 
+* fix(otlp-transformer, otlp-exporter-base): skip parsing an OTLP/JSON export response larger than 64 KiB, and ignore a partial-success response whose `partialSuccess` is not a plain object [#7494](https://github.com/open-telemetry/opentelemetry-js/pull/7494) @maryliag
+* fix(instrumentation-http): capture user-agent regardless of header casing [#7416](https://github.com/open-telemetry/opentelemetry-js/pull/7416) @sansynx
 * fix(instrumentation-fetch): measure the merged `Request` body size when `measureRequestSize` is enabled and `fetch()` is called with a `Request` and an `init` object [#7482](https://github.com/open-telemetry/opentelemetry-js/pull/7482) @parksb
 
 ### :books: Documentation
@@ -40,6 +44,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 * fix(instrumentation-grpc): record `server.port` only when the target has an integer port in `[0, 65535]`, and record `rpc.grpc.status_code` only when the code is a non-negative integer [#7497](https://github.com/open-telemetry/opentelemetry-js/pull/7497) @maryliag
 * fix(instrumentation-http): record `server.port` only when it is an integer in `[0, 65535]`, instead of coercing any value through `Number()` [#7496](https://github.com/open-telemetry/opentelemetry-js/pull/7496) @maryliag
 * fix(otlp-transformer): in OTLP/JSON, encode `NaN`, `Infinity` and `-Infinity` as the ProtoJSON strings `"NaN"`, `"Infinity"` and `"-Infinity"` instead of `null`, and route integer-valued numbers above `Number.MAX_SAFE_INTEGER` through the `doubleValue` branch so they do not reach the wire as out-of-range `intValue` [#7495](https://github.com/open-telemetry/opentelemetry-js/pull/7495) @maryliag
+* fix(otlp-transformer): limit the depth of nested array and map values that the OTLP serializers descend into to 30 levels; deeper arrays and maps are written as an empty value, applying to attributes, log record bodies, and any other `AnyValue` the serializers touch [#7501](https://github.com/open-telemetry/opentelemetry-js/pull/7501) @maryliag
 
 ### :books: Documentation
 

@@ -18,7 +18,11 @@ import { ProtobufTraceSerializer } from '../src/trace/protobuf';
 import { JsonTraceSerializer } from '../src/trace/json';
 import { hexToBinary } from '../src/common/hex-to-binary';
 import type { ISpan } from '../src/trace/internal-types';
-import { JSON_ENCODER, PROTOBUF_ENCODER } from '../src/common/utils';
+import {
+  JSON_ENCODER,
+  MAX_JSON_RESPONSE_SIZE,
+  PROTOBUF_ENCODER,
+} from '../src/common/utils';
 import { ProtobufWriter } from '../src/common/protobuf/protobuf-writer';
 
 function createExpectedSpanJson(options: OtlpEncodingOptions) {
@@ -841,6 +845,42 @@ describe('Trace', () => {
     it('does not throw when deserializing an empty response', () => {
       assert.doesNotThrow(() =>
         JsonTraceSerializer.deserializeResponse(new Uint8Array([]))
+      );
+    });
+
+    it('deserializes a response at the size limit', () => {
+      const overhead = JSON.stringify({
+        partialSuccess: { errorMessage: '' },
+      }).length;
+      const expectedResponse = {
+        partialSuccess: {
+          errorMessage: 'a'.repeat(MAX_JSON_RESPONSE_SIZE - overhead),
+        },
+      };
+      const encoder = new TextEncoder();
+      const encodedResponse = encoder.encode(JSON.stringify(expectedResponse));
+      assert.strictEqual(encodedResponse.length, MAX_JSON_RESPONSE_SIZE);
+
+      assert.deepStrictEqual(
+        JsonTraceSerializer.deserializeResponse(encodedResponse),
+        expectedResponse
+      );
+    });
+
+    it('does not parse a response above the size limit', () => {
+      // well-formed, so that its size is the only reason to ignore it
+      const oversizedResponse = {
+        partialSuccess: {
+          errorMessage: 'a'.repeat(MAX_JSON_RESPONSE_SIZE),
+        },
+      };
+      const encoder = new TextEncoder();
+      const encodedResponse = encoder.encode(JSON.stringify(oversizedResponse));
+
+      assert.deepStrictEqual(
+        JsonTraceSerializer.deserializeResponse(encodedResponse),
+        {},
+        'Oversized response should result in an empty object being returned'
       );
     });
   });
