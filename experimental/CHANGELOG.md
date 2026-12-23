@@ -12,11 +12,13 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 ### :rocket: Features
 
 * feat(instrumentation): add `getMapping()`, `getMappingArray()` and `getKeys()` to the `readDeclarativeConfig()` reader, so instrumentations can read mappings and arrays of mappings from declarative config [#7489](https://github.com/open-telemetry/opentelemetry-js/pull/7489) @mwear
+* feat(otlp-exporter-base): when the page is hidden and a span or log batch exceeds the keepalive budget, the browser fetch exporter sends the items that fit with `keepalive` and the rest in a second request without it [#7232](https://github.com/open-telemetry/opentelemetry-js/pull/7232) @adityareddy-dev
 
 ### :bug: Bug Fixes
 
 * fix(otlp-transformer, otlp-exporter-base): skip parsing an OTLP/JSON export response larger than 64 KiB, and ignore a partial-success response whose `partialSuccess` is not a plain object [#7494](https://github.com/open-telemetry/opentelemetry-js/pull/7494) @maryliag
 * fix(instrumentation-http): capture user-agent regardless of header casing [#7416](https://github.com/open-telemetry/opentelemetry-js/pull/7416) @sansynx
+* fix(otlp-exporter-base): warn when the browser fetch transport sends an export without `keepalive` while the page is hidden, since that export can be lost with the page [#7231](https://github.com/open-telemetry/opentelemetry-js/pull/7231) @adityareddy-dev
 
 ### :books: Documentation
 
