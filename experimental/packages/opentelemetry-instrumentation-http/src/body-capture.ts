@@ -200,7 +200,7 @@ function chunkByteLength(
  * Capture stops once the response has finished, since the server then drains
  * any unread body itself.
  */
-export function captureIncomingRequestBody(
+export function wrapIncomingRequestBody(
   request: IncomingMessage,
   response: ServerResponse,
   maxSize: number

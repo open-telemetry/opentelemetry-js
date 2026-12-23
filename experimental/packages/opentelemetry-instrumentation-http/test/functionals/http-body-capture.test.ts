@@ -169,7 +169,7 @@ describe('HttpInstrumentation incoming request body capture', () => {
       );
     });
 
-    it('rejects a non-positive or non-integer max size', async () => {
+    it('uses the default for a non-positive or non-integer max size', async () => {
       const warnings: string[] = [];
       captureWarnings(warnings);
       try {
@@ -188,10 +188,12 @@ describe('HttpInstrumentation incoming request body capture', () => {
             `no warning for ${size}`
           );
           memoryExporter.reset();
-          const span = await post(jsonBody);
+          const span = await post('a'.repeat(2000), {
+            'content-type': 'text/plain',
+          });
           assert.strictEqual(
             span.attributes[ATTR_HTTP_REQUEST_BODY_CONTENT],
-            undefined,
+            'a'.repeat(1024),
             String(size)
           );
         }

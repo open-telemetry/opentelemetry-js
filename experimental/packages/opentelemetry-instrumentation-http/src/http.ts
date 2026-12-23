@@ -69,8 +69,8 @@ import type { Err, Func, Http, HttpRequestArgs, Https } from './internal-types';
 import { DEFAULT_QUERY_STRINGS_TO_REDACT } from './internal-types';
 import type { BodyBuffer } from './body-capture';
 import {
-  captureIncomingRequestBody,
   DEFAULT_INCOMING_REQUEST_BODY_MAX_SIZE,
+  wrapIncomingRequestBody,
 } from './body-capture';
 import { ATTR_HTTP_REQUEST_BODY_CONTENT } from './semconv';
 
@@ -79,7 +79,7 @@ import { ATTR_HTTP_REQUEST_BODY_CONTENT } from './semconv';
  */
 export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentationConfig> {
   private _headerCapture;
-  private _incomingRequestBodyMaxSize: number | undefined;
+  private _incomingRequestBodyMaxSize: number;
   private _httpPatched: boolean = false;
   private _httpsPatched: boolean = false;
   declare private _httpServerDurationHistogram: Histogram;
@@ -144,21 +144,20 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
   }
 
   /**
-   * Returns the maximum number of incoming request body bytes to capture, or
-   * `undefined` if the body is not captured.
+   * Returns the maximum number of incoming request body bytes to capture.
    */
-  private _getIncomingRequestBodyMaxSize(): number | undefined {
-    const config = this.getConfig();
-    const maxSize =
-      config.incomingRequestBodyMaxSize ??
-      DEFAULT_INCOMING_REQUEST_BODY_MAX_SIZE;
+  private _getIncomingRequestBodyMaxSize(): number {
+    const maxSize = this.getConfig().incomingRequestBodyMaxSize;
+    if (maxSize === undefined) {
+      return DEFAULT_INCOMING_REQUEST_BODY_MAX_SIZE;
+    }
     if (!Number.isInteger(maxSize) || maxSize <= 0) {
       this._diag.warn(
-        `incomingRequestBodyMaxSize must be a positive integer, got ${maxSize}; incoming request bodies will not be captured`
+        `incomingRequestBodyMaxSize must be a positive integer, got ${maxSize}; using the default of ${DEFAULT_INCOMING_REQUEST_BODY_MAX_SIZE}`
       );
-      return undefined;
+      return DEFAULT_INCOMING_REQUEST_BODY_MAX_SIZE;
     }
-    return config.captureIncomingRequestBody === true ? maxSize : undefined;
+    return maxSize;
   }
 
   /**
@@ -703,11 +702,14 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
           context.bind(context.active(), request);
           context.bind(context.active(), response);
 
-          const requestBody = instrumentation._captureIncomingRequestBody(
-            span,
-            request,
-            response
-          );
+          const requestBody =
+            instrumentation.getConfig().captureIncomingRequestBody === true
+              ? instrumentation._captureIncomingRequestBody(
+                  span,
+                  request,
+                  response
+                )
+              : undefined;
 
           if (instrumentation.getConfig().requestHook) {
             instrumentation._callRequestHook(span, request);
@@ -1001,10 +1003,10 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
     request: http.IncomingMessage,
     response: http.ServerResponse
   ): BodyBuffer | undefined {
-    if (this._incomingRequestBodyMaxSize === undefined || !span.isRecording()) {
+    if (!span.isRecording()) {
       return undefined;
     }
-    return captureIncomingRequestBody(
+    return wrapIncomingRequestBody(
       request,
       response,
       this._incomingRequestBodyMaxSize
