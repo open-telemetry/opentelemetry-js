@@ -17,6 +17,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
+* fix(sdk-trace): report the export result code instead of `[object Object]` when `SimpleSpanProcessor` export fails without an error [#7513](https://github.com/open-telemetry/opentelemetry-js/pull/7513) @zigzagdev
+
 ### :books: Documentation
 
 ### :house: Internal
