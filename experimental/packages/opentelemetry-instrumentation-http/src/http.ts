@@ -56,6 +56,7 @@ import {
   getOutgoingRequestAttributes,
   getOutgoingRequestAttributesOnResponse,
   getOutgoingStableRequestMetricAttributesOnResponse,
+  getRawHeaderPairs,
   getRequestInfo,
   isURLLike,
   headerCapture,
@@ -766,16 +767,22 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       }
 
       const { hostname, port } = extractHostnameAndPort(optionsParsed);
+      const hookAttributes = instrumentation._callStartSpanHook(
+        optionsParsed,
+        instrumentation.getConfig().startOutgoingSpanHook
+      );
+      const headers = optionsParsed.headers;
+      const rawHeaderPairs = Array.isArray(headers)
+        ? getRawHeaderPairs(headers)
+        : undefined;
       const attributes = getOutgoingRequestAttributes(
         optionsParsed,
         {
           component,
           port,
           hostname,
-          hookAttributes: instrumentation._callStartSpanHook(
-            optionsParsed,
-            instrumentation.getConfig().startOutgoingSpanHook
-          ),
+          rawHeaderPairs,
+          hookAttributes,
           redactedQueryParams: instrumentation.getConfig().redactedQueryParams, // Added config for adding custom query strings
         },
         instrumentation.getConfig().enableSyntheticSourceDetection || false
@@ -811,14 +818,30 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       const parentContext = context.active();
       const requestContext = trace.setSpan(parentContext, span);
 
-      if (!optionsParsed.headers) {
-        optionsParsed.headers = {};
+      // Node accepts numeric and array values in raw headers at runtime.
+      const outgoingOptions: Omit<http.RequestOptions, 'headers'> & {
+        headers?: http.OutgoingHttpHeaders | readonly http.OutgoingHttpHeader[];
+      } = optionsParsed;
+      if (Array.isArray(headers)) {
+        if (rawHeaderPairs) {
+          const injectedHeaders: Record<string, string> = {};
+          propagation.inject(requestContext, injectedHeaders);
+          const injectedNames = new Set(
+            Object.keys(injectedHeaders).map(name => name.toLowerCase())
+          );
+
+          // Pass valid pairs in Node's documented flat format.
+          outgoingOptions.headers = rawHeaderPairs
+            .filter(([name]) => !injectedNames.has(name.toLowerCase()))
+            .concat(Object.entries(injectedHeaders))
+            .flat();
+        }
       } else {
         // Make a copy of the headers object to avoid mutating an object the
         // caller might have a reference to.
-        optionsParsed.headers = Object.assign({}, optionsParsed.headers);
+        optionsParsed.headers = Object.assign({}, headers);
+        propagation.inject(requestContext, optionsParsed.headers);
       }
-      propagation.inject(requestContext, optionsParsed.headers);
 
       return context.with(requestContext, () => {
         /*
@@ -838,7 +861,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
               // the instrumentation.
               return original.apply(this, [options, ...args]);
             } else {
-              return original.apply(this, [optionsParsed, ...args]);
+              return original.apply(this, [outgoingOptions, ...args]);
             }
           },
           error => {

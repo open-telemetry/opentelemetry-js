@@ -675,6 +675,55 @@ describe('MeterProvider', () => {
       assert.strictEqual(overflowDataPoint.value, 2);
     });
 
+    it('should respect the aggregationCardinalityLimit across collections', async () => {
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({
+        resource: testResource,
+        readers: [reader],
+        views: [
+          {
+            instrumentName: 'test-counter',
+            aggregationCardinalityLimit: 2,
+          },
+        ],
+      });
+
+      const meter = meterProvider.getMeter('meter1', 'v1.0.0');
+      const counter = meter.createCounter('test-counter');
+
+      // Record new attributes across several collections; no single
+      // collection exceeds the limit on its own, but the cumulative total does.
+      for (let i = 0; i < 3; i++) {
+        counter.add(1, { [`attr${i}`]: `value${i}` });
+        await reader.collect();
+      }
+      counter.add(1, { attr0: 'value0' });
+
+      const { resourceMetrics, errors } = await reader.collect();
+
+      assert.strictEqual(errors.length, 0);
+      assert.strictEqual(resourceMetrics.scopeMetrics.length, 1);
+      assert.strictEqual(resourceMetrics.scopeMetrics[0].metrics.length, 1);
+
+      const metricData = resourceMetrics.scopeMetrics[0].metrics[0];
+      assert.strictEqual(metricData.dataPoints.length, 2);
+      assert.deepStrictEqual(metricData.dataPoints[0].attributes, {
+        attr0: 'value0',
+      });
+      assert.strictEqual(metricData.dataPoints[0].value, 2);
+
+      const overflowDataPoint = (
+        metricData.dataPoints as DataPoint<number>[]
+      ).find((dataPoint: DataPoint<number>) =>
+        Object.prototype.hasOwnProperty.call(
+          dataPoint.attributes,
+          'otel.metric.overflow'
+        )
+      );
+      assert.ok(overflowDataPoint);
+      assert.strictEqual(overflowDataPoint.value, 2);
+    });
+
     it('should respect the aggregationCardinalityLimit for observable counter', async () => {
       const reader = new TestMetricReader();
       const meterProvider = new MeterProvider({

@@ -85,7 +85,7 @@
     "sinon": "22.1.0",
     "ts-loader": "9.6.2",
     "unionfs": "4.6.0",
-    "webpack": "5.113.0"
+    "webpack": "5.114.1"
   },
   "homepage": "https://github.com/open-telemetry/opentelemetry-js/tree/main/api",
   "sideEffects": false
