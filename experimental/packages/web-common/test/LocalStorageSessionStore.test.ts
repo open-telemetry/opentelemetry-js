@@ -63,4 +63,17 @@ describe('LocalStorageSessionStore', () => {
     const retrieved = await store.get();
     assert.strictEqual(retrieved, null);
   });
+
+  it('does not fail when storage is full', async () => {
+    setItemStub.throws(new DOMException('full', 'QuotaExceededError'));
+    await store.save({ id: 'id', startTimestamp: Date.now() });
+  });
+
+  it('does not fail when access to storage is blocked', async () => {
+    sinon.stub(window, 'localStorage').get(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    await store.save({ id: 'id', startTimestamp: Date.now() });
+    assert.strictEqual(await store.get(), null);
+  });
 });
