@@ -120,7 +120,8 @@ describe('Instruments', () => {
       // add floating-point values.
       counter.add(1.1);
       counter.add(1.2, { foo: 'bar' });
-      // non-number values should be ignored.
+      // NaN/non-number values should be ignored.
+      counter.add(NaN);
       counter.add('1' as any);
 
       await validateExport(cumulativeReader, {
@@ -234,7 +235,8 @@ describe('Instruments', () => {
       upDownCounter.add(-1.1);
       upDownCounter.add(4, { foo: 'bar' });
       upDownCounter.add(1.1, { foo: 'bar' });
-      // non-number values should be ignored.
+      // NaN/non-number values should be ignored.
+      upDownCounter.add(NaN);
       upDownCounter.add('1' as any);
 
       await validateExport(deltaReader, {
