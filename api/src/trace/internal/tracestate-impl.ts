@@ -109,9 +109,7 @@ export class TraceStateImpl implements TraceState {
     // Because of the reverse() requirement, trunc must be done after map is created
     if (this._internalState.size > MAX_TRACE_STATE_ITEMS) {
       this._internalState = new Map(
-        Array.from(this._internalState.entries())
-          .reverse() // Use reverse same as original tracestate parse chain
-          .slice(0, MAX_TRACE_STATE_ITEMS)
+        Array.from(this._internalState.entries()).slice(-MAX_TRACE_STATE_ITEMS)
       );
     }
   }
