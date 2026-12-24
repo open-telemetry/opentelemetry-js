@@ -104,11 +104,14 @@ export class SessionManager implements SessionProvider, SessionPublisher {
     // this is async call, but we don't wait for it
     void this._store.save(session);
 
-    for (const observer of this._observers) {
-      observer.onSessionStarted(session, this._session ?? undefined);
-    }
-
+    // Set before notifying, so that observers reading the session id get the
+    // new one.
+    const previousSession = this._session ?? undefined;
     this._session = session;
+
+    for (const observer of this._observers) {
+      observer.onSessionStarted(session, previousSession);
+    }
 
     return session;
   }

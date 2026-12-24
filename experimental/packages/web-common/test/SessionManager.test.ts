@@ -168,4 +168,36 @@ describe('SessionManager', () => {
     const sessionId = sessionManager.getSessionId();
     assert.strictEqual((await store.get())?.id, sessionId);
   });
+
+  it('should return the new session to observers when a session starts', () => {
+    sessionManager = new SessionManager(config);
+    const seen: (string | null)[] = [];
+    sessionManager.addObserver({
+      onSessionStarted: () => {
+        seen.push(sessionManager.getSessionId());
+      },
+      onSessionEnded: () => {},
+    });
+
+    sessionManager.getSessionId(); // Starts session-1
+    sessionManager['resetSession']();
+
+    assert.deepStrictEqual(seen, ['session-1', 'session-2']);
+  });
+
+  it('should pass the previous session to observers', () => {
+    sessionManager = new SessionManager(config);
+    const previous: (string | undefined)[] = [];
+    sessionManager.addObserver({
+      onSessionStarted: (_, previousSession) => {
+        previous.push(previousSession?.id);
+      },
+      onSessionEnded: () => {},
+    });
+
+    sessionManager.getSessionId(); // Starts session-1
+    sessionManager['resetSession']();
+
+    assert.deepStrictEqual(previous, [undefined, 'session-1']);
+  });
 });
