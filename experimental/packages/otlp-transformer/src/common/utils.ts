@@ -7,6 +7,7 @@ import type { Fixed64, LongBits } from './internal-types';
 import type { HrTime } from '@opentelemetry/api';
 import { hrTimeToNanoseconds } from '@opentelemetry/core';
 import { hexToBinary } from './hex-to-binary';
+import { encodeBase64 } from '#platform';
 
 export function hrTimeToNanos(hrTime: HrTime): bigint {
   const NANOSECONDS = BigInt(1_000_000_000);
@@ -44,16 +45,27 @@ export type OptionalSpanContextEncodeFunction = (
 export type Uint8ArrayEncodeFunction = (
   value: Uint8Array
 ) => string | Uint8Array;
+export type DoubleEncodeFunction = (value: number) => number | string;
 
 export interface Encoder {
   encodeHrTime: HrTimeEncodeFunction;
   encodeSpanContext: SpanContextEncodeFunction;
   encodeOptionalSpanContext: OptionalSpanContextEncodeFunction;
   encodeUint8Array: Uint8ArrayEncodeFunction;
+  encodeDouble: DoubleEncodeFunction;
 }
 
 function identity<T>(value: T): T {
   return value;
+}
+
+/**
+ * The ProtoJSON mapping represents NaN, Infinity and -Infinity as the strings
+ * "NaN", "Infinity" and "-Infinity". JSON.stringify() would write them as
+ * null, which is not a valid double and makes receivers reject the request.
+ */
+function encodeDoubleAsJson(value: number): number | string {
+  return Number.isFinite(value) ? value : String(value);
 }
 
 function optionalHexToBinary(str: string | undefined): Uint8Array | undefined {
@@ -70,27 +82,18 @@ export const PROTOBUF_ENCODER: Encoder = {
   encodeSpanContext: hexToBinary,
   encodeOptionalSpanContext: optionalHexToBinary,
   encodeUint8Array: identity,
+  encodeDouble: identity,
 };
 
 /**
  * Encoder for JSON format.
- * Uses string timestamps, hex for span/trace IDs, and base64 for Uint8Array.
+ * Uses string timestamps, hex for span/trace IDs, base64 for Uint8Array, and
+ * strings for non-finite doubles.
  */
 export const JSON_ENCODER: Encoder = {
   encodeHrTime: encodeTimestamp,
   encodeSpanContext: identity,
   encodeOptionalSpanContext: identity,
-  encodeUint8Array: (bytes: Uint8Array): string => {
-    if (typeof Buffer !== 'undefined') {
-      return Buffer.from(bytes).toString('base64');
-    }
-
-    // implementation note: not using spread operator and passing to
-    // btoa to avoid stack overflow on large Uint8Arrays
-    const chars = new Array(bytes.length);
-    for (let i = 0; i < bytes.length; i++) {
-      chars[i] = String.fromCharCode(bytes[i]);
-    }
-    return btoa(chars.join(''));
-  },
+  encodeUint8Array: encodeBase64,
+  encodeDouble: encodeDoubleAsJson,
 };

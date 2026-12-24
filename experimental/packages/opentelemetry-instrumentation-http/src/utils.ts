@@ -52,10 +52,22 @@ import {
   DEFAULT_QUERY_STRINGS_TO_REDACT,
   STR_REDACTED,
 } from './internal-types';
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-import forwardedParse = require('forwarded-parse');
+import { parse as forwardedParse } from 'forwarded-parse';
 
 const defaultQueryStringsToRedact = Array.from(DEFAULT_QUERY_STRINGS_TO_REDACT);
+
+/**
+ * Coerce a value to a port number. Returns the port when it is an integer in
+ * [0, 65535], or undefined otherwise.
+ */
+export function parsePort(value: unknown): number | undefined {
+  if (value == null) return undefined;
+  const port = Number(value);
+  if (Number.isInteger(port) && port >= 0 && port <= 65535) {
+    return port;
+  }
+  return undefined;
+}
 
 /**
  * Redacts sensitive query parameters from a query string (without leading '?').
@@ -135,6 +147,27 @@ export const parseResponseStatus = (
 
   // All other codes are error
   return SpanStatusCode.ERROR;
+};
+
+/**
+ * Returns the `error.type` value for a response status code, or undefined when
+ * the code is not an error for this span kind. Semconv asks for the status code
+ * as a string once a response was received.
+ */
+export const parseErrorType = (
+  kind: SpanKind,
+  statusCode?: unknown
+): string | undefined => {
+  const lowerBound = kind === SpanKind.CLIENT ? 400 : 500;
+  if (
+    typeof statusCode === 'number' &&
+    statusCode >= lowerBound &&
+    statusCode < 600
+  ) {
+    return String(statusCode);
+  }
+
+  return undefined;
 };
 
 /**
@@ -249,13 +282,12 @@ function stringUrlToHttpOptions(
  */
 export const isURLLike = (value: unknown): value is url.URL => {
   const candidate = value as
-    | (url.URL & { auth?: unknown; path?: unknown })
-    | undefined;
+    (url.URL & { auth?: unknown; path?: unknown }) | undefined;
   return Boolean(
     candidate?.href &&
-      candidate.protocol &&
-      candidate.auth === undefined &&
-      candidate.path === undefined
+    candidate.protocol &&
+    candidate.auth === undefined &&
+    candidate.path === undefined
   );
 };
 
@@ -445,7 +477,6 @@ export const getOutgoingRequestAttributes = (
     // Required attributes
     [ATTR_HTTP_REQUEST_METHOD]: normalizedMethod,
     [ATTR_SERVER_ADDRESS]: hostname,
-    [ATTR_SERVER_PORT]: Number(port),
     [ATTR_URL_FULL]: urlFull,
     [ATTR_USER_AGENT_ORIGINAL]: userAgent,
     // leaving out protocol version, it is not yet negotiated
@@ -454,6 +485,11 @@ export const getOutgoingRequestAttributes = (
 
     // Opt-in attributes left off for now
   };
+
+  const parsedPort = parsePort(port);
+  if (parsedPort !== undefined) {
+    attributes[ATTR_SERVER_PORT] = parsedPort;
+  }
 
   // conditionally required if request method required case normalization
   if (method !== normalizedMethod) {
@@ -529,12 +565,9 @@ export const getOutgoingStableRequestMetricAttributesOnResponse = (
   const statusCode = spanAttributes[ATTR_HTTP_RESPONSE_STATUS_CODE];
   if (statusCode) {
     metricAttributes[ATTR_HTTP_RESPONSE_STATUS_CODE] = statusCode;
-    if (
-      typeof statusCode === 'number' &&
-      statusCode >= 400 &&
-      statusCode < 600
-    ) {
-      metricAttributes[ATTR_ERROR_TYPE] ??= String(statusCode);
+    const errorType = parseErrorType(SpanKind.CLIENT, statusCode);
+    if (errorType !== undefined) {
+      metricAttributes[ATTR_ERROR_TYPE] ??= errorType;
     }
   }
   return metricAttributes;
@@ -807,8 +840,9 @@ export const getIncomingRequestAttributes = (
     attributes[ATTR_CLIENT_ADDRESS] = remoteClientAddress;
   }
 
-  if (serverAddress?.port != null) {
-    attributes[ATTR_SERVER_PORT] = Number(serverAddress.port);
+  const parsedServerPort = parsePort(serverAddress?.port);
+  if (parsedServerPort !== undefined) {
+    attributes[ATTR_SERVER_PORT] = parsedServerPort;
   }
 
   // Conditionally required if request method required case normalization.
@@ -860,12 +894,9 @@ export const getIncomingStableRequestMetricAttributesOnResponse = (
   const statusCode = spanAttributes[ATTR_HTTP_RESPONSE_STATUS_CODE];
   if (statusCode) {
     metricAttributes[ATTR_HTTP_RESPONSE_STATUS_CODE] = statusCode;
-    if (
-      typeof statusCode === 'number' &&
-      statusCode >= 500 &&
-      statusCode < 600
-    ) {
-      metricAttributes[ATTR_ERROR_TYPE] ??= String(statusCode);
+    const errorType = parseErrorType(SpanKind.SERVER, statusCode);
+    if (errorType !== undefined) {
+      metricAttributes[ATTR_ERROR_TYPE] ??= errorType;
     }
   }
 

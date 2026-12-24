@@ -34,7 +34,7 @@ on:
         options:
           - inherit # no release
           - patch
-          - minor
+          - minor # `main` only, as is `patch` - the API is released from `main` on every branch
       semconv_release:
         type: choice
         description: 'Semantic Conventions package (./semantic-conventions)'
@@ -49,7 +49,8 @@ on:
         default: 'none'
         # Listed in semver precedence order: development < rc. An identifier can only
         # be changed to a later one, so a `development` stream is promoted to `rc`,
-        # never the other way around.
+        # never the other way around. Applies to the API package too, but not to
+        # Semantic Conventions - see doc/contributing/releasing.md.
         options:
           - none # normal release
           - development # `main` only; regular cadence of builds off main
@@ -62,7 +63,7 @@ jobs:
   create-or-update-release-pr:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: otelbot-token
         with:
           client-id: ${{ vars.OTELBOT_JS_CLIENT_ID }}
@@ -78,7 +79,7 @@ jobs:
           # Credentials are used in 'Create/Update Release PR' git commands below.
           persist-credentials: true
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ^26.3.0
           # Disable caching in release workflows (https://docs.zizmor.sh/audits/#cache-poisoning).

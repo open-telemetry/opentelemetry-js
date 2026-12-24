@@ -25,7 +25,7 @@ import { TestRecordOnlySampler } from './TestRecordOnlySampler';
 import { TestTracingSpanExporter } from './TestTracingSpanExporter';
 import { TestStackContextManager } from './TestStackContextManager';
 import { resourceFromAttributes } from '@opentelemetry/resources';
-import { TestMetricReader, withResolvers } from '../util';
+import { isSettledAfterTick, TestMetricReader, withResolvers } from '../util';
 
 function createSampledSpan(spanName: string): Span {
   const tracer = new TracerProvider({
@@ -60,6 +60,18 @@ describe('BatchSpanProcessorBase', () => {
   afterEach(() => {
     exporter.reset();
     sinon.restore();
+  });
+
+  describe('timer', () => {
+    it('unrefs the scheduled timer so it does not keep Node.js alive', () => {
+      const unref = sinon.spy();
+      sinon
+        .stub(globalThis, 'setTimeout')
+        .returns({ unref } as unknown as ReturnType<typeof setTimeout>);
+      const processor = new BatchSpanProcessor({ exporter });
+      processor.onEnd(createSampledSpan(name));
+      assert.strictEqual(unref.callCount, 1);
+    });
   });
 
   describe('constructor', () => {
@@ -422,6 +434,41 @@ describe('BatchSpanProcessorBase', () => {
         }
       });
 
+      it('should wait for every batch when one fails', async () => {
+        const failure = new Error('export failed');
+        const slow = withResolvers<void>();
+        sinon
+          .stub(exporter, 'export')
+          .onFirstCall()
+          .callsFake((_, callback) => {
+            setTimeout(() =>
+              callback({ code: ExportResultCode.FAILED, error: failure })
+            );
+          })
+          .onSecondCall()
+          .callsFake((_, callback) => {
+            void slow.promise.then(() =>
+              callback({ code: ExportResultCode.SUCCESS })
+            );
+          });
+
+        const batchProcessor = new BatchSpanProcessor({
+          exporter,
+          maxExportBatchSize: 1,
+        });
+        // Buffer directly: onEnd would export each span as soon as the batch
+        // is full, but this test needs two batches flushed concurrently.
+        batchProcessor['_finishedSpans'].push(
+          createSampledSpan('fails'),
+          createSampledSpan('slow')
+        );
+        const flush = batchProcessor.forceFlush();
+
+        assert.strictEqual(await isSettledAfterTick(flush), false);
+        slow.resolve();
+        await assert.rejects(flush, error => error === failure);
+      });
+
       it('should wait for pending resource on flush', async () => {
         const tracer = new TracerProvider({
           resource: resourceFromAttributes({
@@ -440,6 +487,29 @@ describe('BatchSpanProcessorBase', () => {
         await processor.forceFlush();
 
         assert.strictEqual(exporter.getFinishedSpans().length, 1);
+      });
+
+      it('should wait for a shared pending resource only once per flush', async () => {
+        const resource = resourceFromAttributes({
+          async: new Promise<string>(resolve =>
+            setTimeout(() => resolve('fromasync'), 1)
+          ),
+        });
+        const waitSpy = sinon.spy(resource, 'waitForAsyncAttributes');
+        const tracer = new TracerProvider({ resource }).getTracer('default');
+
+        // stay within one batch (maxExportBatchSize is 5 in this suite)
+        for (let i = 0; i < 4; i++) {
+          const span = tracer.startSpan('test') as Span;
+          span.end();
+          processor.onStart(span, ROOT_CONTEXT);
+          processor.onEnd(span);
+        }
+
+        await processor.forceFlush();
+
+        assert.strictEqual(waitSpy.callCount, 1);
+        assert.strictEqual(exporter.getFinishedSpans().length, 4);
       });
     });
 

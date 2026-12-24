@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+/// <reference types="node" preserve="true" />
+
 import { diag } from '@opentelemetry/api';
 import { globalErrorHandler } from '@opentelemetry/core';
 import {
@@ -12,6 +14,7 @@ import {
 } from '@opentelemetry/sdk-metrics';
 import type { IncomingMessage, Server, ServerResponse } from 'http';
 import { createServer } from 'http';
+import { isIPv6 } from 'net';
 import type { ExporterConfig } from './export/types';
 import { PrometheusSerializer } from './PrometheusSerializer';
 import { OTEL_COMPONENT_TYPE_VALUE_PROMETHEUS_HTTP_TEXT_METRIC_EXPORTER } from './semconv';
@@ -20,7 +23,7 @@ import { URL } from 'url';
 
 export class PrometheusExporter extends MetricReader {
   static readonly DEFAULT_OPTIONS = {
-    host: undefined,
+    host: 'localhost',
     port: 9464,
     endpoint: '/metrics',
     prefix: '',
@@ -30,7 +33,7 @@ export class PrometheusExporter extends MetricReader {
     withoutTargetInfo: false,
   };
 
-  private readonly _host?: string;
+  private readonly _host: string;
   private readonly _port: number;
   private readonly _baseUrl: string;
   private readonly _endpoint: string;
@@ -65,14 +68,8 @@ export class PrometheusExporter extends MetricReader {
         OTEL_COMPONENT_TYPE_VALUE_PROMETHEUS_HTTP_TEXT_METRIC_EXPORTER,
       metricProducers: config.metricProducers,
     });
-    this._host =
-      config.host ||
-      process.env.OTEL_EXPORTER_PROMETHEUS_HOST ||
-      PrometheusExporter.DEFAULT_OPTIONS.host;
-    this._port =
-      config.port ||
-      Number(process.env.OTEL_EXPORTER_PROMETHEUS_PORT) ||
-      PrometheusExporter.DEFAULT_OPTIONS.port;
+    this._host = config.host || PrometheusExporter.DEFAULT_OPTIONS.host;
+    this._port = config.port || PrometheusExporter.DEFAULT_OPTIONS.port;
     this._prefix = config.prefix || PrometheusExporter.DEFAULT_OPTIONS.prefix;
     this._appendTimestamp =
       typeof config.appendTimestamp === 'boolean'
@@ -97,7 +94,8 @@ export class PrometheusExporter extends MetricReader {
       _withoutScopeInfo
     );
 
-    this._baseUrl = `http://${this._host}:${this._port}/`;
+    const urlHost = isIPv6(this._host) ? `[${this._host}]` : this._host;
+    this._baseUrl = `http://${urlHost}:${this._port}/`;
     this._endpoint = (
       config.endpoint || PrometheusExporter.DEFAULT_OPTIONS.endpoint
     ).replace(/^([^/])/, '/$1');
@@ -230,7 +228,19 @@ export class PrometheusExporter extends MetricReader {
             ...errors
           );
         }
-        response.end(this._serializer.serialize(resourceMetrics));
+        // Serialization can throw (for example, a `RangeError` when the
+        // metrics text would exceed V8's maximum string length). Respond
+        // with a 500 instead of letting the rejection propagate.
+        let serialized: string;
+        try {
+          serialized = this._serializer.serialize(resourceMetrics);
+        } catch (err) {
+          diag.error('PrometheusExporter: failed to serialize metrics', err);
+          response.statusCode = 500;
+          response.end(`# failed to serialize metrics: ${err}`);
+          return;
+        }
+        response.end(serialized);
       },
       err => {
         response.end(`# failed to export metrics: ${err}`);

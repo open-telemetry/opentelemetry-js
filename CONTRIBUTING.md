@@ -10,6 +10,7 @@ We'd love your help!
 - [Report a bug or requesting feature](#report-a-bug-or-requesting-feature)
 - [How to contribute](#how-to-contribute)
   - [Before you start](#before-you-start)
+    - [Agree on the approach first](#agree-on-the-approach-first)
     - [Conventional commit](#conventional-commit)
   - [Changelog](#changelog)
   - [Fork](#fork)
@@ -21,7 +22,7 @@ We'd love your help!
   - [Linting](#linting)
   - [Generating docs](#generating-docs)
   - [Adding a package](#adding-a-package)
-  - [Platform conditional exports](#platform-conditional-exports)
+  - [Platform conditional code](#platform-conditional-code)
 
 ## OpenTelemetry JS SIG
 
@@ -148,6 +149,13 @@ Please read project contribution
 [guide](https://github.com/open-telemetry/community/blob/main/guides/contributor)
 for general practices for OpenTelemetry project.
 
+#### Agree on the approach first
+
+For anything beyond a small, self-evident fix (new features, behavior changes, refactors), open or
+find an issue and agree on the approach with maintainers there before writing code. Raise open
+questions in the issue rather than resolving them in the pull request. This avoids work that
+cannot be merged.
+
 #### Conventional commit
 
 The Conventional Commits specification is a lightweight convention on top of commit messages. It provides an easy set of rules for creating an explicit commit history; which makes it easier to write automated tools on top of. This convention dovetails with SemVer, by describing the features, fixes, and breaking changes made in commit messages. See [example commit messages here](https://www.conventionalcommits.org/en/v1.0.0-beta.4/#examples).
@@ -228,7 +236,7 @@ npm ci
 
 ### Compile modules
 
-All modules are built with [tsdown](https://tsdown.dev/), orchestrated by nx: `npm run compile` builds each package's workspace dependencies before the package itself and caches results between runs. Building requires Node.js >= 22.18 (CI builds on Node ^26.3.0); tests still run on every supported Node version.
+All modules are built with [tsdown](https://tsdown.dev/), orchestrated by nx: `npm run compile` builds each package's workspace dependencies before the package itself and caches results between runs. Building requires a Node.js version matching `devEngines.runtime` in the root `package.json` (CI builds on Node ^26.3.0); tests still run on every supported Node version.
 
 ```sh
 # Build all modules
@@ -240,8 +248,10 @@ npm run clean
 
 These commands can also be run for specific packages instead of the whole project, which can speed up compilations while developing.
 
-**NOTE**: To run commands in specific packages (compile, lint, etc), please ensure you are using at least `7.x`
-version of `npm`.
+**NOTE**: Please use npm `11.10.0` or newer, the first version that supports the `min-release-age`
+setting in `.npmrc`. Older npm reports it as an unknown config; upgrade npm rather than deleting the
+line to silence the warning, which would drop the release cooldown for everyone. Node.js 24 before
+`24.14.1` bundles npm `11.6.x`, so on that line upgrade with `npm i -g npm@latest`.
 
 ```sh
 # Build a single module and all of its dependencies
@@ -262,12 +272,15 @@ npm run watch
 
 #### TypeScript version & update policy
 
-TypeScript version used to compile the packages is `v5.0.4`. If you plan to use any of the packages from this
-repository to make your own application or package instrumentation make sure to use same version or higher.
+The TypeScript version used to compile the packages is pinned once, in the `devDependencies` of the root
+[`package.json`](./package.json). Workspace packages use that hoisted copy and MUST NOT declare `typescript`
+themselves. If you plan to use any of the packages from this repository to make your own application or package
+instrumentation make sure to use same version or higher.
 
 <!-- Ref: https://github.com/open-telemetry/opentelemetry-js/pull/5145#issuecomment-2518263890 -->
 As update policy OpenTelemetry JS will follow DefinitelyType's [support policy for TypeScript](https://github.com/DefinitelyTyped/DefinitelyTyped#support-window)
-which sets a support window of 2 years.
+which sets a support window of 2 years. We compile with the oldest TypeScript version in that window, so Renovate
+only proposes the latest TypeScript release that is at least 2 years old.
 
 ### Running tests
 
@@ -355,10 +368,12 @@ The document will be available under `docs` path.
 
 To add a new package, copy `packages/template` to your new package directory and modify the `package.json` file to reflect your desired package settings. If the package will not support browser, the `karma.conf.js` file may be deleted. Per-package compiler options live in `tsdown.config.ts`, which imports the shared options from the workspace root `tsdown.config.ts` and adds an `entry` list; override fields like `target` only when you have a concrete reason to (see `api/tsdown.config.ts` for an example).
 
-After adding the package, run `npm install` from the root of the project to install all dependencies in your new package. For packages with platform-conditional code (browser vs node), add a `browser` field to the `package.json` that path-swaps the relevant `./dist/*.mjs` and `./dist/*.cjs` files; see `@opentelemetry/core`'s `package.json` for a working example.
+After adding the package, run `npm install` from the root of the project to install all dependencies in your new package.
 
-### Platform conditional exports
+### Platform conditional code
 
 Universal packages are packages that can be used in both web browsers and
 Node.js environment. These packages may be implemented on top of different
 platform APIs to achieve the same goal.
+
+For packages with platform-conditional code (browser vs node), import it through `#platform` and declare that subpath under `imports` in `package.json` with `otel` and `node` conditions, and point `require` and `default` at the browser implementation. List `src/platform/node/index.ts` and `src/platform/browser/index.ts` as `entry` in the package's `tsdown.config.ts`, since `#platform` stays external and nothing else emits them. See `@opentelemetry/core` for a working example. The `otel` condition points at `src`, so tests and type-checks never depend on a build of the package itself.

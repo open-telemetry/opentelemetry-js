@@ -4,25 +4,15 @@
  */
 
 import * as assert from 'assert';
-import {
-  AsyncHooksContextManager,
-  AsyncLocalStorageContextManager,
-} from '../src';
+import { AsyncLocalStorageContextManager } from '../src';
 import { EventEmitter } from 'events';
 import { createContextKey, ROOT_CONTEXT } from '@opentelemetry/api';
 
-for (const contextManagerClass of [
-  AsyncHooksContextManager,
-  AsyncLocalStorageContextManager,
-]) {
+for (const contextManagerClass of [AsyncLocalStorageContextManager]) {
   describe(contextManagerClass.name, () => {
-    let contextManager:
-      | AsyncHooksContextManager
-      | AsyncLocalStorageContextManager;
+    let contextManager: AsyncLocalStorageContextManager;
     const key1 = createContextKey('test key 1');
-    let otherContextManager:
-      | AsyncHooksContextManager
-      | AsyncLocalStorageContextManager;
+    let otherContextManager: AsyncLocalStorageContextManager;
 
     beforeEach(() => {
       contextManager = new contextManagerClass();
@@ -349,6 +339,37 @@ for (const contextManagerClass of [
           })
         );
         fn();
+      });
+
+      it('should preserve the length of the target', () => {
+        for (let length = 0; length <= 6; length++) {
+          const params = Array.from({ length }, (_, i) => `p${i}`);
+          const target = new Function(...params, 'return arguments.length;');
+          const fn = contextManager.bind(ROOT_CONTEXT, target);
+          assert.deepStrictEqual(
+            Object.getOwnPropertyDescriptor(fn, 'length'),
+            Object.getOwnPropertyDescriptor(target, 'length')
+          );
+        }
+      });
+
+      it('should forward this and exactly the given arguments', () => {
+        const context = ROOT_CONTEXT.setValue(key1, 1);
+        for (let length = 0; length <= 6; length++) {
+          const params = Array.from({ length }, (_, i) => `p${i}`);
+          const target = new Function(
+            ...params,
+            'return { self: this, args: Array.from(arguments) };'
+          );
+          const fn = contextManager.bind(context, target);
+          for (let argCount = 0; argCount <= 7; argCount++) {
+            const args = Array.from({ length: argCount }, (_, i) => i);
+            const self = {};
+            const result = fn.apply(self, args);
+            assert.strictEqual(result.self, self);
+            assert.deepStrictEqual(result.args, args);
+          }
+        }
       });
     });
 

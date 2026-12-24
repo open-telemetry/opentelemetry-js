@@ -8,6 +8,12 @@ import { validateKey, validateValue } from '../internal/validators';
 
 const MAX_TRACE_STATE_ITEMS = 32;
 const MAX_TRACE_STATE_LEN = 512;
+// Parsing is deferred, so until then the raw header is what a TraceState, and
+// every span context referencing it, keeps in memory. A header moderately over
+// the limit is still parsed on a best-effort basis, anything longer is
+// dropped as a whole. The spec only asks to propagate 512 characters.
+// https://www.w3.org/TR/trace-context/#tracestate-limits
+const MAX_RAW_TRACE_STATE_LEN = 4 * MAX_TRACE_STATE_LEN;
 const LIST_MEMBERS_SEPARATOR = ',';
 const LIST_MEMBER_KEY_VALUE_SPLITTER = '=';
 
@@ -27,7 +33,10 @@ export class TraceState implements TraceStateApi {
 
   constructor(rawTraceState?: string) {
     this._rawTraceState =
-      typeof rawTraceState === 'string' ? rawTraceState : '';
+      typeof rawTraceState === 'string' &&
+      rawTraceState.length <= MAX_RAW_TRACE_STATE_LEN
+        ? rawTraceState
+        : '';
     this._length = this._rawTraceState.length;
   }
 
@@ -47,6 +56,12 @@ export class TraceState implements TraceStateApi {
     if (typeof currValue === 'string') {
       newLength += value.length - currValue.length;
     } else {
+      // A list can hold at most 32 list-members, so a new key is only
+      // accepted while there is room for it. Updating an existing key does
+      // not change the count and is always allowed.
+      if (currState.size >= MAX_TRACE_STATE_ITEMS) {
+        return this;
+      }
       newLength += key.length + value.length + (currState.size > 0 ? 2 : 1);
     }
     if (newLength > MAX_TRACE_STATE_LEN) {

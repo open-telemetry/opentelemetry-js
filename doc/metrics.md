@@ -328,12 +328,20 @@ all successful POST requests.
 
 While name and measurement are the minimum required to record a metric measurement,
 most of the time they will not be enough information on their own to effectively observe
-an application. To solve this, OpenTelemetry uses _Metric Attributes_. Metric attributes are object with
-string keys and string values which add more context to the measurement.
+an application. To solve this, OpenTelemetry uses _Metric Attributes_. Metric attributes are an object with
+(non-empty) string keys and values which add more context to the measurement.
 
 For example, when you are measuring the number of inflight requests, you might want to be able to count
-the number of POST, or GET requests. You can add the a metric attribute for `http.method` to allow more
+the number of POST, or GET requests. You can add the a metric attribute for `http.request.method` to allow more
 flexibility when leveraging your metric measurement like in Grafana dashboards.
+
+> [!WARNING]
+> Simple attributes values (string, number, boolean) SHOULD be used whenever possible.
+> Using complex attribute values (arrays, nested objects, etc.) can have significant
+> negative performance overhead on the Metrics SDK, and possibly on observability backends.
+> As well, for performance reasons, the OTel JS Metrics SDK does _not_ guard against
+> unserializable values (e.g. a BigInt, a circular reference).
+> Incorrect usage can _crash_ the application.
 
 ### Semantic Conventions
 
@@ -384,7 +392,7 @@ using `*` or select all instruments starting with 'http.' by using `http.*`.
 
 _Note_: The Views can only be defined when the `MeterProvider` instance gets
 instantiated. A proposal is submitted to ease the ability to define Metrics Views:
-<https://github.com/open-telemetry/oteps/issues/209>
+<https://github.com/open-telemetry/opentelemetry-specification/issues/4303>
 
 ### Configuring explicit bucket sizes for the Histogram instrument
 
@@ -520,7 +528,7 @@ counter.add(10, { pid: process.pid });
 
 In the above example the instantiated `PrometheusExporter` is configured to expose
 a new http server on port 9464. You can now access the metrics at the endpoint
-<http://localhost:9464/metrics>. This is the URL that can be scraped by Prometheus so it can consumed the metrics collected by OpenTelemetry in your application.
+<http://localhost:9464/metrics>. This is the URL that can be scraped by Prometheus so it can consume the metrics collected by OpenTelemetry in your application.
 
 More information about Prometheus and how to configure can be found at:
 [Prometheus Scraping Config](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#scrape_config)
@@ -549,6 +557,7 @@ const meterProvider = new MeterProvider({
     new PeriodicExportingMetricReader({
       exporter,
       exportIntervalMillis: 1000,
+      maxExportBatchSize: 200, // optional: maximum number of data points per export batch
     }),
   ],
 });
@@ -558,6 +567,3 @@ const meter = meterProvider.getMeter('example-meter');
 const counter = meter.createCounter('metric_name');
 counter.add(10, { 'key': 'value' });
 ```
-
-For a fully functioning code example for using this exporter, please have a look
-at: <https://github.com/open-telemetry/opentelemetry-js/tree/main/examples/otlp-exporter-node>

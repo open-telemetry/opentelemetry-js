@@ -62,6 +62,17 @@ describe('TraceState', () => {
         assert.strictEqual(orgState, state);
         assert.deepStrictEqual(orgState.serialize(), tracestate);
       });
+
+      it('must not create a new TraceState if makes exceed the max number of items', () => {
+        const tracestate = new Array(32)
+          .fill(0)
+          .map((_: null, num: number) => `a${num}=${num}`)
+          .join(','); // 32 items, well below the 512 character limit
+        const orgState = new TraceState(tracestate);
+        const state = orgState.set('b', '1'); // this makes it exceed 32 items
+        assert.strictEqual(orgState, state);
+        assert.deepStrictEqual(orgState.serialize(), tracestate);
+      });
     });
 
     describe('when updating a list member', () => {
@@ -126,6 +137,22 @@ describe('TraceState', () => {
       assert.deepStrictEqual(state.get('a'), undefined);
       assert.deepStrictEqual(state.get('c'), 'd');
       assert.deepStrictEqual(state.serialize(), 'c=d');
+    });
+
+    it('must still parse a header that is moderately over the length limit', () => {
+      // 2048 characters, only the last list-member is valid
+      const state = new TraceState('b'.repeat(2044) + ',c=d');
+      assert.deepStrictEqual(state.get('c'), 'd');
+      assert.deepStrictEqual(state.serialize(), 'c=d');
+    });
+
+    it('must drop a header that is far over the length limit', () => {
+      // 2049 characters, the last list-member would be valid
+      const state = new TraceState('b'.repeat(2045) + ',c=d');
+      assert.deepStrictEqual(state, new TraceState());
+      assert.deepStrictEqual(state.get('c'), undefined);
+      assert.deepStrictEqual(state.serialize(), '');
+      assert.deepStrictEqual(state.set('e', 'f').serialize(), 'e=f');
     });
 
     it('must skip list-members that cannot be parsed', () => {

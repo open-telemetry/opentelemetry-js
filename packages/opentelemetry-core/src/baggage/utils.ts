@@ -46,6 +46,11 @@ export function getKeyPairs(baggage: Baggage): string[] {
   });
 }
 
+// decodeURIComponent returns strings without a '%' unchanged.
+function decodeIfEncoded(value: string): string {
+  return value.indexOf('%') === -1 ? value : decodeURIComponent(value);
+}
+
 export function parsePairKeyValue(
   entry: string
 ): ParsedBaggageKeyValue | undefined {
@@ -66,8 +71,8 @@ export function parsePairKeyValue(
   let key: string;
   let value: string;
   try {
-    key = decodeURIComponent(rawKey);
-    value = decodeURIComponent(rawValue);
+    key = decodeIfEncoded(rawKey);
+    value = decodeIfEncoded(rawValue);
   } catch {
     return;
   }
@@ -87,7 +92,9 @@ export function parsePairKeyValue(
 /**
  * Parses a single baggage header string into the provided record, applying limits defined in this package.
  * Uses indexOf/substring in a while loop to avoid allocating a full array of split entries.
- * Returns the updated pair count so callers can track totals across multiple header values.
+ * Every entry that is parsed counts against the limits, whether or not it turns out to be valid,
+ * so that the limits also bound the work done for a header made of entries that are rejected.
+ * Returns the updated entry count and size so callers can track totals across multiple header values.
  */
 export function parseBaggageHeaderString(
   value: string,
@@ -102,16 +109,17 @@ export function parseBaggageHeaderString(
     const entryLength = entryEnd - start;
 
     if (entryLength <= BAGGAGE_MAX_PER_NAME_VALUE_PAIRS) {
+      // Comma separator is counted for every entry after the first
+      const entrySize = (count === 0 ? 0 : 1) + entryLength;
+      if (totalSize + entrySize > BAGGAGE_MAX_TOTAL_LENGTH) break;
+      count++;
+      totalSize += entrySize;
+
       const keyPair = parsePairKeyValue(value.substring(start, entryEnd));
       if (keyPair) {
-        // Comma separator is counted for every accepted entry after the first
-        const entrySize = (count === 0 ? 0 : 1) + entryLength;
-        if (totalSize + entrySize > BAGGAGE_MAX_TOTAL_LENGTH) break;
         baggage[keyPair.key] = keyPair.metadata
           ? { value: keyPair.value, metadata: keyPair.metadata }
           : { value: keyPair.value };
-        count++;
-        totalSize += entrySize;
       }
     }
 

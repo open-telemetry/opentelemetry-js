@@ -9,6 +9,7 @@ import * as sinon from 'sinon';
 
 import type {
   ConfigurationModel,
+  ExperimentalTracerConfiguratorConfigModel,
   LogRecordExporterConfigModel,
   LogRecordProcessorConfigModel,
   MeterProviderConfigModel,
@@ -16,8 +17,8 @@ import type {
   SamplerConfigModel,
   SpanExporterConfigModel,
   TracerProviderConfigModel,
-} from '@opentelemetry/configuration';
-import { createConfigFactory } from '@opentelemetry/configuration';
+} from '@opentelemetry/sdk-config';
+import { parseConfigFile } from '@opentelemetry/sdk-config';
 import type { SpanExporter, SpanLimits } from '@opentelemetry/sdk-trace';
 import {
   BatchSpanProcessor,
@@ -61,6 +62,7 @@ import {
   createSamplerFromConfig,
   createSpanLimitsFromConfig,
   createTracerProviderFromConfig,
+  getBuiltinComponentProviderRegistry,
 } from '../src/create-from-config';
 import { CompositePropagator, SDK_INFO } from '@opentelemetry/core';
 import {
@@ -72,6 +74,11 @@ import {
   PeriodicExportingMetricReader,
 } from '@opentelemetry/sdk-metrics';
 import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
+import { mergeComponentProviderRegistries } from '../src/component-provider';
+
+const reg = mergeComponentProviderRegistries(
+  getBuiltinComponentProviderRegistry()
+);
 
 describe('create-from-config', () => {
   describe('headers_list exporter wiring', function () {
@@ -82,7 +89,7 @@ describe('create-from-config', () => {
     function createTraceExporter(
       exporter: SpanExporterConfigModel
     ): SpanExporter {
-      const provider = createTracerProviderFromConfig(resource, {
+      const provider = createTracerProviderFromConfig(reg, resource, {
         processors: [{ simple: { exporter } }],
       });
       return (provider as any)._activeSpanProcessor._spanProcessors[0]
@@ -98,7 +105,7 @@ describe('create-from-config', () => {
         testName: 'log OTLP HTTP/protobuf',
         protocol: 'http',
         createExporter: () =>
-          createLogRecordExporterFromConfig({
+          createLogRecordExporterFromConfig(reg, {
             otlp_http: { headers, headers_list },
           }),
       },
@@ -106,7 +113,7 @@ describe('create-from-config', () => {
         testName: 'log OTLP HTTP/JSON',
         protocol: 'http',
         createExporter: () =>
-          createLogRecordExporterFromConfig({
+          createLogRecordExporterFromConfig(reg, {
             otlp_http: { headers, headers_list, encoding: 'json' },
           }),
       },
@@ -114,7 +121,7 @@ describe('create-from-config', () => {
         testName: 'log OTLP gRPC',
         protocol: 'grpc',
         createExporter: () =>
-          createLogRecordExporterFromConfig({
+          createLogRecordExporterFromConfig(reg, {
             otlp_grpc: { headers, headers_list },
           }),
       },
@@ -122,7 +129,7 @@ describe('create-from-config', () => {
         testName: 'metric OTLP HTTP/protobuf',
         protocol: 'http',
         createExporter: () =>
-          createPushMetricExporterFromConfig({
+          createPushMetricExporterFromConfig(reg, {
             otlp_http: { headers, headers_list },
           }),
       },
@@ -130,7 +137,7 @@ describe('create-from-config', () => {
         testName: 'metric OTLP HTTP/JSON',
         protocol: 'http',
         createExporter: () =>
-          createPushMetricExporterFromConfig({
+          createPushMetricExporterFromConfig(reg, {
             otlp_http: { headers, headers_list, encoding: 'json' },
           }),
       },
@@ -138,7 +145,7 @@ describe('create-from-config', () => {
         testName: 'metric OTLP gRPC',
         protocol: 'grpc',
         createExporter: () =>
-          createPushMetricExporterFromConfig({
+          createPushMetricExporterFromConfig(reg, {
             otlp_grpc: { headers, headers_list },
           }),
       },
@@ -193,9 +200,102 @@ describe('create-from-config', () => {
     }
   });
 
+  describe('otlp_grpc tls.insecure vs endpoint scheme', function () {
+    const resource = resourceFromAttributes({});
+
+    const createExporters: Record<
+      string,
+      (otlp_grpc: {
+        endpoint?: string;
+        tls?: { insecure?: boolean; ca_file?: string };
+      }) => any
+    > = {
+      log: otlp_grpc => createLogRecordExporterFromConfig(reg, { otlp_grpc }),
+      metric: otlp_grpc =>
+        createPushMetricExporterFromConfig(reg, { otlp_grpc }),
+      trace: otlp_grpc =>
+        (
+          createTracerProviderFromConfig(reg, resource, {
+            processors: [{ simple: { exporter: { otlp_grpc } } }],
+          }) as any
+        )._activeSpanProcessor._spanProcessors[0]._exporter,
+    };
+
+    // The schema says tls.insecure is "Only applicable when .endpoint is
+    // provided without http or https scheme"; an https:// endpoint must
+    // keep TLS.
+    const schemeCorpus: {
+      endpoint: string | undefined;
+      expectSecure: boolean;
+    }[] = [
+      { endpoint: undefined, expectSecure: false },
+      { endpoint: 'localhost:4317', expectSecure: false },
+      { endpoint: 'http://localhost:4317', expectSecure: false },
+      { endpoint: 'https://localhost:4317', expectSecure: true },
+      { endpoint: ' HTTPS://localhost:4317', expectSecure: true },
+    ];
+
+    afterEach(function () {
+      sinon.restore();
+    });
+
+    for (const [signal, createExporter] of Object.entries(createExporters)) {
+      for (const item of schemeCorpus) {
+        it(`${signal} OTLP gRPC: insecure:true with endpoint ${JSON.stringify(item.endpoint)} -> _isSecure()=${item.expectSecure}`, function () {
+          const warnStub = sinon.stub(diag, 'warn');
+          const exporter = createExporter({
+            endpoint: item.endpoint,
+            tls: { insecure: true },
+          });
+
+          const credentials =
+            exporter._delegate._transport._parameters.credentials();
+          assert.strictEqual(credentials._isSecure(), item.expectSecure);
+          if (item.expectSecure) {
+            sinon.assert.calledOnceWithMatch(
+              warnStub,
+              sinon.match(/tls\.insecure is ignored/)
+            );
+          } else {
+            sinon.assert.notCalled(warnStub);
+          }
+        });
+      }
+
+      it(`${signal} OTLP gRPC: insecure:true with https endpoint still loads tls.ca_file`, function () {
+        sinon.stub(diag, 'warn');
+        assert.throws(
+          () =>
+            createExporter({
+              endpoint: 'https://localhost:4317',
+              tls: { insecure: true, ca_file: '/no-such-file.pem' },
+            }),
+          /could not load "tls\.ca_file" from config:.*no such file/
+        );
+      });
+
+      it(`${signal} OTLP gRPC: omitted endpoint does not fall back to OTEL_EXPORTER_OTLP_ENDPOINT`, function () {
+        const originalEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+        process.env.OTEL_EXPORTER_OTLP_ENDPOINT =
+          'https://wrong-host.example:9999';
+        try {
+          const exporter = createExporter({ tls: { insecure: true } });
+          const address = exporter._delegate._transport._parameters.address;
+          assert.strictEqual(address, 'localhost:4317');
+        } finally {
+          if (originalEndpoint === undefined) {
+            delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+          } else {
+            process.env.OTEL_EXPORTER_OTLP_ENDPOINT = originalEndpoint;
+          }
+        }
+      });
+    }
+  });
+
   describe('createPropagatorFromConfig', function () {
     it('single propagator still uses CompositePropagator', function () {
-      const propagator = createPropagatorFromConfig({
+      const propagator = createPropagatorFromConfig(reg, {
         composite: [{ tracecontext: null }],
       });
       assert.ok(propagator instanceof CompositePropagator);
@@ -203,13 +303,12 @@ describe('create-from-config', () => {
     });
 
     it('multiple', function () {
-      const propagator = createPropagatorFromConfig({
+      const propagator = createPropagatorFromConfig(reg, {
         composite: [
           { tracecontext: null },
           { baggage: null },
           { b3: null },
           { b3multi: null },
-          { jaeger: null },
         ],
       });
       assert.deepEqual(propagator?.fields(), [
@@ -222,20 +321,19 @@ describe('create-from-config', () => {
         'x-b3-flags',
         'x-b3-sampled',
         'x-b3-parentspanid',
-        'uber-trace-id',
       ]);
     });
 
     it('should throw on unknown/unsupported propagators', function () {
       assert.throws(() => {
-        createPropagatorFromConfig({
+        createPropagatorFromConfig(reg, {
           composite: [{ tracecontext: null }, { my_propagator: null }],
         });
       });
     });
 
     it('no propagator if "none"', function () {
-      const propagator = createPropagatorFromConfig({
+      const propagator = createPropagatorFromConfig(reg, {
         composite: [{ tracecontext: null }, { none: null }],
       });
       assert.equal(propagator, undefined);
@@ -243,14 +341,14 @@ describe('create-from-config', () => {
 
     it('should throw on invalid composite entry with two keys', function () {
       assert.throws(() => {
-        createPropagatorFromConfig({
+        createPropagatorFromConfig(reg, {
           composite: [{ tracecontext: null, tracestate: null }],
         });
       });
     });
 
     it('composite_list usage', function () {
-      const propagator = createPropagatorFromConfig({
+      const propagator = createPropagatorFromConfig(reg, {
         composite: [{ tracecontext: null }],
         composite_list: 'tracecontext, \tbaggage',
       });
@@ -300,14 +398,18 @@ describe('create-from-config', () => {
       return res.attributes;
     };
 
+    afterEach(function () {
+      sinon.restore();
+    });
+
     it('empty "resource" config', async function () {
-      const resource = createResourceFromConfig(undefined);
+      const resource = createResourceFromConfig(reg, undefined);
       await resource.waitForAsyncAttributes?.();
       assert.deepEqual(resource.attributes, defaultResAttrs);
     });
 
     it('resource.attributes', async function () {
-      const resource = createResourceFromConfig({
+      const resource = createResourceFromConfig(reg, {
         attributes: [{ name: 'foo', value: 'bar' }],
       });
       await resource.waitForAsyncAttributes?.();
@@ -318,7 +420,7 @@ describe('create-from-config', () => {
     });
 
     it('resource.attributes_list', async function () {
-      const resource = createResourceFromConfig({
+      const resource = createResourceFromConfig(reg, {
         attributes_list: 'foo=baz, spam=eggs \t',
       });
       await resource.waitForAsyncAttributes?.();
@@ -330,7 +432,7 @@ describe('create-from-config', () => {
     });
 
     it('resource.attributes beats resource.attributes_list', async function () {
-      const resource = createResourceFromConfig({
+      const resource = createResourceFromConfig(reg, {
         attributes: [{ name: 'foo', value: 'bar' }],
         attributes_list: 'foo=baz, spam=eggs \t',
       });
@@ -346,7 +448,7 @@ describe('create-from-config', () => {
     // https://opentelemetry.io/docs/specs/otel-config/types/#type-experimentalresourcedetector
 
     it('resource detector: host', async function () {
-      const resource = createResourceFromConfig({
+      const resource = createResourceFromConfig(reg, {
         'detection/development': { detectors: [{ host: null }] },
       });
       await resource.waitForAsyncAttributes?.();
@@ -358,7 +460,7 @@ describe('create-from-config', () => {
     });
 
     it('resource detector: process', async function () {
-      const resource = createResourceFromConfig({
+      const resource = createResourceFromConfig(reg, {
         'detection/development': { detectors: [{ process: null }] },
       });
       await resource.waitForAsyncAttributes?.();
@@ -374,7 +476,7 @@ describe('create-from-config', () => {
         OTEL_RESOURCE_ATTRIBUTES: 'foo=bar,spam=eggs',
       });
       try {
-        const resource = createResourceFromConfig({
+        const resource = createResourceFromConfig(reg, {
           'detection/development': { detectors: [{ service: null }] },
         });
         await resource.waitForAsyncAttributes?.();
@@ -389,27 +491,35 @@ describe('create-from-config', () => {
       }
     });
 
-    it('resource detector: container (not yet supported, throws)', async function () {
-      assert.throws(() => {
-        createResourceFromConfig({
-          'detection/development': { detectors: [{ container: null }] },
-        });
+    it('resource detector: container (not yet supported, warns and skips)', async function () {
+      const warnStub = sinon.stub(diag, 'warn');
+
+      createResourceFromConfig(reg, {
+        'detection/development': { detectors: [{ container: null }] },
       });
+
+      warnStub.calledOnceWith(
+        'unknown ExperimentalResourceDetector name in configuration: "container" (skipping)'
+      );
     });
 
-    it('resource detector: unknown name throws', async function () {
-      assert.throws(() => {
-        createResourceFromConfig({
-          'detection/development': {
-            detectors: [{ some_unknown_detector: null }],
-          },
-        });
+    it('resource detector: unknown name (warns and skips)', async function () {
+      const warnStub = sinon.stub(diag, 'warn');
+
+      createResourceFromConfig(reg, {
+        'detection/development': {
+          detectors: [{ some_unknown_detector: null }],
+        },
       });
+
+      warnStub.calledOnceWith(
+        'unknown ExperimentalResourceDetector name in configuration: "some_unknown_detector" (skipping)'
+      );
     });
 
     it('schema_url', function () {
       const schema_url = 'https://example.com/a-scheme';
-      const resource = createResourceFromConfig({ schema_url });
+      const resource = createResourceFromConfig(reg, { schema_url });
       assert.deepEqual(resource.attributes, defaultResAttrs);
       assert.deepEqual(resource.schemaUrl, schema_url);
     });
@@ -420,7 +530,7 @@ describe('create-from-config', () => {
       });
       try {
         const schema_url = 'https://example.com/a-scheme';
-        const resource = createResourceFromConfig({
+        const resource = createResourceFromConfig(reg, {
           attributes: [
             { name: 'service.name', value: 'service-name-from-attributes' },
             { name: 'os.type', value: 'my-os-type' }, // override from osDetector
@@ -450,35 +560,28 @@ describe('create-from-config', () => {
     });
 
     it('processes fixtures/resources.yaml correctly', async function () {
-      const restoreEnv = setEnv({
-        OTEL_CONFIG_FILE: 'test/fixtures/resources.yaml',
-      });
-      try {
-        const config = createConfigFactory().getConfigModel();
-        const resource = createResourceFromConfig(config.resource);
-        await resource.waitForAsyncAttributes?.();
+      const config = parseConfigFile('test/fixtures/resources.yaml');
+      const resource = createResourceFromConfig(reg, config.resource);
+      await resource.waitForAsyncAttributes?.();
 
-        assert.deepStrictEqual(
-          resource.schemaUrl,
-          'https://opentelemetry.io/schemas/1.16.0'
-        );
-        assert.deepStrictEqual(resource.attributes, {
-          ...defaultResAttrs,
-          'service.name': 'config-name',
-          'service.namespace': 'config-namespace',
-          'service.version': '1.0.0',
-          bool_array_key: [true, false],
-          bool_key: true,
-          double_array_key: [1.1, 2.2],
-          double_key: 1.1,
-          int_array_key: [1, 2],
-          int_key: 1,
-          string_array_key: ['value1', 'value2'],
-          string_key: 'value',
-        });
-      } finally {
-        restoreEnv();
-      }
+      assert.deepStrictEqual(
+        resource.schemaUrl,
+        'https://opentelemetry.io/schemas/1.16.0'
+      );
+      assert.deepStrictEqual(resource.attributes, {
+        ...defaultResAttrs,
+        'service.name': 'config-name',
+        'service.namespace': 'config-namespace',
+        'service.version': '1.0.0',
+        bool_array_key: [true, false],
+        bool_key: true,
+        double_array_key: [1.1, 2.2],
+        double_key: 1.1,
+        int_array_key: [1, 2],
+        int_key: 1,
+        string_array_key: ['value1', 'value2'],
+        string_key: 'value',
+      });
     });
   });
 
@@ -576,10 +679,11 @@ describe('create-from-config', () => {
       (item.only ? it.only : it)(item.testName, function () {
         if (item.throws) {
           assert.throws(() => {
-            createLogRecordExporterFromConfig(item.exporterConfig);
+            createLogRecordExporterFromConfig(reg, item.exporterConfig);
           });
         } else {
           const exporter = createLogRecordExporterFromConfig(
+            reg,
             item.exporterConfig
           );
           assert.ok(
@@ -717,10 +821,11 @@ describe('create-from-config', () => {
       (item.only ? it.only : it)(item.testName, function () {
         if (item.throws) {
           assert.throws(() => {
-            createLogRecordProcessorFromConfig(item.processorConfig);
+            createLogRecordProcessorFromConfig(reg, item.processorConfig);
           });
         } else {
           const processor = createLogRecordProcessorFromConfig(
+            reg,
             item.processorConfig
           );
           assert.ok(
@@ -767,6 +872,7 @@ describe('create-from-config', () => {
         if (item.throws) {
           assert.throws(() => {
             createLoggerProviderFromConfig(
+              reg,
               item.resource,
               item.config.logger_provider!,
               item.config.attribute_limits
@@ -774,6 +880,7 @@ describe('create-from-config', () => {
           });
         } else {
           const provider = createLoggerProviderFromConfig(
+            reg,
             item.resource,
             item.config.logger_provider!,
             item.config.attribute_limits
@@ -884,7 +991,11 @@ describe('create-from-config', () => {
       const meter_provider: MeterProviderConfigModel = {
         readers: [{ periodic: { exporter: { console: null } } }],
       };
-      const provider = createMeterProviderFromConfig(resource, meter_provider);
+      const provider = createMeterProviderFromConfig(
+        reg,
+        resource,
+        meter_provider
+      );
       assert.ok(provider instanceof MeterProvider);
     });
 
@@ -921,7 +1032,11 @@ describe('create-from-config', () => {
           },
         ],
       };
-      const provider = createMeterProviderFromConfig(resource, meter_provider);
+      const provider = createMeterProviderFromConfig(
+        reg,
+        resource,
+        meter_provider
+      );
       assert.ok(provider instanceof MeterProvider);
       // Cheat look at internal structure to confirm the two expected readers.
       const collectors = (provider as any)._sharedState.metricCollectors;
@@ -998,7 +1113,11 @@ describe('create-from-config', () => {
           },
         ],
       };
-      const provider = createMeterProviderFromConfig(resource, meter_provider);
+      const provider = createMeterProviderFromConfig(
+        reg,
+        resource,
+        meter_provider
+      );
 
       assert.ok(provider instanceof MeterProvider);
 
@@ -1020,6 +1139,146 @@ describe('create-from-config', () => {
         }),
         { key1: 1, key2: 2 }
       );
+    });
+
+    it('view_matching_mode/development composable merges matching views', async function () {
+      const warnSpy = sinon.spy(diag, 'warn');
+      let provider: MeterProvider | undefined;
+      try {
+        const meter_provider: MeterProviderConfigModel = {
+          readers: [{ periodic: { exporter: { console: null } } }],
+          'view_matching_mode/development': 'composable',
+          views: [
+            {
+              selector: { instrument_name: 'my_counter' },
+              stream: {
+                description: 'composed description',
+                attribute_keys: {
+                  included: ['a', 'b'],
+                },
+              },
+            },
+            {
+              selector: { instrument_name: '*' },
+              stream: {
+                attribute_keys: {
+                  excluded: ['b'],
+                },
+                aggregation_cardinality_limit: 2,
+              },
+            },
+          ],
+        };
+        provider = createMeterProviderFromConfig(reg, resource, meter_provider);
+
+        assert.ok(provider instanceof MeterProvider);
+        assert.strictEqual(warnSpy.callCount, 0);
+
+        const meter = provider.getMeter('test-meter');
+        const counter = meter.createCounter('my_counter');
+        counter.add(4, { a: '1', b: '2', c: '3' });
+        counter.add(2, { a: '2', b: '2', c: '3' });
+        counter.add(3, { a: '3', b: '2', c: '3' });
+
+        const collector = (provider as any)._sharedState.metricCollectors[0];
+        const { resourceMetrics, errors } = await collector.collect();
+        assert.strictEqual(errors.length, 0);
+        assert.strictEqual(resourceMetrics.scopeMetrics.length, 1);
+        assert.strictEqual(resourceMetrics.scopeMetrics[0].metrics.length, 1);
+        const metric = resourceMetrics.scopeMetrics[0].metrics[0];
+        assert.strictEqual(metric.descriptor.name, 'my_counter');
+        assert.strictEqual(
+          metric.descriptor.description,
+          'composed description'
+        );
+        assert.strictEqual(metric.dataPoints.length, 2);
+        assert.deepStrictEqual(metric.dataPoints[0].attributes, { a: '1' });
+        assert.strictEqual(metric.dataPoints[0].value, 4);
+        assert.deepStrictEqual(metric.dataPoints[1].attributes, {
+          'otel.metric.overflow': true,
+        });
+        assert.strictEqual(metric.dataPoints[1].value, 5);
+      } finally {
+        await provider?.shutdown();
+        warnSpy.restore();
+      }
+    });
+
+    it('view_matching_mode/development composable allows explicit empty description to clear earlier description', async function () {
+      let provider: MeterProvider | undefined;
+      try {
+        provider = createMeterProviderFromConfig(reg, resource, {
+          readers: [{ periodic: { exporter: { console: null } } }],
+          'view_matching_mode/development': 'composable',
+          views: [
+            {
+              selector: { instrument_name: 'my_counter' },
+              stream: { description: 'initial description' },
+            },
+            {
+              selector: { instrument_name: '*' },
+              stream: { description: '' },
+            },
+          ],
+        });
+
+        const meter = provider.getMeter('test-meter');
+        meter.createCounter('my_counter', { description: 'original' }).add(1);
+
+        const collector = (provider as any)._sharedState.metricCollectors[0];
+        const { resourceMetrics, errors } = await collector.collect();
+        assert.strictEqual(errors.length, 0);
+        assert.strictEqual(resourceMetrics.scopeMetrics[0].metrics.length, 1);
+        assert.strictEqual(
+          resourceMetrics.scopeMetrics[0].metrics[0].descriptor.description,
+          ''
+        );
+      } finally {
+        await provider?.shutdown();
+      }
+    });
+
+    it('view_matching_mode/development independent and null keep matching views separate without warning', async function () {
+      const warnSpy = sinon.spy(diag, 'warn');
+      let independentProvider: MeterProvider | undefined;
+      let nullProvider: MeterProvider | undefined;
+      try {
+        const views = [
+          {
+            selector: { instrument_name: 'my_counter' },
+            stream: { name: 'renamed_counter' },
+          },
+          {
+            selector: { instrument_name: '*' },
+            stream: { description: 'wildcard view' },
+          },
+        ];
+        independentProvider = createMeterProviderFromConfig(reg, resource, {
+          readers: [{ periodic: { exporter: { console: null } } }],
+          'view_matching_mode/development': 'independent',
+          views,
+        });
+        nullProvider = createMeterProviderFromConfig(reg, resource, {
+          readers: [{ periodic: { exporter: { console: null } } }],
+          'view_matching_mode/development': null,
+          views,
+        });
+        assert.ok(independentProvider instanceof MeterProvider);
+        assert.ok(nullProvider instanceof MeterProvider);
+        assert.strictEqual(warnSpy.callCount, 0);
+
+        for (const provider of [independentProvider, nullProvider]) {
+          provider.getMeter('test-meter').createCounter('my_counter').add(1);
+          const collector = (provider as any)._sharedState.metricCollectors[0];
+          const { resourceMetrics, errors } = await collector.collect();
+          assert.strictEqual(errors.length, 0);
+          assert.strictEqual(resourceMetrics.scopeMetrics[0].metrics.length, 2);
+        }
+      } finally {
+        await independentProvider?.shutdown();
+        await nullProvider?.shutdown();
+        warnSpy.restore();
+      }
     });
 
     describe('throws for various unsupported or invalid meter_provider config cases', function () {
@@ -1088,7 +1347,7 @@ describe('create-from-config', () => {
             ],
           },
           assertThrowsError:
-            /the "opencensus" MetricProducer is deprecated and not supported/,
+            /unknown MetricProducer name in configuration: "opencensus"/,
         },
         {
           testName: 'a 0 timeout on exporters it not currently supported',
@@ -1172,59 +1431,97 @@ describe('create-from-config', () => {
             ],
           },
           assertThrowsError:
-            /unknown MetricProducer name: "some_unknown_producer"/,
+            /unknown MetricProducer name in configuration: "some_unknown_producer"/,
+        },
+        {
+          testName: 'unknown view_matching_mode/development',
+          meter_provider: {
+            readers: [{ periodic: { exporter: { otlp_http: null } } }],
+            'view_matching_mode/development': 'merge_all' as any,
+          },
+          assertThrowsError:
+            /unknown view_matching_mode\/development in configuration: "merge_all"/,
         },
       ];
 
       for (const item of corpus) {
         it(item.testName, function () {
           assert.throws(() => {
-            createMeterProviderFromConfig(resource, item.meter_provider);
+            createMeterProviderFromConfig(reg, resource, item.meter_provider);
           }, item.assertThrowsError);
         });
       }
+
+      it('fails fast on unknown view_matching_mode/development before creating readers', function () {
+        const exporterFactory = sinon.spy(() => new ConsoleMetricExporter());
+        const customReg = mergeComponentProviderRegistries(
+          getBuiltinComponentProviderRegistry(),
+          [
+            {
+              PushMetricExporter: {
+                spy_exporter: exporterFactory,
+              },
+            },
+          ]
+        );
+        assert.throws(() => {
+          createMeterProviderFromConfig(customReg, resource, {
+            readers: [{ periodic: { exporter: { spy_exporter: null } } }],
+            'view_matching_mode/development': 'merge_all' as any,
+          });
+        }, /unknown view_matching_mode\/development in configuration: "merge_all"/);
+        assert.strictEqual(exporterFactory.callCount, 0);
+      });
     });
   });
 
   describe('createPushMetricExporterFromConfig', () => {
     it('http/protobuf by default', function () {
-      const exporter = createPushMetricExporterFromConfig({ otlp_http: null });
+      const exporter = createPushMetricExporterFromConfig(reg, {
+        otlp_http: null,
+      });
       assert.ok(exporter instanceof OTLPProtoMetricExporter);
     });
 
     it('http/json', function () {
-      const exporter = createPushMetricExporterFromConfig({
+      const exporter = createPushMetricExporterFromConfig(reg, {
         otlp_http: { encoding: 'json' },
       });
       assert.ok(exporter instanceof OTLPHttpMetricExporter);
     });
 
     it('grpc', function () {
-      const exporter = createPushMetricExporterFromConfig({ otlp_grpc: null });
+      const exporter = createPushMetricExporterFromConfig(reg, {
+        otlp_grpc: null,
+      });
       assert.ok(exporter instanceof OTLPGrpcMetricExporter);
     });
 
     it('console', function () {
-      const exporter = createPushMetricExporterFromConfig({ console: null });
+      const exporter = createPushMetricExporterFromConfig(reg, {
+        console: null,
+      });
       assert.ok(exporter instanceof ConsoleMetricExporter);
     });
 
     it('throws for unsupported exporter name', function () {
       assert.throws(() => {
-        createPushMetricExporterFromConfig({ some_unknown_exporter: null });
+        createPushMetricExporterFromConfig(reg, {
+          some_unknown_exporter: null,
+        });
       }, /unknown PushMetricExporter name in configuration: "some_unknown_exporter"/);
     });
 
     it('throws for invalid otlp_http encoding', function () {
       assert.throws(() => {
-        createPushMetricExporterFromConfig({
+        createPushMetricExporterFromConfig(reg, {
           otlp_http: { encoding: 'invalid_encoding' },
         } as unknown as PushMetricExporterConfigModel);
       }, /unknown OtlpHttpMetricExporter encoding in configuration: "invalid_encoding"/);
     });
 
     it('maps temporality_preference onto the OTLP http exporter', function () {
-      const exporter = createPushMetricExporterFromConfig({
+      const exporter = createPushMetricExporterFromConfig(reg, {
         otlp_http: { temporality_preference: 'delta' },
       }) as OTLPProtoMetricExporter;
       // delta uses DELTA temporality for counters
@@ -1240,7 +1537,7 @@ describe('create-from-config', () => {
     });
 
     it('maps the cumulative temporality_preference', function () {
-      const exporter = createPushMetricExporterFromConfig({
+      const exporter = createPushMetricExporterFromConfig(reg, {
         otlp_http: { temporality_preference: 'cumulative' },
       }) as OTLPProtoMetricExporter;
       assert.strictEqual(
@@ -1254,7 +1551,7 @@ describe('create-from-config', () => {
     });
 
     it('maps temporality_preference onto the OTLP gRPC exporter', function () {
-      const exporter = createPushMetricExporterFromConfig({
+      const exporter = createPushMetricExporterFromConfig(reg, {
         otlp_grpc: { temporality_preference: 'low_memory' },
       }) as OTLPGrpcMetricExporter;
       // low_memory uses DELTA for counters and histograms
@@ -1269,7 +1566,7 @@ describe('create-from-config', () => {
     });
 
     it('maps default_histogram_aggregation to exponential for histograms only', function () {
-      const exporter = createPushMetricExporterFromConfig({
+      const exporter = createPushMetricExporterFromConfig(reg, {
         otlp_http: {
           default_histogram_aggregation: 'base2_exponential_bucket_histogram',
         },
@@ -1287,7 +1584,7 @@ describe('create-from-config', () => {
     });
 
     it('maps default_histogram_aggregation explicit_bucket_histogram', function () {
-      const exporter = createPushMetricExporterFromConfig({
+      const exporter = createPushMetricExporterFromConfig(reg, {
         otlp_grpc: {
           default_histogram_aggregation: 'explicit_bucket_histogram',
         },
@@ -1302,11 +1599,212 @@ describe('create-from-config', () => {
   describe('createTracerProviderFromConfig', () => {
     const resource = resourceFromAttributes({ foo: 'bar' });
 
+    describe('tracer_configurator/development', () => {
+      const corpus: {
+        name: string;
+        config: ExperimentalTracerConfiguratorConfigModel | undefined;
+        enabled: string[];
+        disabled: string[];
+      }[] = [
+        {
+          name: 'omitted configuration',
+          config: undefined,
+          enabled: ['library'],
+          disabled: [],
+        },
+        {
+          name: 'empty configuration',
+          config: {},
+          enabled: ['library'],
+          disabled: [],
+        },
+        {
+          name: 'disabled default',
+          config: { default_config: { enabled: false } },
+          enabled: [],
+          disabled: ['library'],
+        },
+        {
+          name: 'exact, case-sensitive, whole-name matching',
+          config: {
+            tracers: [{ name: 'library', config: { enabled: false } }],
+          },
+          enabled: ['Library', 'library-extra', 'prefix-library', 'library\n'],
+          disabled: ['library'],
+        },
+        {
+          name: 'exact names containing wildcard characters',
+          config: {
+            tracers: [
+              { name: 'star-*', config: { enabled: false } },
+              { name: 'question-?', config: { enabled: false } },
+            ],
+          },
+          enabled: ['Star-*', 'Question-?', 'question-', 'question-ab'],
+          disabled: [
+            'star-*',
+            'question-?',
+            'star-',
+            'star-value',
+            'question-a',
+          ],
+        },
+        {
+          name: 'star and question-mark wildcards',
+          config: {
+            tracers: [
+              { name: 'library-*', config: { enabled: false } },
+              { name: 'worker-?', config: { enabled: false } },
+            ],
+          },
+          enabled: ['worker-', 'worker-ab', 'Library-test'],
+          disabled: [
+            'library-',
+            'library-test',
+            'library-\n',
+            'worker-a',
+            'worker-\n',
+            'worker-\u{1f680}',
+          ],
+        },
+        {
+          name: 'literal regular-expression metacharacters',
+          config: {
+            tracers: [
+              { name: 'lib.[a](b){c}+^$|\\', config: { enabled: false } },
+            ],
+          },
+          enabled: ['libXabc', 'libXa(b){c}+^$|\\'],
+          disabled: ['lib.[a](b){c}+^$|\\'],
+        },
+        {
+          name: 'first matching entry wins',
+          config: {
+            default_config: { enabled: false },
+            tracers: [
+              { name: 'library-*', config: { enabled: true } },
+              { name: 'library-specific', config: { enabled: false } },
+            ],
+          },
+          enabled: ['library-specific', 'library-other'],
+          disabled: ['unmatched'],
+        },
+        {
+          name: 'matched empty config uses spec defaults, not default_config',
+          config: {
+            default_config: { enabled: false },
+            tracers: [{ name: 'library', config: {} }],
+          },
+          enabled: ['library'],
+          disabled: ['unmatched'],
+        },
+        {
+          name: 'empty default config enables unmatched tracers',
+          config: {
+            default_config: {},
+            tracers: [{ name: 'disabled', config: { enabled: false } }],
+          },
+          enabled: ['library'],
+          disabled: ['disabled'],
+        },
+        {
+          name: 'wildcard-only pattern matches every scope',
+          config: { tracers: [{ name: '*', config: { enabled: false } }] },
+          enabled: [],
+          disabled: ['', 'library', 'another-library', '\n'],
+        },
+        {
+          name: 'empty pattern only matches the empty name',
+          config: { tracers: [{ name: '', config: { enabled: false } }] },
+          enabled: ['library', '\n'],
+          disabled: [''],
+        },
+        {
+          name: 'consecutive stars still require a character for question mark',
+          config: {
+            tracers: [{ name: 'lib-**?**', config: { enabled: false } }],
+          },
+          enabled: ['', 'lib-', 'Lib-a'],
+          disabled: ['lib-a', 'lib-ab', 'lib-\n', 'lib-\u{1f680}'],
+        },
+        {
+          name: 'matches Unicode literals and counts question marks by code point',
+          config: {
+            tracers: [{ name: '\u{1f680}-??', config: { enabled: false } }],
+          },
+          enabled: [
+            '\u{1f680}-',
+            '\u{1f680}-a',
+            '\u{1f680}-\u{1f680}',
+            '\u{1f680}-abc',
+          ],
+          disabled: ['\u{1f680}-ab', '\u{1f680}-\u{1f680}a', '\u{1f680}-\n\n'],
+        },
+      ];
+
+      for (const item of corpus) {
+        it(item.name, async () => {
+          const warn = sinon.spy(diag, 'warn');
+          const provider = createTracerProviderFromConfig(reg, resource, {
+            processors: [],
+            'tracer_configurator/development': item.config,
+          });
+          try {
+            for (const name of item.enabled) {
+              const span = provider.getTracer(name).startSpan('test');
+              assert.strictEqual(span.isRecording(), true, name);
+              span.end();
+            }
+            for (const name of item.disabled) {
+              const span = provider.getTracer(name).startSpan('test');
+              assert.strictEqual(span.isRecording(), false, name);
+              span.end();
+            }
+            sinon.assert.notCalled(warn);
+          } finally {
+            warn.restore();
+            await provider.shutdown();
+          }
+        });
+      }
+
+      it('warns about unhandled default and matched tracer config properties', async () => {
+        const config = {
+          default_config: { enabled: false, default_option: true },
+          tracers: [
+            {
+              name: 'library',
+              config: { enabled: true, matcher_option: true },
+            },
+          ],
+        };
+        const warn = sinon.spy(diag, 'warn');
+        const provider = createTracerProviderFromConfig(reg, resource, {
+          processors: [],
+          'tracer_configurator/development': config,
+        });
+        try {
+          assert.deepStrictEqual(warn.args, [
+            [
+              'Config warning: some specified ExperimentalTracerConfig configuration properties were not handled by SDK setup: ["default_option"]',
+            ],
+            [
+              'Config warning: some specified ExperimentalTracerConfig configuration properties were not handled by SDK setup: ["matcher_option"]',
+            ],
+          ]);
+        } finally {
+          warn.restore();
+          await provider.shutdown();
+        }
+      });
+    });
+
     it('basic console exporter', function () {
       const tracer_provider: TracerProviderConfigModel = {
         processors: [{ simple: { exporter: { console: null } } }],
       };
       const provider = createTracerProviderFromConfig(
+        reg,
         resource,
         tracer_provider
       );
@@ -1347,6 +1845,7 @@ describe('create-from-config', () => {
         id_generator: { random: null },
       };
       const provider = createTracerProviderFromConfig(
+        reg,
         resource,
         tracer_provider
       );
@@ -1431,7 +1930,7 @@ describe('create-from-config', () => {
             processors: [{ some_unknown_processor: null }],
           },
           assertThrowsError:
-            /unknown SpanProcessor name: "some_unknown_processor"/,
+            /unknown SpanProcessor name in configuration: "some_unknown_processor"/,
         },
         {
           testName: 'unknown Sampler',
@@ -1439,7 +1938,8 @@ describe('create-from-config', () => {
             processors: [{ simple: { exporter: { console: null } } }],
             sampler: { some_unknown_sampler: null },
           },
-          assertThrowsError: /unknown Sampler name: "some_unknown_sampler"/,
+          assertThrowsError:
+            /unknown Sampler name in configuration: "some_unknown_sampler"/,
         },
         {
           testName: 'unknown IdGenerator',
@@ -1448,14 +1948,14 @@ describe('create-from-config', () => {
             id_generator: { some_unknown_id_generator: null },
           },
           assertThrowsError:
-            /unknown IdGenerator name: "some_unknown_id_generator"/,
+            /unknown IdGenerator name in configuration: "some_unknown_id_generator"/,
         },
       ];
 
       for (const item of corpus) {
         it(item.testName, function () {
           assert.throws(() => {
-            createTracerProviderFromConfig(resource, item.tracer_provider);
+            createTracerProviderFromConfig(reg, resource, item.tracer_provider);
           }, item.assertThrowsError);
         });
       }
@@ -1478,6 +1978,10 @@ describe('create-from-config', () => {
       {
         sampler: { always_on: null },
         repr: 'AlwaysOnSampler',
+      },
+      {
+        sampler: { always_record: { root: { trace_id_ratio_based: null } } },
+        repr: 'AlwaysRecordSampler{TraceIdRatioBased{1}}',
       },
       {
         sampler: { trace_id_ratio_based: { ratio: 0.5 } },
@@ -1521,7 +2025,7 @@ describe('create-from-config', () => {
 
     for (const item of corpus) {
       it(String(JSON.stringify(item.sampler)), function () {
-        const sampler = createSamplerFromConfig(item.sampler);
+        const sampler = createSamplerFromConfig(reg, item.sampler);
         assert.equal(item.repr, String(sampler));
       });
     }

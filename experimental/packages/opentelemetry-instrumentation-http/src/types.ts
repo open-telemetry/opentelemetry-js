@@ -2,6 +2,9 @@
  * Copyright The OpenTelemetry Authors
  * SPDX-License-Identifier: Apache-2.0
  */
+
+/// <reference types="node" preserve="true" />
+
 import type { Span, Attributes } from '@opentelemetry/api';
 import type {
   ClientRequest,
@@ -87,12 +90,6 @@ export interface HttpInstrumentationConfig extends InstrumentationConfig {
   startIncomingSpanHook?: StartIncomingSpanCustomAttributeFunction;
   /** Function for adding custom attributes before a span is started in outgoingRequest */
   startOutgoingSpanHook?: StartOutgoingSpanCustomAttributeFunction;
-  /**
-   * The primary server name of the matched virtual host.
-   * @deprecated No longer used. Stable HTTP semantic conventions do not include
-   * the `http.server_name` attribute; this option has no effect.
-   */
-  serverName?: string;
   /** Require parent to create span for outgoing requests */
   requireParentforOutgoingSpans?: boolean;
   /** Require parent to create span for incoming requests */

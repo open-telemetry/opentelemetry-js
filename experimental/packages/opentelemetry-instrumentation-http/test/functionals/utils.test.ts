@@ -7,6 +7,7 @@ import { SpanStatusCode, SpanKind, context, diag } from '@opentelemetry/api';
 import {
   ATTR_ERROR_TYPE,
   ATTR_HTTP_ROUTE,
+  ATTR_SERVER_PORT,
   ATTR_URL_PATH,
   ATTR_URL_QUERY,
   ATTR_USER_AGENT_ORIGINAL,
@@ -26,7 +27,7 @@ import type {
 } from '../../src/internal-types';
 import * as utils from '../../src/utils';
 import { RPCType, setRPCMetadata } from '@opentelemetry/core';
-import { AsyncHooksContextManager } from '@opentelemetry/context-async-hooks';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { extractHostnameAndPort } from '../../src/utils';
 import type { ParsedUrlQuery } from 'node:querystring';
 
@@ -57,6 +58,52 @@ describe('Utility', () => {
         const status = utils.parseResponseStatus(SpanKind.SERVER, index);
         assert.notStrictEqual(status, SpanStatusCode.UNSET);
       }
+    });
+  });
+
+  describe('parseErrorType()', () => {
+    it('should return the status code as a string for an error', () => {
+      assert.strictEqual(utils.parseErrorType(SpanKind.CLIENT, 404), '404');
+      assert.strictEqual(utils.parseErrorType(SpanKind.CLIENT, 500), '500');
+      assert.strictEqual(utils.parseErrorType(SpanKind.SERVER, 500), '500');
+    });
+
+    it('should return undefined for a successful status code', () => {
+      for (let index = 100; index < 400; index++) {
+        assert.strictEqual(
+          utils.parseErrorType(SpanKind.CLIENT, index),
+          undefined
+        );
+        assert.strictEqual(
+          utils.parseErrorType(SpanKind.SERVER, index),
+          undefined
+        );
+      }
+    });
+
+    it('should treat 4xx as an error on a client span only', () => {
+      for (let index = 400; index < 500; index++) {
+        assert.strictEqual(
+          utils.parseErrorType(SpanKind.CLIENT, index),
+          String(index)
+        );
+        assert.strictEqual(
+          utils.parseErrorType(SpanKind.SERVER, index),
+          undefined
+        );
+      }
+    });
+
+    it('should return undefined when no status code was received', () => {
+      assert.strictEqual(
+        utils.parseErrorType(SpanKind.CLIENT, undefined),
+        undefined
+      );
+      assert.strictEqual(
+        utils.parseErrorType(SpanKind.CLIENT, '500'),
+        undefined
+      );
+      assert.strictEqual(utils.parseErrorType(SpanKind.CLIENT, 600), undefined);
     });
   });
 
@@ -515,7 +562,9 @@ describe('Utility', () => {
 
   describe('getIncomingRequestAttributesOnResponse()', () => {
     it('should correctly parse the middleware stack if present', done => {
-      context.setGlobalContextManager(new AsyncHooksContextManager().enable());
+      context.setGlobalContextManager(
+        new AsyncLocalStorageContextManager().enable()
+      );
       context.with(
         setRPCMetadata(context.active(), {
           type: RPCType.HTTP,
@@ -979,6 +1028,122 @@ describe('Utility', () => {
         socket: {},
       } as unknown as IncomingMessage;
       assert.strictEqual(utils.getRemoteClientAddress(request), null);
+    });
+  });
+
+  describe('parsePort()', () => {
+    it('accepts integers in [0, 65535] from string or number input', () => {
+      assert.strictEqual(utils.parsePort('0'), 0);
+      assert.strictEqual(utils.parsePort('80'), 80);
+      assert.strictEqual(utils.parsePort('65535'), 65535);
+      assert.strictEqual(utils.parsePort(8080), 8080);
+    });
+
+    it('rejects non-numeric input', () => {
+      assert.strictEqual(utils.parsePort('x'), undefined);
+      assert.strictEqual(utils.parsePort('80x'), undefined);
+      assert.strictEqual(utils.parsePort(NaN), undefined);
+    });
+
+    it('rejects non-finite input', () => {
+      assert.strictEqual(utils.parsePort('1e999'), undefined);
+      assert.strictEqual(utils.parsePort(Infinity), undefined);
+      assert.strictEqual(utils.parsePort(-Infinity), undefined);
+    });
+
+    it('rejects values outside the [0, 65535] range', () => {
+      assert.strictEqual(utils.parsePort('-1'), undefined);
+      assert.strictEqual(utils.parsePort('65536'), undefined);
+      assert.strictEqual(utils.parsePort('1e300'), undefined);
+    });
+
+    it('rejects non-integer values', () => {
+      assert.strictEqual(utils.parsePort('3.14'), undefined);
+      assert.strictEqual(utils.parsePort(80.5), undefined);
+    });
+
+    it('rejects null and undefined', () => {
+      assert.strictEqual(utils.parsePort(undefined), undefined);
+      assert.strictEqual(utils.parsePort(null), undefined);
+    });
+  });
+
+  describe('incoming request server.port', () => {
+    function requestWithHost(hostHeader: string | undefined): IncomingMessage {
+      const request = {
+        url: 'http://hostname/path',
+        method: 'GET',
+        socket: {},
+      } as IncomingMessage;
+      request.headers = hostHeader !== undefined ? { host: hostHeader } : {};
+      return request;
+    }
+
+    it('records server.port when Host carries a valid numeric port', () => {
+      const attributes = utils.getIncomingRequestAttributes(
+        requestWithHost('shop.example:3000'),
+        { component: 'http', enableSyntheticSourceDetection: false },
+        diag
+      );
+      assert.strictEqual(attributes[ATTR_SERVER_PORT], 3000);
+    });
+
+    it('omits server.port when Host carries a non-numeric port', () => {
+      const attributes = utils.getIncomingRequestAttributes(
+        requestWithHost('shop.example:x'),
+        { component: 'http', enableSyntheticSourceDetection: false },
+        diag
+      );
+      assert.strictEqual(attributes[ATTR_SERVER_PORT], undefined);
+    });
+
+    it('omits server.port when Host carries an out-of-range port', () => {
+      for (const host of [
+        'shop.example:65536',
+        'shop.example:-1',
+        'shop.example:1e999',
+      ]) {
+        const attributes = utils.getIncomingRequestAttributes(
+          requestWithHost(host),
+          { component: 'http', enableSyntheticSourceDetection: false },
+          diag
+        );
+        assert.strictEqual(
+          attributes[ATTR_SERVER_PORT],
+          undefined,
+          `expected server.port to be undefined for host '${host}'`
+        );
+      }
+    });
+  });
+
+  describe('outgoing request server.port', () => {
+    it('records server.port when the request options carry a valid port', () => {
+      const attributes = utils.getOutgoingRequestAttributes(
+        { headers: {} } as RequestOptions,
+        { component: 'http', hostname: 'example.com', port: 443 },
+        false
+      );
+      assert.strictEqual(attributes[ATTR_SERVER_PORT], 443);
+    });
+
+    it('omits server.port when the request options carry an invalid port', () => {
+      for (const port of ['x', 65536, -1, 1e300, NaN, Infinity]) {
+        const attributes = utils.getOutgoingRequestAttributes(
+          { headers: {} } as RequestOptions,
+          {
+            component: 'http',
+            hostname: 'example.com',
+            port: port as string | number,
+          },
+          false
+        );
+        assert.strictEqual(
+          attributes[ATTR_SERVER_PORT],
+          undefined,
+          `expected server.port to be undefined for port '${String(port)}'`
+        );
+      }
     });
   });
 });

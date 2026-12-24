@@ -40,15 +40,12 @@ export default tseslint.config(
       '**/.tmp/**',
       'docs/**',
       // tsd-style negative type-check fixtures, intentionally outside tsconfig.
-      'experimental/packages/configuration/test/fixtures/types/**',
+      'experimental/packages/sdk-config/test/fixtures/types/**',
       'experimental/packages/otlp-transformer/src/generated/**',
       // protobufjs-generated test fixtures (npm run protos output, gitignored).
       'experimental/packages/otlp-transformer/test/generated/**',
       // protobuf-ts generated test fixtures (buf generate output, gitignored).
       'experimental/packages/opentelemetry-instrumentation-grpc/test/proto/**',
-      // protobuf-generated example sources.
-      'examples/grpc-js/helloworld_pb.js',
-      'examples/grpc-js/helloworld_grpc_pb.js',
       'semantic-conventions/src/experimental_attributes.ts',
       'semantic-conventions/src/experimental_metrics.ts',
       'semantic-conventions/src/stable_attributes.ts',
@@ -141,6 +138,10 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-function-type': 'warn',
       '@typescript-eslint/no-shadow': 'warn',
       '@typescript-eslint/parameter-properties': 'error',
+      '@typescript-eslint/consistent-type-assertions': [
+        'error',
+        { assertionStyle: 'as' },
+      ],
       'no-restricted-syntax': ['error', 'ExportAllDeclaration'],
       'prefer-rest-params': 'off',
     },
@@ -171,7 +172,6 @@ export default tseslint.config(
       'experimental/examples/**/*.{js,mjs,cjs}',
     ],
     languageOptions: {
-      sourceType: 'commonjs',
       globals: {
         ...globals.node,
         ...globals.mocha,
@@ -220,16 +220,6 @@ export default tseslint.config(
     files: ['packages/opentelemetry-context-zone-peer-dep/**/*.ts'],
     languageOptions: {
       globals: { Zone: 'readonly' },
-    },
-  },
-
-  // shim-opencensus carries an upstream OpenCensus header for one file.
-  {
-    files: [
-      'experimental/packages/shim-opencensus/src/OpenCensusMetricProducer.ts',
-    ],
-    rules: {
-      'yet-another-license-header/header': 'off',
     },
   },
 

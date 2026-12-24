@@ -4,11 +4,38 @@
  */
 
 import type { MeterProvider } from '@opentelemetry/api';
+import type { InstrumentationScope } from '@opentelemetry/core';
 import type { Resource } from '@opentelemetry/resources';
 import type { IdGenerator } from './IdGenerator';
 import type { Sampler } from './Sampler';
 import type { SpanProcessor } from './SpanProcessor';
 import type { SpanExporter } from './export/SpanExporter';
+
+/**
+ * Configuration for an individual tracer.
+ *
+ * @experimental This feature is in development as per the OpenTelemetry specification.
+ */
+export interface TracerConfig {
+  /**
+   * Whether the tracer is enabled. Defaults to true.
+   * Disabled tracers behave like no-op tracers.
+   *
+   * @experimental This feature is in development as per the OpenTelemetry specification.
+   */
+  enabled?: boolean;
+}
+
+/**
+ * Computes configuration once when a tracer is created.
+ * Returning undefined uses the default configuration.
+ * Reconfiguration of existing tracers is not supported.
+ *
+ * @experimental This feature is in development as per the OpenTelemetry specification.
+ */
+export type TracerConfigurator = (
+  tracerScope: InstrumentationScope
+) => TracerConfig | undefined;
 
 export interface TracerProviderOptions {
   /**
@@ -39,6 +66,14 @@ export interface TracerProviderOptions {
    * @experimental This option is experimental and is subject to breaking changes in minor releases.
    */
   meterProvider?: MeterProvider;
+
+  /**
+   * Computes configuration for each tracer's instrumentation scope.
+   * Tracers are enabled by default.
+   *
+   * @experimental This feature is in development as per the OpenTelemetry specification.
+   */
+  tracerConfigurator?: TracerConfigurator;
 }
 
 export interface ForceFlushOptions {
@@ -55,9 +90,10 @@ export interface ForceFlushOptions {
  * `TracerProviderOptions`.
  */
 export interface TracerOptions {
+  tracerConfigurator?: TracerConfigurator;
   resource: Resource;
   sampler: Sampler;
-  spanLimits: SpanLimits;
+  spanLimits: Required<SpanLimits>;
   idGenerator: IdGenerator;
   spanProcessor: SpanProcessor;
   meterProvider: MeterProvider;
@@ -114,12 +150,11 @@ export interface BatchSpanProcessorOptions extends SpanProcessorOptions {
   /** The maximum queue size. After the size is reached spans are dropped.
    * The default value is 2048. */
   maxQueueSize?: number;
-}
 
-/** Interface configuration for BatchSpanProcessor on browser */
-export interface BatchSpanProcessorBrowserOptions
-  extends BatchSpanProcessorOptions {
-  /** Disable flush when a user navigates to a new page, closes the tab or the browser, or,
+  /** Browser only: disable flush when a user navigates to a new page, closes the tab or the browser, or,
    * on mobile, switches to a different app. Auto flush is enabled by default. */
   disableAutoFlushOnDocumentHide?: boolean;
 }
+
+/** @deprecated Use {@link BatchSpanProcessorOptions}, which includes the browser-only options. */
+export type BatchSpanProcessorBrowserOptions = BatchSpanProcessorOptions;
