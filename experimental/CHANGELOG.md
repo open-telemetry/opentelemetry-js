@@ -15,7 +15,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :bug: Bug Fixes
 
-* fix(web-common): make the new session current before notifying session observers, so that observers no longer read the previous session id or recurse when the first session starts
+* fix(web-common): make the new session current before notifying session observers, so that observers no longer read the previous session id or recurse when the first session starts [#7517](https://github.com/open-telemetry/opentelemetry-js/pull/7517) @Matthommes
 * fix(otlp-transformer, otlp-exporter-base): skip parsing an OTLP/JSON export response larger than 64 KiB, and ignore a partial-success response whose `partialSuccess` is not a plain object [#7494](https://github.com/open-telemetry/opentelemetry-js/pull/7494) @maryliag
 * fix(instrumentation-http): capture user-agent regardless of header casing [#7416](https://github.com/open-telemetry/opentelemetry-js/pull/7416) @sansynx
 
