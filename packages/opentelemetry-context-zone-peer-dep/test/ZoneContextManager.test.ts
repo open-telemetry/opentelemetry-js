@@ -353,6 +353,49 @@ describe('ZoneContextManager', () => {
     });
   });
 
+  describe('listeners on a bound target', () => {
+    let element: HTMLButtonElement;
+    let calls: number;
+    const listener = () => calls++;
+
+    beforeEach(() => {
+      element = document.createElement('button');
+      contextManager.bind(ROOT_CONTEXT, element);
+      calls = 0;
+    });
+
+    it('should add the same listener only once', () => {
+      element.addEventListener('click', listener);
+      element.addEventListener('click', listener);
+      element.click();
+      assert.strictEqual(calls, 1);
+    });
+
+    it('should remove a listener that was added twice', () => {
+      element.addEventListener('click', listener);
+      element.addEventListener('click', listener);
+      element.removeEventListener('click', listener);
+      element.click();
+      assert.strictEqual(calls, 0);
+    });
+
+    it('should remove a capture listener', () => {
+      element.addEventListener('click', listener, true);
+      element.removeEventListener('click', listener, true);
+      element.click();
+      assert.strictEqual(calls, 0);
+    });
+
+    it('should remove both the capture and bubble listener', () => {
+      element.addEventListener('click', listener);
+      element.addEventListener('click', listener, true);
+      element.removeEventListener('click', listener);
+      element.removeEventListener('click', listener, true);
+      element.click();
+      assert.strictEqual(calls, 0);
+    });
+  });
+
   describe('onCancelTask guard (fix for issue #6259)', () => {
     it('should not throw when clearTimeout is called twice on the same timer', () => {
       // The second clearTimeout triggers onCancelTask with a task in 'notScheduled'

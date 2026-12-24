@@ -122,9 +122,14 @@ export class ZoneContextManager implements ContextManager {
         listeners = new WeakMap();
         target.__ot_listeners[event] = listeners;
       }
-      const patchedListener = contextManager.bind(context, listener);
-      // store a weak reference of the user listener to ours
-      listeners.set(listener, patchedListener);
+      // Reuse the wrapper, so that the browser still ignores a listener that is
+      // added twice.
+      let patchedListener = listeners.get(listener);
+      if (patchedListener === undefined) {
+        patchedListener = contextManager.bind(context, listener);
+        // store a weak reference of the user listener to ours
+        listeners.set(listener, patchedListener);
+      }
       return original.call(this, event, patchedListener, opts);
     } as TargetWithEvents['addEventListener'];
   }
@@ -138,17 +143,11 @@ export class ZoneContextManager implements ContextManager {
     target: TargetWithEvents,
     original: NonNullable<TargetWithEvents['removeEventListener']>
   ) {
-    return function (this: TargetWithEvents, event, listener) {
-      if (
-        target.__ot_listeners === undefined ||
-        target.__ot_listeners[event] === undefined
-      ) {
-        return original.call(this, event, listener);
-      }
-      const events = target.__ot_listeners[event];
-      const patchedListener = events.get(listener);
-      events.delete(listener);
-      return original.call(this, event, patchedListener || listener);
+    return function (this: TargetWithEvents, event, listener, opts) {
+      // The wrapper is kept after removal: the listener may still be registered
+      // with the other `capture` value.
+      const patchedListener = target.__ot_listeners?.[event]?.get(listener);
+      return original.call(this, event, patchedListener || listener, opts);
     } as TargetWithEvents['removeEventListener'];
   }
 

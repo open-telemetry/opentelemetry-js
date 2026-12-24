@@ -17,6 +17,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
+* fix(context-zone-peer-dep): do not add a listener twice to a bound target, and pass the options on when removing one
+
 ### :books: Documentation
 
 ### :house: Internal
