@@ -34,21 +34,31 @@ export class MultiSpanProcessor implements SpanProcessor {
 
   onStart(span: Span, context: Context): void {
     for (const spanProcessor of this._spanProcessors) {
-      spanProcessor.onStart(span, context);
+      try {
+        spanProcessor.onStart(span, context);
+      } catch (error) {
+        globalErrorHandler(error);
+      }
     }
   }
 
   onEnding(span: Span): void {
     for (const spanProcessor of this._spanProcessors) {
-      if (spanProcessor.onEnding) {
-        spanProcessor.onEnding(span);
+      try {
+        spanProcessor.onEnding?.(span);
+      } catch (error) {
+        globalErrorHandler(error);
       }
     }
   }
 
   onEnd(span: ReadableSpan): void {
     for (const spanProcessor of this._spanProcessors) {
-      spanProcessor.onEnd(span);
+      try {
+        spanProcessor.onEnd(span);
+      } catch (error) {
+        globalErrorHandler(error);
+      }
     }
   }
 

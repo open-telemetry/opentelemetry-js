@@ -17,6 +17,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
+* fix(sdk-trace): catch errors thrown by a span processor's `onStart`, `onEnding` or `onEnd` and report them to the global error handler, so the span still ends and the remaining processors are still called @ultramancode
+
 ### :books: Documentation
 
 ### :house: Internal

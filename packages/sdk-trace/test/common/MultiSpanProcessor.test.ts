@@ -238,6 +238,34 @@ describe('MultiSpanProcessor', () => {
       setGlobalErrorHandler(loggingErrorHandler());
     });
 
+    for (const hook of ['onStart', 'onEnding', 'onEnd'] as const) {
+      it(`should end the span and call every span processor when ${hook} throws`, () => {
+        const failure = new Error('failed');
+        const stubHooks = () => ({
+          onStart: Sinon.stub(),
+          onEnding: Sinon.stub(),
+          onEnd: Sinon.stub(),
+        });
+        const first = stubHooks();
+        const second = stubHooks();
+        first[hook].throws(failure);
+        const tracer = new TracerProvider({
+          spanProcessors: [stubProcessor(first), stubProcessor(second)],
+        }).getTracer('default');
+
+        const span = tracer.startSpan('span');
+        span.end();
+
+        assert.strictEqual(span.isRecording(), false);
+        for (const { onStart, onEnding, onEnd } of [first, second]) {
+          Sinon.assert.calledOnce(onStart);
+          Sinon.assert.calledOnce(onEnding);
+          Sinon.assert.calledOnce(onEnd);
+        }
+        assert.deepStrictEqual(reported, [failure]);
+      });
+    }
+
     describe('shutdown', () => {
       it('should wait for every span processor before rejecting', async () => {
         const failure = new Error('failed');
