@@ -13,6 +13,8 @@ All notable changes to this project will be documented in this file.
 
 ### :bug: Bug Fixes
 
+* fix(api): preserve tracestate member order when truncating over 32 items [#7072](https://github.com/open-telemetry/opentelemetry-js/pull/7072) @zigzagdev
+
 ### :books: Documentation
 
 ### :house: Internal
