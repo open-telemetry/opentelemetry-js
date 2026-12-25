@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { toAnyValue } from '../src/common/internal';
+import { createInstrumentationScope, toAnyValue } from '../src/common/internal';
 import * as assert from 'assert';
 import {
   JSON_ENCODER,
@@ -163,6 +163,55 @@ describe('common', () => {
           assert.doesNotThrow(() => toAnyValue(input, encoder));
         });
       }
+    });
+  });
+
+  describe('createInstrumentationScope', () => {
+    it('preserves droppedAttributesCount when all scope attributes were dropped', () => {
+      assert.deepStrictEqual(
+        createInstrumentationScope(
+          {
+            name: 'my-scope',
+            version: '1.0.0',
+            attributes: {},
+            droppedAttributesCount: 3,
+          },
+          JSON_ENCODER
+        ),
+        {
+          name: 'my-scope',
+          version: '1.0.0',
+          droppedAttributesCount: 3,
+        }
+      );
+      assert.deepStrictEqual(
+        createInstrumentationScope(
+          {
+            name: 'my-scope',
+            droppedAttributesCount: 2,
+          },
+          JSON_ENCODER
+        ),
+        {
+          name: 'my-scope',
+          version: undefined,
+          droppedAttributesCount: 2,
+        }
+      );
+      assert.deepStrictEqual(
+        createInstrumentationScope(
+          {
+            name: 'my-scope',
+            attributes: {},
+            droppedAttributesCount: 0,
+          },
+          JSON_ENCODER
+        ),
+        {
+          name: 'my-scope',
+          version: undefined,
+        }
+      );
     });
   });
 
