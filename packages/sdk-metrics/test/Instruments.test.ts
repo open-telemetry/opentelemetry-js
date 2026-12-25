@@ -22,7 +22,7 @@ import {
   testResource,
 } from './util';
 import type { ObservableResult } from '@opentelemetry/api';
-import { ValueType } from '@opentelemetry/api';
+import { diag, ValueType } from '@opentelemetry/api';
 import type { IMetricReader } from '../src/export/MetricReader';
 import type { Resource } from '@opentelemetry/resources';
 
@@ -155,6 +155,43 @@ describe('Instruments', () => {
           },
         ],
       });
+    });
+
+    it('should keep accumulating across collections after a NaN value', async () => {
+      const { meter, cumulativeReader } = setup();
+      const counter = meter.createCounter('test');
+
+      counter.add(1);
+      await validateExport(cumulativeReader, {
+        dataPointType: DataPointType.SUM,
+        isMonotonic: true,
+        dataPoints: [{ attributes: {}, value: 1 }],
+      });
+
+      counter.add(NaN);
+      counter.add(2);
+      await validateExport(cumulativeReader, {
+        dataPointType: DataPointType.SUM,
+        isMonotonic: true,
+        dataPoints: [{ attributes: {}, value: 3 }],
+      });
+    });
+
+    it('should warn when a NaN value is ignored', () => {
+      const { meter } = setup();
+      const counter = meter.createCounter('test');
+      const warnStub = sinon.stub(diag, 'warn');
+
+      try {
+        counter.add(NaN);
+
+        sinon.assert.calledOnceWithExactly(
+          warnStub,
+          'NaN value provided to metric test, ignoring.'
+        );
+      } finally {
+        warnStub.restore();
+      }
     });
   });
 
@@ -794,6 +831,19 @@ describe('Instruments', () => {
             value: -1,
           },
         ],
+      });
+    });
+
+    it('should ignore NaN values and keep the last recorded value', async () => {
+      const { meter, cumulativeReader } = setup();
+      const gauge = meter.createGauge('test');
+
+      gauge.record(5);
+      gauge.record(NaN);
+
+      await validateExport(cumulativeReader, {
+        dataPointType: DataPointType.GAUGE,
+        dataPoints: [{ attributes: {}, value: 5 }],
       });
     });
   });
