@@ -17,6 +17,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 * fix(otlp-transformer, otlp-exporter-base): skip parsing an OTLP/JSON export response larger than 64 KiB, and ignore a partial-success response whose `partialSuccess` is not a plain object [#7494](https://github.com/open-telemetry/opentelemetry-js/pull/7494) @maryliag
 * fix(instrumentation-http): capture user-agent regardless of header casing [#7416](https://github.com/open-telemetry/opentelemetry-js/pull/7416) @sansynx
+* fix(otlp-exporter-base): align exporter metric units and descriptions with semantic conventions [#7285](https://github.com/open-telemetry/opentelemetry-js/pull/7285) @henricop
 
 ### :books: Documentation
 
