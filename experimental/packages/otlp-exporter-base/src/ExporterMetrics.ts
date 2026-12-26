@@ -35,7 +35,10 @@ const signalDescriptors = {
     unit: '{data_point}',
     displayName: 'metric data points',
   },
-};
+} satisfies Record<
+  IExporterMetricsHelper<unknown>['name'],
+  { unit: string; displayName: string }
+>;
 
 export interface ExporterMetricsOptions<Internal> {
   componentType: string;
