@@ -295,5 +295,53 @@ describe('B3SinglePropagator', () => {
       const extractedSpanContext = trace.getSpanContext(context);
       assert.deepStrictEqual(undefined, extractedSpanContext);
     });
+
+    it('handles an over-long traceid', () => {
+      carrier = {
+        [B3_CONTEXT_HEADER]:
+          '80f198ee56343ba864fe8b2a57d3eff7a-e457b5a2e4d86bd1-1',
+      };
+
+      const context = propagator.extract(
+        ROOT_CONTEXT,
+        carrier,
+        defaultTextMapGetter
+      );
+
+      const extractedSpanContext = trace.getSpanContext(context);
+      assert.deepStrictEqual(undefined, extractedSpanContext);
+    });
+
+    it('handles a header with text before the traceid', () => {
+      carrier = {
+        [B3_CONTEXT_HEADER]:
+          'b3=80f198ee56343ba864fe8b2a57d3eff7-e457b5a2e4d86bd1-1',
+      };
+
+      const context = propagator.extract(
+        ROOT_CONTEXT,
+        carrier,
+        defaultTextMapGetter
+      );
+
+      const extractedSpanContext = trace.getSpanContext(context);
+      assert.deepStrictEqual(undefined, extractedSpanContext);
+    });
+
+    it('handles a header with text after the sampling flag', () => {
+      carrier = {
+        [B3_CONTEXT_HEADER]:
+          '80f198ee56343ba864fe8b2a57d3eff7-e457b5a2e4d86bd1-1; path=/',
+      };
+
+      const context = propagator.extract(
+        ROOT_CONTEXT,
+        carrier,
+        defaultTextMapGetter
+      );
+
+      const extractedSpanContext = trace.getSpanContext(context);
+      assert.deepStrictEqual(undefined, extractedSpanContext);
+    });
   });
 });

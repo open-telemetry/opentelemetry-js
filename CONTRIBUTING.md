@@ -10,6 +10,7 @@ We'd love your help!
 - [Report a bug or requesting feature](#report-a-bug-or-requesting-feature)
 - [How to contribute](#how-to-contribute)
   - [Before you start](#before-you-start)
+    - [Agree on the approach first](#agree-on-the-approach-first)
     - [Conventional commit](#conventional-commit)
   - [Changelog](#changelog)
   - [Fork](#fork)
@@ -148,6 +149,13 @@ Please read project contribution
 [guide](https://github.com/open-telemetry/community/blob/main/guides/contributor)
 for general practices for OpenTelemetry project.
 
+#### Agree on the approach first
+
+For anything beyond a small, self-evident fix (new features, behavior changes, refactors), open or
+find an issue and agree on the approach with maintainers there before writing code. Raise open
+questions in the issue rather than resolving them in the pull request. This avoids work that
+cannot be merged.
+
 #### Conventional commit
 
 The Conventional Commits specification is a lightweight convention on top of commit messages. It provides an easy set of rules for creating an explicit commit history; which makes it easier to write automated tools on top of. This convention dovetails with SemVer, by describing the features, fixes, and breaking changes made in commit messages. See [example commit messages here](https://www.conventionalcommits.org/en/v1.0.0-beta.4/#examples).
@@ -264,12 +272,15 @@ npm run watch
 
 #### TypeScript version & update policy
 
-TypeScript version used to compile the packages is `v5.0.4`. If you plan to use any of the packages from this
-repository to make your own application or package instrumentation make sure to use same version or higher.
+The TypeScript version used to compile the packages is pinned once, in the `devDependencies` of the root
+[`package.json`](./package.json). Workspace packages use that hoisted copy and MUST NOT declare `typescript`
+themselves. If you plan to use any of the packages from this repository to make your own application or package
+instrumentation make sure to use same version or higher.
 
 <!-- Ref: https://github.com/open-telemetry/opentelemetry-js/pull/5145#issuecomment-2518263890 -->
 As update policy OpenTelemetry JS will follow DefinitelyType's [support policy for TypeScript](https://github.com/DefinitelyTyped/DefinitelyTyped#support-window)
-which sets a support window of 2 years.
+which sets a support window of 2 years. We compile with the oldest TypeScript version in that window, so Renovate
+only proposes the latest TypeScript release that is at least 2 years old.
 
 ### Running tests
 
