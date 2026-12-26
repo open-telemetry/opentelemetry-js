@@ -6,6 +6,7 @@ import type { Span } from '@opentelemetry/api';
 import { SpanStatusCode, SpanKind, context, diag } from '@opentelemetry/api';
 import {
   ATTR_ERROR_TYPE,
+  ATTR_HTTP_RESPONSE_STATUS_CODE,
   ATTR_HTTP_ROUTE,
   ATTR_SERVER_PORT,
   ATTR_URL_PATH,
@@ -587,6 +588,23 @@ describe('Utility', () => {
         socket: {},
       } as ServerResponse & { socket: Socket });
       assert.deepEqual(attributes[ATTR_HTTP_ROUTE], undefined);
+    });
+
+    it('should set status code only when headersSent is true', () => {
+      const sentAttributes = utils.getIncomingRequestAttributesOnResponse({
+        headersSent: true,
+        statusCode: 200,
+      } as ServerResponse);
+      assert.strictEqual(sentAttributes[ATTR_HTTP_RESPONSE_STATUS_CODE], 200);
+
+      const unsentAttributes = utils.getIncomingRequestAttributesOnResponse({
+        headersSent: false,
+        statusCode: 200,
+      } as ServerResponse);
+      assert.strictEqual(
+        unsentAttributes[ATTR_HTTP_RESPONSE_STATUS_CODE],
+        undefined
+      );
     });
   });
 
