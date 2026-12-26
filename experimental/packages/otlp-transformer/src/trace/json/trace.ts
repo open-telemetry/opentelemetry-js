@@ -6,7 +6,7 @@ import type { ISerializer } from '../../i-serializer';
 import type { ReadableSpan } from '@opentelemetry/sdk-trace';
 import type { IExportTraceServiceResponse } from '../export-response';
 import { createExportTraceServiceRequest } from '../internal';
-import { JSON_ENCODER } from '../../common/utils';
+import { JSON_ENCODER, MAX_JSON_RESPONSE_SIZE } from '../../common/utils';
 import { diag } from '@opentelemetry/api';
 
 export const JsonTraceSerializer: ISerializer<
@@ -20,6 +20,12 @@ export const JsonTraceSerializer: ISerializer<
   },
   deserializeResponse: (arg: Uint8Array) => {
     if (arg.length === 0) {
+      return {};
+    }
+    if (arg.length > MAX_JSON_RESPONSE_SIZE) {
+      diag.warn(
+        `Not parsing trace export response of ${arg.length} bytes, the limit is ${MAX_JSON_RESPONSE_SIZE} bytes. Returning empty response`
+      );
       return {};
     }
     const decoder = new TextDecoder();
