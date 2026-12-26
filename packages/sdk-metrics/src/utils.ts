@@ -22,6 +22,13 @@ export function hashAttributes(attributes: Attributes): string {
 }
 
 /**
+ * Attributes of the metric stream that aggregates the measurements exceeding
+ * the cardinality limit.
+ */
+export const OVERFLOW_ATTRIBUTES: Attributes = { 'otel.metric.overflow': true };
+export const OVERFLOW_HASH_CODE = hashAttributes(OVERFLOW_ATTRIBUTES);
+
+/**
  * Converting the instrumentation scope object to a unique identifier string.
  * @param instrumentationScope
  */

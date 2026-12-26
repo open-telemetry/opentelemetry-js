@@ -32,6 +32,7 @@ import {
   ATTR_URL_FULL,
   ATTR_URL_PATH,
   ATTR_URL_SCHEME,
+  ATTR_USER_AGENT_ORIGINAL,
   HTTP_REQUEST_METHOD_VALUE_GET,
 } from '@opentelemetry/semantic-conventions';
 import * as assert from 'assert';
@@ -60,6 +61,8 @@ instrumentation.disable();
 
 import * as http from 'http';
 import { getRemoteClientAddress } from '../../src/utils';
+
+const uninstrumentedRequest = http.request;
 
 const applyCustomAttributesOnSpanErrorMessage =
   'bad applyCustomAttributesOnSpan function';
@@ -415,6 +418,187 @@ describe('HttpInstrumentation', () => {
           assertSpan(span, kind, validations);
         });
       });
+
+      for (const [name, headers, expected] of [
+        ['lowercase', { 'user-agent': 'test/1.0' }, 'test/1.0'],
+        ['capitalized', { 'User-Agent': 'test/1.0' }, 'test/1.0'],
+        ['mixed case', { 'uSeR-aGeNt': 'test/1.0' }, 'test/1.0'],
+        [
+          'flat header array',
+          ['Host', hostname, 'X-Test', 'user-agent', 'User-Agent', 'test/1.0'],
+          'test/1.0',
+        ],
+        [
+          'nested header array',
+          [
+            ['Host', hostname],
+            ['User-Agent', 'test/1.0'],
+          ],
+          'test/1.0',
+        ],
+        [
+          'duplicate spellings in a flat header array',
+          [
+            'Host',
+            hostname,
+            'User-Agent',
+            'first/1.0',
+            'uSeR-aGeNt',
+            'last/1.0',
+            DummyPropagation.SPAN_CONTEXT_KEY.toUpperCase(),
+            '0000000000000001',
+          ],
+          'first/1.0',
+        ],
+        [
+          'duplicate spellings',
+          { 'user-agent': 'first/1.0', 'User-Agent': 'last/1.0' },
+          'last/1.0',
+        ],
+        ['absent', { 'x-user-agent': 'other/1.0' }, undefined],
+      ] as const) {
+        it(`should capture the outgoing user agent (${name})`, async () => {
+          const { statusCode } = await httpRequest.get(
+            `${protocol}://${hostname}:${serverPort}`,
+            { headers: Object.freeze(headers) as RequestOptions['headers'] }
+          );
+
+          const spans = memoryExporter.getFinishedSpans();
+          const incomingSpan = spans.find(
+            span => span.kind === SpanKind.SERVER
+          );
+          const outgoingSpan = spans.find(
+            span => span.kind === SpanKind.CLIENT
+          );
+          assert.ok(incomingSpan);
+          assert.ok(outgoingSpan);
+          assert.strictEqual(statusCode, 200);
+          assert.strictEqual(
+            incomingSpan.parentSpanContext?.spanId,
+            outgoingSpan.spanContext().spanId
+          );
+          assert.strictEqual(
+            incomingSpan.attributes[ATTR_USER_AGENT_ORIGINAL],
+            expected
+          );
+          assert.strictEqual(
+            outgoingSpan.attributes[ATTR_USER_AGENT_ORIGINAL],
+            expected
+          );
+        });
+      }
+
+      for (const format of ['flat', 'nested']) {
+        it(`should propagate context with numeric and array values in ${format} raw headers`, async () => {
+          const pairs = [
+            ['Host', hostname],
+            ['User-Agent', 'test/1.0'],
+            ['Content-Length', 0],
+            ['X-Test', ['one', 'two']],
+            ['Cookie', ['a=1', 'b=2']],
+          ];
+          let receivedHeaders: IncomingMessage['headersDistinct'] | undefined;
+          server.once('request', (request: IncomingMessage) => {
+            receivedHeaders = request.headersDistinct;
+          });
+
+          const { statusCode } = await httpRequest.get(
+            `${protocol}://${hostname}:${serverPort}`,
+            {
+              headers: Object.freeze(
+                format === 'flat' ? pairs.flat() : pairs
+              ) as readonly string[],
+            }
+          );
+
+          assert.strictEqual(statusCode, 200);
+          assert.deepStrictEqual(receivedHeaders?.['content-length'], ['0']);
+          assert.deepStrictEqual(receivedHeaders?.['x-test'], ['one', 'two']);
+          assert.deepStrictEqual(receivedHeaders?.cookie, ['a=1; b=2']);
+
+          const [incomingSpan, outgoingSpan] =
+            memoryExporter.getFinishedSpans();
+          assert.strictEqual(incomingSpan.kind, SpanKind.SERVER);
+          assert.strictEqual(outgoingSpan.kind, SpanKind.CLIENT);
+          assert.strictEqual(
+            incomingSpan.parentSpanContext?.spanId,
+            outgoingSpan.spanContext().spanId
+          );
+          assert.strictEqual(
+            outgoingSpan.attributes[ATTR_USER_AGENT_ORIGINAL],
+            'test/1.0'
+          );
+        });
+      }
+
+      it('should send and capture headers replaced by the outgoing span hook', async () => {
+        const config = instrumentation.getConfig();
+        instrumentation.setConfig({
+          ...config,
+          startOutgoingSpanHook: options => {
+            options.headers = { 'User-Agent': 'hook/1.0' };
+            return {};
+          },
+        });
+        try {
+          const { statusCode } = await httpRequest.get(
+            `${protocol}://${hostname}:${serverPort}`,
+            { headers: { 'User-Agent': 'original/1.0' } }
+          );
+          assert.strictEqual(statusCode, 200);
+
+          const [incomingSpan, outgoingSpan] =
+            memoryExporter.getFinishedSpans();
+          assert.strictEqual(incomingSpan.kind, SpanKind.SERVER);
+          assert.strictEqual(outgoingSpan.kind, SpanKind.CLIENT);
+          assert.strictEqual(
+            incomingSpan.parentSpanContext?.spanId,
+            outgoingSpan.spanContext().spanId
+          );
+          for (const span of [incomingSpan, outgoingSpan]) {
+            assert.strictEqual(
+              span.attributes[ATTR_USER_AGENT_ORIGINAL],
+              'hook/1.0'
+            );
+          }
+        } finally {
+          instrumentation.setConfig(config);
+        }
+      });
+
+      for (const [name, headers] of [
+        ['a numeric header name', ['Host', hostname, 5, 'a']],
+        ['an odd number of entries', ['Host', hostname, 'X']],
+        ['an incomplete header pair', [['Host', hostname], ['X']]],
+        ['an undefined entry in a header value array', ['X', [undefined]]],
+        [
+          'an undefined propagation header value',
+          ['Host', hostname, DummyPropagation.SPAN_CONTEXT_KEY, undefined],
+        ],
+        [
+          'an invalid propagation header value',
+          ['Host', hostname, DummyPropagation.SPAN_CONTEXT_KEY, '\u0000'],
+        ],
+      ] as const) {
+        it(`should preserve the Node.js error for ${name}`, () => {
+          const options: RequestOptions = {
+            hostname,
+            port: serverPort,
+            headers: Object.freeze(headers) as RequestOptions['headers'],
+          };
+
+          let nodeError: unknown;
+          assert.throws(
+            () => uninstrumentedRequest(options).end(),
+            (error: unknown) => {
+              nodeError = error;
+              return true;
+            }
+          );
+          assert.ok(nodeError instanceof Error);
+          assert.throws(() => http.request(options).end(), nodeError);
+        });
+      }
 
       it('should respect HTTP_ROUTE', async () => {
         await httpRequest.get(

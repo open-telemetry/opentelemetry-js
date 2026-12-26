@@ -11,7 +11,11 @@ import * as assert from 'assert';
 import type { ReadableLogRecord } from '@opentelemetry/sdk-logs';
 import { SeverityNumber } from '@opentelemetry/api';
 import type { Encoder } from '../src/common/utils';
-import { JSON_ENCODER, PROTOBUF_ENCODER } from '../src/common/utils';
+import {
+  JSON_ENCODER,
+  MAX_JSON_RESPONSE_SIZE,
+  PROTOBUF_ENCODER,
+} from '../src/common/utils';
 import { toBase64 } from './utils';
 import * as signals from '../test/generated/signals';
 import type { IExportLogsServiceRequest } from '../src/logs/internal-types';
@@ -633,6 +637,42 @@ describe('Logs', () => {
     it('does not throw when deserializing an empty response', () => {
       assert.doesNotThrow(() =>
         JsonLogsSerializer.deserializeResponse(new Uint8Array([]))
+      );
+    });
+
+    it('deserializes a response at the size limit', () => {
+      const overhead = JSON.stringify({
+        partialSuccess: { errorMessage: '' },
+      }).length;
+      const expectedResponse = {
+        partialSuccess: {
+          errorMessage: 'a'.repeat(MAX_JSON_RESPONSE_SIZE - overhead),
+        },
+      };
+      const encoder = new TextEncoder();
+      const encodedResponse = encoder.encode(JSON.stringify(expectedResponse));
+      assert.strictEqual(encodedResponse.length, MAX_JSON_RESPONSE_SIZE);
+
+      assert.deepStrictEqual(
+        JsonLogsSerializer.deserializeResponse(encodedResponse),
+        expectedResponse
+      );
+    });
+
+    it('does not parse a response above the size limit', () => {
+      // well-formed, so that its size is the only reason to ignore it
+      const oversizedResponse = {
+        partialSuccess: {
+          errorMessage: 'a'.repeat(MAX_JSON_RESPONSE_SIZE),
+        },
+      };
+      const encoder = new TextEncoder();
+      const encodedResponse = encoder.encode(JSON.stringify(oversizedResponse));
+
+      assert.deepStrictEqual(
+        JsonLogsSerializer.deserializeResponse(encodedResponse),
+        {},
+        'Oversized response should result in an empty object being returned'
       );
     });
   });
