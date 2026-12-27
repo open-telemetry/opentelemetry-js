@@ -128,47 +128,58 @@ export class ObservableRegistry {
   }
 
   private _observeCallbacks(observationTime: HrTime, timeoutMillis?: number) {
-    return this._callbacks.map(async ({ callback, instrument }) => {
-      const observableResult = new ObservableResultImpl(
-        instrument._descriptor.name,
-        instrument._descriptor.valueType
-      );
-      let callPromise: Promise<void> = Promise.resolve(
-        callback(observableResult)
-      );
-      if (timeoutMillis != null) {
-        callPromise = callWithTimeout(callPromise, timeoutMillis);
-      }
-      await callPromise;
-      instrument._metricStorages.forEach(metricStorage => {
-        metricStorage.record(observableResult._buffer, observationTime);
+    return this._callbacks
+      .filter(({ instrument }) => instrument._metricStorages.length > 0)
+      .map(async ({ callback, instrument }) => {
+        const observableResult = new ObservableResultImpl(
+          instrument._descriptor.name,
+          instrument._descriptor.valueType
+        );
+        let callPromise: Promise<void> = Promise.resolve(
+          callback(observableResult)
+        );
+        if (timeoutMillis != null) {
+          callPromise = callWithTimeout(callPromise, timeoutMillis);
+        }
+        await callPromise;
+        instrument._metricStorages.forEach(metricStorage => {
+          metricStorage.record(observableResult._buffer, observationTime);
+        });
       });
-    });
   }
 
   private _observeBatchCallbacks(
     observationTime: HrTime,
     timeoutMillis?: number
   ) {
-    return this._batchCallbacks.map(async ({ callback, instruments }) => {
-      const observableResult = new BatchObservableResultImpl();
-      let callPromise: Promise<void> = Promise.resolve(
-        callback(observableResult)
-      );
-      if (timeoutMillis != null) {
-        callPromise = callWithTimeout(callPromise, timeoutMillis);
-      }
-      await callPromise;
-      instruments.forEach(instrument => {
-        const buffer = observableResult._buffer.get(instrument);
-        if (buffer == null) {
-          return;
+    return this._batchCallbacks
+      .filter(({ instruments }) => {
+        for (const instrument of instruments) {
+          if (instrument._metricStorages.length > 0) {
+            return true;
+          }
         }
-        instrument._metricStorages.forEach(metricStorage => {
-          metricStorage.record(buffer, observationTime);
+        return false;
+      })
+      .map(async ({ callback, instruments }) => {
+        const observableResult = new BatchObservableResultImpl();
+        let callPromise: Promise<void> = Promise.resolve(
+          callback(observableResult)
+        );
+        if (timeoutMillis != null) {
+          callPromise = callWithTimeout(callPromise, timeoutMillis);
+        }
+        await callPromise;
+        instruments.forEach(instrument => {
+          const buffer = observableResult._buffer.get(instrument);
+          if (buffer == null) {
+            return;
+          }
+          instrument._metricStorages.forEach(metricStorage => {
+            metricStorage.record(buffer, observationTime);
+          });
         });
       });
-    });
   }
 
   private _findCallback(
