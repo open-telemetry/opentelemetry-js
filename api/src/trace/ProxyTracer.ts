@@ -22,9 +22,9 @@ export class ProxyTracer implements Tracer {
   private _delegate?: Tracer;
   private _provider: TracerDelegator;
   public readonly name: string;
-  public readonly version?: string;
+  public readonly version?: string | undefined;
   /** @since 1.1.0 */
-  public readonly options?: TracerOptions;
+  public readonly options?: TracerOptions | undefined;
 
   constructor(
     provider: TracerDelegator,

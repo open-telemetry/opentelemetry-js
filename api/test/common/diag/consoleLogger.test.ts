@@ -135,7 +135,7 @@ describe('DiagConsoleLogger', function () {
 
       savedMethodKeys.forEach(cName => {
         it(`should log ${fName} message even when saved original doesn't have ${cName} before construction`, function () {
-          _originalConsoleMethods[cName] = undefined;
+          delete _originalConsoleMethods[cName];
           const consoleLogger: any = new DiagConsoleLogger();
           consoleLogger[fName](`${fName} called %s`, 'param1');
           if (cName !== expectedConsoleMap[fName]) {
@@ -150,7 +150,7 @@ describe('DiagConsoleLogger', function () {
 
         it(`should log ${fName} message even when saved original doesn't have ${cName} after construction`, function () {
           const consoleLogger: any = new DiagConsoleLogger();
-          _originalConsoleMethods[cName] = undefined;
+          delete _originalConsoleMethods[cName];
           consoleLogger[fName](`${fName} called %s`, 'param1');
           if (cName !== expectedConsoleMap[fName]) {
             assert.deepStrictEqual(calledArgs[cName], null);
@@ -168,7 +168,7 @@ describe('DiagConsoleLogger', function () {
       it(`should fall back to live console when saved originals are empty for ${fName}`, function () {
         // Clear all saved originals
         savedMethodKeys.forEach(key => {
-          _originalConsoleMethods[key] = undefined;
+          delete _originalConsoleMethods[key];
         });
         // Set up live console tracking
         const liveCalledArgs: any = {};
@@ -194,7 +194,7 @@ describe('DiagConsoleLogger', function () {
       diagLoggerFunctions.forEach(fName => {
         it(`should not throw even when both saved originals and console are not supported for ${fName} call`, function () {
           savedMethodKeys.forEach(key => {
-            _originalConsoleMethods[key] = undefined;
+            delete _originalConsoleMethods[key];
           });
           // eslint-disable-next-line no-global-assign
           (console as any) = undefined;
@@ -205,7 +205,7 @@ describe('DiagConsoleLogger', function () {
         it(`should not throw even when both saved originals and console are disabled after construction for ${fName} call`, function () {
           const consoleLogger: any = new DiagConsoleLogger();
           savedMethodKeys.forEach(key => {
-            _originalConsoleMethods[key] = undefined;
+            delete _originalConsoleMethods[key];
           });
           // eslint-disable-next-line no-global-assign
           (console as any) = undefined;
@@ -224,7 +224,7 @@ describe('DiagConsoleLogger', function () {
 
           const consoleLogger = new DiagConsoleLogger();
           savedMethodKeys.forEach(key => {
-            _originalConsoleMethods[key] = undefined;
+            delete _originalConsoleMethods[key];
           });
           // eslint-disable-next-line no-global-assign
           (console as any) = invalidConsole;
@@ -242,7 +242,7 @@ describe('DiagConsoleLogger', function () {
           };
 
           savedMethodKeys.forEach(key => {
-            _originalConsoleMethods[key] = undefined;
+            delete _originalConsoleMethods[key];
           });
           // eslint-disable-next-line no-global-assign
           (console as any) = invalidConsole;

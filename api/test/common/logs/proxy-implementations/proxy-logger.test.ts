@@ -28,6 +28,16 @@ describe('ProxyLogger', () => {
       const logger = provider.getLogger('test');
       assert.ok(logger instanceof ProxyLogger);
     });
+
+    it('should allow undefined version and options', () => {
+      const fromProvider = provider.getLogger('test') as ProxyLogger;
+      assert.strictEqual(fromProvider.version, undefined);
+      assert.strictEqual(fromProvider.options, undefined);
+
+      const direct = new ProxyLogger(provider, 'test', undefined, undefined);
+      assert.strictEqual(direct.version, undefined);
+      assert.strictEqual(direct.options, undefined);
+    });
   });
 
   describe('when delegate is set before getLogger', () => {

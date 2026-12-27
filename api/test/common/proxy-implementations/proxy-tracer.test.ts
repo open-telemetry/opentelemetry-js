@@ -30,6 +30,16 @@ describe('ProxyTracer', function () {
       assert.ok(tracer instanceof ProxyTracer);
     });
 
+    it('should allow undefined version and options', function () {
+      const fromProvider = provider.getTracer('test') as ProxyTracer;
+      assert.strictEqual(fromProvider.version, undefined);
+      assert.strictEqual(fromProvider.options, undefined);
+
+      const direct = new ProxyTracer(provider, 'test', undefined, undefined);
+      assert.strictEqual(direct.version, undefined);
+      assert.strictEqual(direct.options, undefined);
+    });
+
     it('startSpan should return Noop Spans', function () {
       const tracer = provider.getTracer('test');
 
