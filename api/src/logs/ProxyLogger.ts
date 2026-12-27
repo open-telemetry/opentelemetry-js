@@ -15,8 +15,8 @@ export class ProxyLogger implements Logger {
   private _delegate?: Logger;
   private _provider: LoggerDelegator;
   public readonly name: string;
-  public readonly version?: string;
-  public readonly options?: LoggerOptions;
+  public readonly version?: string | undefined;
+  public readonly options?: LoggerOptions | undefined;
 
   constructor(
     provider: LoggerDelegator,
