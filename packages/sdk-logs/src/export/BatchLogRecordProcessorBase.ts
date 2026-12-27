@@ -241,45 +241,61 @@ export abstract class BatchLogRecordProcessorBase<
     // into a local because `_exportOneBatch` may null out `this._currentExport`
     // from its completion handler while we are awaiting below.
     const inFlight = this._currentExport;
-    if (inFlight !== null) {
-      // speed up execution for current export
-      await this._exporter.forceFlush();
-      await inFlight.exportCompleted;
-      this._currentExport = null;
-    }
-
-    // Now flush all batches sequentially to avoid race conditions
-    while (toFlush.length > 0) {
-      let batch;
-      if (toFlush.length <= this._maxExportBatchSize) {
-        batch = toFlush;
-        toFlush = [];
-      } else {
-        batch = toFlush.splice(0, this._maxExportBatchSize);
-      }
-
-      const exportOp = new ExportOperation(
-        this._exporter,
-        batch,
-        this._exportTimeoutMillis,
-        this._metrics
-      );
-      this._currentExport = exportOp;
-
-      // await export scheduled, then force flush exporter to speed up export
-      try {
-        await exportOp.exportScheduled;
+    try {
+      if (inFlight !== null) {
+        // speed up execution for current export
         await this._exporter.forceFlush();
-        await exportOp.exportCompleted;
-      } catch (e) {
-        globalErrorHandler(e);
-      } finally {
+        await inFlight.exportCompleted;
         this._currentExport = null;
       }
-    }
 
-    this._flushing = false;
-    this._maybeStartTimer();
+      // Now flush all batches sequentially to avoid race conditions
+      while (toFlush.length > 0) {
+        let batch;
+        if (toFlush.length <= this._maxExportBatchSize) {
+          batch = toFlush;
+          toFlush = [];
+        } else {
+          batch = toFlush.splice(0, this._maxExportBatchSize);
+        }
+
+        const exportOp = new ExportOperation(
+          this._exporter,
+          batch,
+          this._exportTimeoutMillis,
+          this._metrics
+        );
+        this._currentExport = exportOp;
+
+        // await export scheduled, then force flush exporter to speed up export
+        try {
+          await exportOp.exportScheduled;
+          await this._exporter.forceFlush();
+          await exportOp.exportCompleted;
+        } catch (e) {
+          globalErrorHandler(e);
+        } finally {
+          this._currentExport = null;
+        }
+      }
+    } catch (e) {
+      if (toFlush.length > 0) {
+        // Restore un-flushed records ahead of newly emitted ones without
+        // exceeding maxQueueSize.
+        const available = this._maxQueueSize - this._finishedLogRecords.length;
+        if (available > 0) {
+          const restored =
+            toFlush.length > available
+              ? toFlush.slice(toFlush.length - available)
+              : toFlush;
+          this._finishedLogRecords = restored.concat(this._finishedLogRecords);
+        }
+      }
+      throw e;
+    } finally {
+      this._flushing = false;
+      this._maybeStartTimer();
+    }
   }
 
   /**

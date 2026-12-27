@@ -934,4 +934,59 @@ describe('BatchLogRecordProcessorBase', () => {
       );
     });
   });
+
+  describe('forceFlush recovery', () => {
+    it('should reset flushing state and preserve buffered logs if exporter.forceFlush rejects while an export is in flight', async () => {
+      const processor = new BatchLogRecordProcessor({
+        exporter,
+        maxExportBatchSize: 1,
+        maxQueueSize: 10,
+        scheduledDelayMillis: 5000,
+      });
+
+      const { resolve: firstExportStarted, promise: firstStartedPromise } =
+        withResolvers<void>();
+      const { resolve: finishFirstExport, promise: firstExportPromise } =
+        withResolvers<ExportResult>();
+
+      const exportedBodies: unknown[] = [];
+      sinon
+        .stub(exporter, 'export')
+        .onFirstCall()
+        .callsFake((logs, cb) => {
+          exportedBodies.push(...logs.map(l => l.body));
+          firstExportStarted();
+          firstExportPromise.then(result => cb(result));
+        })
+        .callsFake((logs, cb) => {
+          exportedBodies.push(...logs.map(l => l.body));
+          cb({ code: ExportResultCode.SUCCESS });
+        });
+
+      const flushError = new Error('transient flush error');
+      sinon
+        .stub(exporter, 'forceFlush')
+        .onFirstCall()
+        .rejects(flushError)
+        .resolves();
+
+      const firstRecord = createLogRecord();
+      firstRecord.setBody('first');
+      processor.onEmit(firstRecord);
+      await firstStartedPromise;
+
+      const secondRecord = createLogRecord();
+      secondRecord.setBody('second');
+      processor.onEmit(secondRecord);
+
+      await assert.rejects(() => processor.forceFlush(), flushError);
+
+      // Finish the in-flight export, then retry forceFlush.
+      finishFirstExport({ code: ExportResultCode.SUCCESS });
+      await processor.forceFlush();
+
+      assert.deepStrictEqual(exportedBodies, ['first', 'second']);
+      await processor.shutdown();
+    });
+  });
 });
