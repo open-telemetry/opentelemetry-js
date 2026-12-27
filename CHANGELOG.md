@@ -17,6 +17,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
+* fix(sdk-logs): reset flushing state and preserve logs when in-flight forceFlush rejects [#7524](https://github.com/open-telemetry/opentelemetry-js/pull/7524) @mahdikarray
+
 ### :books: Documentation
 
 ### :house: Internal
