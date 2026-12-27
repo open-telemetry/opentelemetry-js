@@ -1174,6 +1174,7 @@ describe('FetchTransport', function () {
       // assert
       assert.strictEqual(result.status, 'success');
       const requestInit = fetchStub.firstCall.args[1] as RequestInit;
+      assert.ok(requestInit.body instanceof Uint8Array);
       assert.deepStrictEqual(await gunzip(requestInit.body), testPayload);
       const headers = new Headers(requestInit.headers);
       assert.strictEqual(headers.get('Content-Encoding'), 'gzip');
