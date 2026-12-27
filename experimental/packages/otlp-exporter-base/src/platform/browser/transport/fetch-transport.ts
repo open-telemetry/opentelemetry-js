@@ -58,7 +58,7 @@ export interface FetchTransportParameters {
 class FetchTransport implements IExporterTransport {
   private _parameters: FetchTransportParameters;
   private _compression: SupportedCompression | 'none';
-  private _compressedBodyByData = new WeakMap<Uint8Array, Blob>();
+  private _compressedBodyByData = new WeakMap<Uint8Array, Uint8Array>();
 
   constructor(parameters: FetchTransportParameters) {
     this._parameters = parameters;
@@ -101,7 +101,7 @@ class FetchTransport implements IExporterTransport {
       fetchApi = fetchApi.__original;
     }
 
-    const requestSize = compressed ? compressed.size : data.byteLength;
+    const requestSize = body.byteLength;
 
     // Determine if we can use keepalive based on cumulative browser limits.
     // We must check BEFORE adding to pending totals to avoid exceeding limits.
@@ -225,7 +225,7 @@ class FetchTransport implements IExporterTransport {
     data: Uint8Array,
     format: CompressionFormat,
     signal: AbortSignal
-  ): Promise<Blob | undefined> {
+  ): Promise<Uint8Array | undefined> {
     const cached = this._compressedBodyByData.get(data);
     if (cached) {
       return cached;
@@ -346,7 +346,7 @@ async function compressWithCompressionStream(
   data: Uint8Array,
   format: CompressionFormat,
   signal: AbortSignal
-): Promise<Blob> {
+): Promise<Uint8Array> {
   // Read with `pipeTo`: `Response.arrayBuffer()` waits for a task in some
   // engines, which never runs once the page unloads.
   const chunks: Uint8Array[] = [];
@@ -365,5 +365,16 @@ async function compressWithCompressionStream(
       }),
       { signal }
     );
-  return new Blob(chunks);
+  // Bytes, not a `Blob`: Chromium asks another process for a `Blob`'s size
+  // before sending, and navigation during that wait cancels a non-keepalive
+  // request.
+  const body = new Uint8Array(
+    chunks.reduce((length, chunk) => length + chunk.byteLength, 0)
+  );
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body;
 }
