@@ -19,6 +19,7 @@ import { MultiMetricStorage } from './MultiWritableMetricStorage';
 import { ObservableRegistry } from './ObservableRegistry';
 import { SyncMetricStorage } from './SyncMetricStorage';
 import type { Accumulation, Aggregator } from '../aggregator/types';
+import { DropAggregator } from '../aggregator/Drop';
 import type { IAttributesProcessor } from '../view/AttributesProcessor';
 import type { MetricStorage } from './MetricStorage';
 
@@ -119,7 +120,8 @@ export class MeterSharedState {
       descriptor,
       this._instrumentationScope
     );
-    let storages = views.map(view => {
+    const storages: R[] = [];
+    for (const view of views) {
       const viewDescriptor = createInstrumentDescriptorWithView(
         view,
         descriptor
@@ -129,9 +131,13 @@ export class MeterSharedState {
           viewDescriptor
         );
       if (compatibleStorage != null) {
-        return compatibleStorage;
+        storages.push(compatibleStorage);
+        continue;
       }
       const aggregator = view.aggregation.createAggregator(viewDescriptor);
+      if (aggregator instanceof DropAggregator) {
+        continue;
+      }
       const viewStorage = new MetricStorageType(
         viewDescriptor,
         aggregator,
@@ -140,40 +146,41 @@ export class MeterSharedState {
         view.aggregationCardinalityLimit
       ) as R;
       this.metricStorageRegistry.register(viewStorage);
-      return viewStorage;
-    });
+      storages.push(viewStorage);
+    }
 
     // Fallback to the per-collector aggregations if no view is configured for the instrument.
-    if (storages.length === 0) {
+    if (views.length === 0) {
       const perCollectorAggregations =
         this._meterProviderSharedState.selectAggregations(descriptor.type);
-      const collectorStorages = perCollectorAggregations.map(
-        ([collector, aggregation]) => {
-          const compatibleStorage =
-            this.metricStorageRegistry.findOrUpdateCompatibleCollectorStorage<R>(
-              collector,
-              descriptor
-            );
-          if (compatibleStorage != null) {
-            return compatibleStorage;
-          }
-
-          const aggregator = aggregation.createAggregator(descriptor);
-          const cardinalityLimit = collector.selectCardinalityLimit(
-            descriptor.type
+      for (const [collector, aggregation] of perCollectorAggregations) {
+        const compatibleStorage =
+          this.metricStorageRegistry.findOrUpdateCompatibleCollectorStorage<R>(
+            collector,
+            descriptor
           );
-          const storage = new MetricStorageType(
-            descriptor,
-            aggregator,
-            undefined,
-            [collector],
-            cardinalityLimit
-          ) as R;
-          this.metricStorageRegistry.registerForCollector(collector, storage);
-          return storage;
+        if (compatibleStorage != null) {
+          storages.push(compatibleStorage);
+          continue;
         }
-      );
-      storages = storages.concat(collectorStorages);
+
+        const aggregator = aggregation.createAggregator(descriptor);
+        if (aggregator instanceof DropAggregator) {
+          continue;
+        }
+        const cardinalityLimit = collector.selectCardinalityLimit(
+          descriptor.type
+        );
+        const storage = new MetricStorageType(
+          descriptor,
+          aggregator,
+          undefined,
+          [collector],
+          cardinalityLimit
+        ) as R;
+        this.metricStorageRegistry.registerForCollector(collector, storage);
+        storages.push(storage);
+      }
     }
 
     return storages;

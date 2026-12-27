@@ -94,7 +94,7 @@ describe('MeterSharedState', () => {
     it('should register metric storages with the collector', () => {
       const reader = new TestMetricReader({
         aggregationSelector: (instrumentType: InstrumentType) => {
-          return { type: AggregationType.DROP };
+          return { type: AggregationType.SUM };
         },
       });
       const readerAggregationSelectorSpy = sinon.spy(
@@ -146,11 +146,7 @@ describe('MeterSharedState', () => {
         meterSharedState.metricStorageRegistry.getStorages(collectors[1]);
 
       // Should select aggregation with the metric reader.
-      assert.strictEqual(metricStorages.length, 1);
-      assert.strictEqual(
-        metricStorages[0].getInstrumentDescriptor().name,
-        'test-counter'
-      );
+      assert.strictEqual(metricStorages.length, 0);
 
       assert.strictEqual(metricStorages2.length, 1);
       assert.strictEqual(
@@ -355,6 +351,91 @@ describe('MeterSharedState', () => {
         sleep(1).then(() => metricCollectors[0].collect().then(verifyResult)),
       ]);
       assert.strictEqual(observableCalledCount, 6);
+    });
+
+    it('should not invoke observable callback when configured with drop aggregation', async () => {
+      const { metricCollectors, meter } = setupInstruments([
+        {
+          instrumentName: 'test',
+          aggregation: { type: AggregationType.DROP },
+        },
+      ]);
+
+      let observableCalledCount = 0;
+      const observableCounter = meter.createObservableCounter('test');
+      observableCounter.addCallback(observableResult => {
+        observableCalledCount++;
+        observableResult.observe(1);
+      });
+
+      await Promise.all(metricCollectors.map(collector => collector.collect()));
+      assert.strictEqual(observableCalledCount, 0);
+    });
+
+    it('should invoke observable callback when at least one view is not drop', async () => {
+      const { metricCollectors, meter } = setupInstruments([
+        {
+          name: 'dropped',
+          instrumentName: 'test',
+          aggregation: { type: AggregationType.DROP },
+        },
+        {
+          name: 'kept',
+          instrumentName: 'test',
+          aggregation: { type: AggregationType.SUM },
+        },
+      ]);
+
+      let observableCalledCount = 0;
+      const observableCounter = meter.createObservableCounter('test');
+      observableCounter.addCallback(observableResult => {
+        observableCalledCount++;
+        observableResult.observe(1);
+      });
+
+      await Promise.all(metricCollectors.map(collector => collector.collect()));
+      assert.strictEqual(observableCalledCount, 2);
+    });
+
+    it('should skip batch observable callback only when all instruments are dropped', async () => {
+      const { metricCollectors, meter } = setupInstruments([
+        {
+          instrumentName: 'dropped-1',
+          aggregation: { type: AggregationType.DROP },
+        },
+        {
+          instrumentName: 'dropped-2',
+          aggregation: { type: AggregationType.DROP },
+        },
+      ]);
+
+      const dropped1 = meter.createObservableCounter('dropped-1');
+      const dropped2 = meter.createObservableCounter('dropped-2');
+      const kept = meter.createObservableCounter('kept');
+
+      let droppedBatchCalls = 0;
+      meter.addBatchObservableCallback(
+        observableResult => {
+          droppedBatchCalls++;
+          observableResult.observe(dropped1, 1);
+          observableResult.observe(dropped2, 2);
+        },
+        [dropped1, dropped2]
+      );
+
+      let mixedBatchCalls = 0;
+      meter.addBatchObservableCallback(
+        observableResult => {
+          mixedBatchCalls++;
+          observableResult.observe(dropped1, 1);
+          observableResult.observe(kept, 3);
+        },
+        [dropped1, kept]
+      );
+
+      await Promise.all(metricCollectors.map(collector => collector.collect()));
+      assert.strictEqual(droppedBatchCalls, 0);
+      assert.strictEqual(mixedBatchCalls, 2);
     });
   });
 });
