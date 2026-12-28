@@ -17,6 +17,6 @@
   },
   "devDependencies": {
     "@types/node": "22.15.35",
-    "ts-node": "^10.9.1"
+    "ts-node": "10.9.2"
   }
 }
