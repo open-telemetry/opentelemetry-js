@@ -9,11 +9,15 @@ All notable changes to this project will be documented in this file.
 
 ### :rocket: Features
 
+* perf(api): register the tracer provider directly to avoid forwarding tracer lookups [#7204](https://github.com/open-telemetry/opentelemetry-js/pull/7204) @jpdefo
+
 ### :bug: Bug Fixes
 
 ### :books: Documentation
 
 ### :house: Internal
+
+* perf(api): build `Baggage#getAllEntries` with a `for...of` loop instead of `Array.from` [#7433](https://github.com/open-telemetry/opentelemetry-js/pull/7433) @daniellockyer
 
 ## 1.10.0
 

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { Attributes } from '@opentelemetry/api';
 import * as assert from 'assert';
 import {
   AddAttributeDecision,
@@ -188,6 +189,119 @@ describe('attributes', () => {
     }
   });
 
+  describe('attribute value depth limit', () => {
+    const DEPTH_LIMIT = 64;
+
+    // Returns `levels` nested arrays (`[[[...]]]`) or objects (`{a:{a:{...}}}`)
+    // with `leaf` as the only entry of the innermost one.
+    function nest(
+      kind: 'array' | 'object',
+      levels: number,
+      leaf?: unknown
+    ): any {
+      let val = leaf;
+      for (let i = 0; i < levels; i++) {
+        if (kind === 'array') {
+          val = val === undefined ? [] : [val];
+        } else {
+          val = val === undefined ? {} : { a: val };
+        }
+      }
+      return val;
+    }
+
+    // Returns the value `levels` levels into `val`.
+    function descend(val: any, levels: number): unknown {
+      for (let i = 0; i < levels; i++) {
+        val = Array.isArray(val) ? val[0] : val.a;
+      }
+      return val;
+    }
+
+    for (const kind of ['array', 'object'] as const) {
+      it(`keeps ${kind}s nested up to the limit`, () => {
+        const value = nest(kind, DEPTH_LIMIT, 'leaf');
+        assert.equal(isAnyValue(value), true);
+
+        const { attributes, droppedAttributesCount } = cleanAttributes(
+          { value },
+          NO_ATTR_LIMITS
+        );
+        assert.deepStrictEqual(attributes, { value });
+        assert.equal(droppedAttributesCount, 0);
+      });
+
+      it(`replaces ${kind}s nested deeper than the limit with null`, () => {
+        const value = nest(kind, DEPTH_LIMIT + 1, 'leaf');
+        const expected = nest(kind, DEPTH_LIMIT, null);
+        assert.equal(isAnyValue(value), true);
+
+        const { attributes, droppedAttributesCount } = cleanAttributes(
+          { value },
+          NO_ATTR_LIMITS
+        );
+        assert.deepStrictEqual(attributes, { value: expected });
+        assert.equal(droppedAttributesCount, 0);
+
+        const added: Attributes = {};
+        const decision = maybeAddAttribute({
+          key: 'value',
+          value,
+          attributes: added,
+          limits: NO_ATTR_LIMITS,
+          currentAttributesCount: 0,
+        });
+        assert.equal(decision, AddAttributeDecision.ADD_NEW);
+        assert.deepStrictEqual(added, { value: expected });
+      });
+
+      it(`does not overflow the stack on very deeply nested ${kind}s`, () => {
+        // Far more levels than fit on the call stack with one or more frames
+        // per level.
+        const value = nest(kind, 200_000);
+        assert.equal(isAnyValue(value), true);
+
+        const { attributes, droppedAttributesCount } = cleanAttributes(
+          { value, other: 'kept' },
+          NO_ATTR_LIMITS
+        );
+        assert.equal(droppedAttributesCount, 0);
+        assert.strictEqual(attributes?.other, 'kept');
+        assert.strictEqual(descend(attributes?.value, DEPTH_LIMIT), null);
+
+        const added: Attributes = {};
+        const decision = maybeAddAttribute({
+          key: 'value',
+          value,
+          attributes: added,
+          limits: NO_ATTR_LIMITS,
+          currentAttributesCount: 0,
+        });
+        assert.equal(decision, AddAttributeDecision.ADD_NEW);
+        assert.strictEqual(descend(added.value, DEPTH_LIMIT), null);
+      });
+    }
+
+    it('keeps scalars and byte arrays at the deepest level', () => {
+      const bytes = new Uint8Array([1, 2, 3]);
+      const value = nest('array', DEPTH_LIMIT - 1, [1, 'two', true, bytes]);
+      const { attributes } = cleanAttributes({ value }, NO_ATTR_LIMITS);
+      assert.deepStrictEqual(attributes, { value });
+    });
+
+    it('still rejects invalid values and cycles within the limit', () => {
+      assert.equal(isAnyValue(nest('array', DEPTH_LIMIT, () => {})), false);
+      assert.equal(isAnyValue(nest('object', DEPTH_LIMIT, 1n)), false);
+      assert.equal(
+        isAnyValue(nest('array', DEPTH_LIMIT - 1, new Date())),
+        false
+      );
+      const circle: any = nest('array', DEPTH_LIMIT - 1);
+      (descend(circle, DEPTH_LIMIT - 2) as unknown[]).push(circle);
+      assert.equal(isAnyValue(circle), false);
+    });
+  });
+
   describe('isSimpleAttributeValue', () => {
     for (const [k, v] of Object.entries(attrTypesSimple)) {
       it(`${k} -> true`, () => {
@@ -319,6 +433,32 @@ describe('attributes', () => {
         arr: [1, 2, 3, 4, 5],
         obj: { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6 },
       });
+      assert.equal(droppedAttributesCount, 0);
+    });
+
+    it('applies attributeValueLengthLimit at the boundary', () => {
+      const { attributes, droppedAttributesCount } = cleanAttributes(
+        { short: 'ab', exact: 'abc', long: 'abcd', num: 123456, bool: true },
+        { attributeCountLimit: Infinity, attributeValueLengthLimit: 3 }
+      );
+
+      assert.deepStrictEqual(attributes, {
+        short: 'ab',
+        exact: 'abc',
+        long: 'abc',
+        num: 123456,
+        bool: true,
+      });
+      assert.equal(droppedAttributesCount, 0);
+    });
+
+    it('ignores a non-positive attributeValueLengthLimit', () => {
+      const { attributes, droppedAttributesCount } = cleanAttributes(
+        { str: 'abcdef' },
+        { attributeCountLimit: Infinity, attributeValueLengthLimit: 0 }
+      );
+
+      assert.deepStrictEqual(attributes, { str: 'abcdef' });
       assert.equal(droppedAttributesCount, 0);
     });
   });
@@ -491,6 +631,49 @@ describe('attributes', () => {
 
       assert.deepStrictEqual(attributes, { a: 1, b: 'eggs' });
       assert.equal(decision, AddAttributeDecision.ADD_OVERWRITE_EXISTING);
+    });
+
+    it('applies attributeValueLengthLimit to strings', () => {
+      const attributes: Attributes = {};
+      const limits = { attributeCountLimit: 10, attributeValueLengthLimit: 3 };
+      for (const [key, value] of Object.entries({
+        short: 'ab',
+        exact: 'abc',
+        long: 'abcdef',
+        num: 123456,
+        bool: true,
+      })) {
+        const decision = maybeAddAttribute({
+          key,
+          value,
+          attributes,
+          limits,
+          currentAttributesCount: Object.keys(attributes).length,
+        });
+        assert.equal(decision, AddAttributeDecision.ADD_NEW);
+      }
+
+      assert.deepStrictEqual(attributes, {
+        short: 'ab',
+        exact: 'abc',
+        long: 'abc',
+        num: 123456,
+        bool: true,
+      });
+    });
+
+    it('ignores a non-positive attributeValueLengthLimit', () => {
+      const attributes: Attributes = {};
+      const decision = maybeAddAttribute({
+        key: 'str',
+        value: 'abcdef',
+        attributes,
+        limits: { attributeCountLimit: 10, attributeValueLengthLimit: 0 },
+        currentAttributesCount: 0,
+      });
+
+      assert.deepStrictEqual(attributes, { str: 'abcdef' });
+      assert.equal(decision, AddAttributeDecision.ADD_NEW);
     });
   });
 

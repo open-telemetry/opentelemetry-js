@@ -25,7 +25,7 @@ import { TestRecordOnlySampler } from './TestRecordOnlySampler';
 import { TestTracingSpanExporter } from './TestTracingSpanExporter';
 import { TestStackContextManager } from './TestStackContextManager';
 import { resourceFromAttributes } from '@opentelemetry/resources';
-import { TestMetricReader, withResolvers } from '../util';
+import { isSettledAfterTick, TestMetricReader, withResolvers } from '../util';
 
 function createSampledSpan(spanName: string): Span {
   const tracer = new TracerProvider({
@@ -432,6 +432,41 @@ describe('BatchSpanProcessorBase', () => {
           processor.onStart(span, ROOT_CONTEXT);
           processor.onEnd(span);
         }
+      });
+
+      it('should wait for every batch when one fails', async () => {
+        const failure = new Error('export failed');
+        const slow = withResolvers<void>();
+        sinon
+          .stub(exporter, 'export')
+          .onFirstCall()
+          .callsFake((_, callback) => {
+            setTimeout(() =>
+              callback({ code: ExportResultCode.FAILED, error: failure })
+            );
+          })
+          .onSecondCall()
+          .callsFake((_, callback) => {
+            void slow.promise.then(() =>
+              callback({ code: ExportResultCode.SUCCESS })
+            );
+          });
+
+        const batchProcessor = new BatchSpanProcessor({
+          exporter,
+          maxExportBatchSize: 1,
+        });
+        // Buffer directly: onEnd would export each span as soon as the batch
+        // is full, but this test needs two batches flushed concurrently.
+        batchProcessor['_finishedSpans'].push(
+          createSampledSpan('fails'),
+          createSampledSpan('slow')
+        );
+        const flush = batchProcessor.forceFlush();
+
+        assert.strictEqual(await isSettledAfterTick(flush), false);
+        slow.resolve();
+        await assert.rejects(flush, error => error === failure);
       });
 
       it('should wait for pending resource on flush', async () => {

@@ -28,6 +28,7 @@ import {
   createPropagatorFromOptsAndEnv,
   createResourceFromOptsAndEnv,
   createSamplerFromEnv,
+  createSpanLimitsFromEnv,
 } from '../src/create-from-env';
 
 function clearOTelEnv() {
@@ -57,6 +58,52 @@ describe('create-from-env', () => {
   afterEach(function () {
     clearOTelEnv();
     sinon.restore();
+  });
+
+  describe('createSpanLimitsFromEnv', () => {
+    const aliases = [
+      {
+        limit: 'attributePerEventCountLimit',
+        name: 'OTEL_EVENT_ATTRIBUTE_COUNT_LIMIT',
+        deprecatedName: 'OTEL_SPAN_ATTRIBUTE_PER_EVENT_COUNT_LIMIT',
+      },
+      {
+        limit: 'attributePerLinkCountLimit',
+        name: 'OTEL_LINK_ATTRIBUTE_COUNT_LIMIT',
+        deprecatedName: 'OTEL_SPAN_ATTRIBUTE_PER_LINK_COUNT_LIMIT',
+      },
+    ] as const;
+
+    for (const { limit, name, deprecatedName } of aliases) {
+      it(`warns and uses the value from ${deprecatedName} as a fallback`, () => {
+        setEnv({ [deprecatedName]: '0' });
+
+        assert.strictEqual(createSpanLimitsFromEnv()?.[limit], 0);
+        sinon.assert.calledOnce(diagWarnSpy);
+        sinon.assert.calledWithMatch(
+          diagWarnSpy,
+          sinon.match(deprecatedName).and(sinon.match(name))
+        );
+      });
+
+      it(`prefers ${name} and warns when ${deprecatedName} is also set`, () => {
+        setEnv({ [name]: '0', [deprecatedName]: '20' });
+
+        assert.strictEqual(createSpanLimitsFromEnv()?.[limit], 0);
+        sinon.assert.calledOnce(diagWarnSpy);
+        sinon.assert.calledWithMatch(
+          diagWarnSpy,
+          sinon.match(deprecatedName).and(sinon.match(name))
+        );
+      });
+
+      it(`accepts ${name} without a deprecation warning`, () => {
+        setEnv({ [name]: '7' });
+
+        assert.strictEqual(createSpanLimitsFromEnv()?.[limit], 7);
+        sinon.assert.notCalled(diagWarnSpy);
+      });
+    }
   });
 
   describe('createPropagatorFromOptsAndEnv', () => {

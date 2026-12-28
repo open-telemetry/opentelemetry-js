@@ -14,6 +14,7 @@ import * as assert from 'assert';
 import { createExportMetricsServiceRequest } from '../src/metrics/internal';
 import { EAggregationTemporality } from '../src/metrics/internal-types';
 import {
+  MAX_JSON_RESPONSE_SIZE,
   PROTOBUF_ENCODER,
   encodeAsLongBits,
   encodeAsString,
@@ -1128,6 +1129,50 @@ describe('Metrics', () => {
       assert.deepStrictEqual(JSON.parse(decoder.decode(serialized)), expected);
     });
 
+    // JSON.stringify() writes non-finite numbers as null, which a receiver
+    // rejects together with the rest of the export request. ProtoJSON has
+    // string representations for them.
+    it('serializes non-finite doubles as strings', () => {
+      const serialized = JsonMetricsSerializer.serializeRequest(
+        createResourceMetrics([
+          createObservableGaugeData(NaN),
+          createHistogramMetrics(
+            2,
+            NaN,
+            [5],
+            [1, 1],
+            AggregationTemporality.CUMULATIVE,
+            -Infinity,
+            Infinity
+          ),
+          createExponentialHistogramMetrics(
+            1,
+            Infinity,
+            1,
+            0,
+            { offset: 0, bucketCounts: [1] },
+            { offset: 0, bucketCounts: [0] },
+            AggregationTemporality.CUMULATIVE,
+            Infinity,
+            Infinity
+          ),
+        ])
+      );
+
+      const metrics = JSON.parse(new TextDecoder().decode(serialized))
+        .resourceMetrics[0].scopeMetrics[0].metrics;
+      assert.strictEqual(metrics[0].gauge.dataPoints[0].asDouble, 'NaN');
+      const histogram = metrics[1].histogram.dataPoints[0];
+      assert.strictEqual(histogram.sum, 'NaN');
+      assert.strictEqual(histogram.min, '-Infinity');
+      assert.strictEqual(histogram.max, 'Infinity');
+      const exponentialHistogram =
+        metrics[2].exponentialHistogram.dataPoints[0];
+      assert.strictEqual(exponentialHistogram.sum, 'Infinity');
+      assert.strictEqual(exponentialHistogram.min, 'Infinity');
+      assert.strictEqual(exponentialHistogram.max, 'Infinity');
+    });
+
     it('deserializes a response', () => {
       const expectedResponse = {
         partialSuccess: {
@@ -1170,6 +1215,42 @@ describe('Metrics', () => {
     it('does not throw when deserializing an empty response', () => {
       assert.doesNotThrow(() =>
         JsonMetricsSerializer.deserializeResponse(new Uint8Array([]))
+      );
+    });
+
+    it('deserializes a response at the size limit', () => {
+      const overhead = JSON.stringify({
+        partialSuccess: { errorMessage: '' },
+      }).length;
+      const expectedResponse = {
+        partialSuccess: {
+          errorMessage: 'a'.repeat(MAX_JSON_RESPONSE_SIZE - overhead),
+        },
+      };
+      const encoder = new TextEncoder();
+      const encodedResponse = encoder.encode(JSON.stringify(expectedResponse));
+      assert.strictEqual(encodedResponse.length, MAX_JSON_RESPONSE_SIZE);
+
+      assert.deepStrictEqual(
+        JsonMetricsSerializer.deserializeResponse(encodedResponse),
+        expectedResponse
+      );
+    });
+
+    it('does not parse a response above the size limit', () => {
+      // well-formed, so that its size is the only reason to ignore it
+      const oversizedResponse = {
+        partialSuccess: {
+          errorMessage: 'a'.repeat(MAX_JSON_RESPONSE_SIZE),
+        },
+      };
+      const encoder = new TextEncoder();
+      const encodedResponse = encoder.encode(JSON.stringify(oversizedResponse));
+
+      assert.deepStrictEqual(
+        JsonMetricsSerializer.deserializeResponse(encodedResponse),
+        {},
+        'Oversized response should result in an empty object being returned'
       );
     });
   });

@@ -10,6 +10,8 @@ This section refers to `"dependencies"` and `"devDependencies"` entries in `pack
 
 **Example:** `^1.2.3` might inadvertently lead to version `1.2.6` which includes unintended breaking changes).
 
+`typescript` is pinned only in the root `package.json`. Workspace packages MUST NOT list it in their own `"devDependencies"`; npm hoists the root copy, so every package compiles, tests and lints with the same version.
+
 > [!NOTE]
 > As this approach might leave our project with outdated tooling, we adopt `renovate-bot`. This automated dependency update tool proactively opens pull requests upon the release of new patch/minor/major versions. The complete configuration for renovate-bot can be found in [renovate.json5](../../renovate.json5) file.
 

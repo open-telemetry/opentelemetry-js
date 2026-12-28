@@ -17,11 +17,55 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
-* fix(resources): don't warn on undefined resource attributes [#7308](https://github.com/open-telemetry/opentelemetry-js/pull/7308) @raphael-theriault-swi
+### :books: Documentation
+
+### :house: Internal
+
+## 3.2.0
+
+### :rocket: Features
+
+* feat(sdk-trace): add experimental per-scope `TracerConfigurator` support [#6960](https://github.com/open-telemetry/opentelemetry-js/issues/6960)
+* feat(sdk-metrics): add experimental `viewMatchingMode` option (`'independent' | 'composable'`) to `MeterProvider` [#7413](https://github.com/open-telemetry/opentelemetry-js/pull/7413) @dashpole
+
+### :bug: Bug Fixes
+
+* fix(core): count every parsed entry of an incoming `baggage` header against the 180-entry and 8192-byte limits, not only the accepted ones @maryliag
+* fix(propagator-b3): only extract a `b3` header that is entirely a valid single-header value, instead of matching a valid-looking substring [#7459](https://github.com/open-telemetry/opentelemetry-js/pull/7459) @ketan-2905
+* fix(sdk-trace, sdk-logs): don't throw when recording a Symbol exception [#7425](https://github.com/open-telemetry/opentelemetry-js/pull/7425) @akkupratap323
+* fix(sdk-trace, sdk-logs, sdk-metrics): wait for every span processor, log record processor and metric reader before `shutdown()`/`forceFlush()` settles, instead of settling at the first rejection [#7421](https://github.com/open-telemetry/opentelemetry-js/pull/7421) @overbalance
+* fix(sdk-metrics): enforce `aggregationCardinalityLimit` across collections for cumulative readers, so the per-instrument series count stays bounded instead of growing at every collection [#7484](https://github.com/open-telemetry/opentelemetry-js/pull/7484) @maryliag
+* fix(sdk-metrics): when a view matches an instrument and two readers are registered, merge the per-collection state eagerly so the retained state of a slower reader stays bounded by the cardinality limit instead of accumulating one map per collection of the faster reader [#7484](https://github.com/open-telemetry/opentelemetry-js/pull/7484) @maryliag
+* fix(core): reject an incoming `traceparent` longer than 256 characters and an incoming `tracestate` longer than 2048 characters at parse/construction time, instead of retaining the raw strings and deferring parsing to export [#7492](https://github.com/open-telemetry/opentelemetry-js/pull/7492) @maryliag
+* fix(core): limit the depth of nested array and map attribute values to 64 levels, replacing anything deeper with `null`; applies to span, span link and log record attributes [#7499](https://github.com/open-telemetry/opentelemetry-js/pull/7499) @maryliag
 
 ### :books: Documentation
 
 ### :house: Internal
+
+* perf(sdk-trace): speed up Node.js `RandomIdGenerator` with a `Uint32Array` view and `Uint8Array#toHex` [#7354](https://github.com/open-telemetry/opentelemetry-js/pull/7354) @daniellockyer
+* perf(context-async-hooks): skip `Object.defineProperty` when binding functions with a length of 0 or 1 [#7409](https://github.com/open-telemetry/opentelemetry-js/pull/7409) @daniellockyer
+* perf(core): skip `decodeURIComponent` for baggage keys and values without percent escapes [#7432](https://github.com/open-telemetry/opentelemetry-js/pull/7432) @daniellockyer
+
+## 3.1.2
+
+### :bug: Bug Fixes
+
+* fix(resources): don't warn on undefined resource attributes [#7308](https://github.com/open-telemetry/opentelemetry-js/pull/7308) @raphael-theriault-swi
+* fix(sdk-metrics): keep the exponential histogram scale when an interval records only zeros [#7281](https://github.com/open-telemetry/opentelemetry-js/pull/7281) @spokodev
+
+### :books: Documentation
+
+* docs: fix typos and improve grammar in developer guides [#7367](https://github.com/open-telemetry/opentelemetry-js/pull/7367) @prateeknitcse
+
+### :house: Internal
+
+* perf(sdk-trace): use named imports from `@opentelemetry/api` in `Tracer`, avoiding the CommonJS interop getters on the span creation path [#7355](https://github.com/open-telemetry/opentelemetry-js/pull/7355) @daniellockyer
+* perf(core): add a fast path for primitive values in `isAnyValue` and `maybeAddAttribute` [#7356](https://github.com/open-telemetry/opentelemetry-js/pull/7356) @daniellockyer
+* perf(core): iterate with `Object.keys` instead of `Object.entries` in `cleanAttributes` [#7353](https://github.com/open-telemetry/opentelemetry-js/pull/7353) @daniellockyer
+* perf(core): add a fast path for primitive values in `cleanAttributes` [#7361](https://github.com/open-telemetry/opentelemetry-js/pull/7361) @daniellockyer
+* perf(sdk-logs): use named imports from `@opentelemetry/api` in `LogRecordImpl`, avoiding the CommonJS interop getters on the log emit path [#7402](https://github.com/open-telemetry/opentelemetry-js/pull/7402) @daniellockyer
+* perf(sdk-logs): iterate with `Object.keys` instead of `Object.entries` in `LogRecordImpl#setAttributes` [#7403](https://github.com/open-telemetry/opentelemetry-js/pull/7403) @daniellockyer
 
 ## 3.1.1
 

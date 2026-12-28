@@ -13,6 +13,30 @@ export const URI_REGEX =
   /(?:([A-Za-z0-9+.-]+):(?:\/\/)?)?(?<name>[A-Za-z0-9+.-]+):(?<port>[0-9+.-]+)$/;
 
 /**
+ * Coerce a value to a port number. Returns the port when it is an integer in
+ * [0, 65535], or undefined otherwise.
+ */
+export function parsePort(value: unknown): number | undefined {
+  if (value == null) return undefined;
+  const port = Number(value);
+  if (Number.isInteger(port) && port >= 0 && port <= 65535) {
+    return port;
+  }
+  return undefined;
+}
+
+/**
+ * Returns a gRPC status code when it is a non-negative safe integer, or
+ * undefined otherwise. The value typically comes from @grpc/grpc-js, which
+ * parses the `grpc-status` trailer with Number() without range validation.
+ */
+export function parseGrpcStatusCode(value: unknown): number | undefined {
+  if (typeof value !== 'number') return undefined;
+  if (!Number.isSafeInteger(value) || value < 0) return undefined;
+  return value;
+}
+
+/**
  * Convert a grpc status code to an opentelemetry SpanStatus code.
  * @param status
  */

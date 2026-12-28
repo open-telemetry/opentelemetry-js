@@ -72,4 +72,22 @@ describe('loggingResponseHandler', function () {
     //assert
     sinon.assert.notCalled(warn);
   });
+
+  it('should not warn when partialSuccess is a string', function () {
+    const { warn } = registerMockDiagLogger();
+    const handler = createLoggingPartialSuccessResponseHandler();
+
+    handler.handleResponse({ partialSuccess: 'unexpected' });
+
+    sinon.assert.notCalled(warn);
+  });
+
+  it('should not warn when partialSuccess is an array', function () {
+    const { warn } = registerMockDiagLogger();
+    const handler = createLoggingPartialSuccessResponseHandler();
+
+    handler.handleResponse({ partialSuccess: ['a', 'b'] });
+
+    sinon.assert.notCalled(warn);
+  });
 });

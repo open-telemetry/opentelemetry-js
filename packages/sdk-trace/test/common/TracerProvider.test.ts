@@ -407,6 +407,41 @@ describe('TracerProvider', () => {
     });
   });
 
+  describe('.shutdown()', () => {
+    it('should wait for every span processor before rejecting', async () => {
+      const failure = new Error('final export failed');
+      let slowFinished = false;
+      const tracerProvider = new TracerProvider({
+        spanProcessors: [
+          {
+            onStart: () => {},
+            onEnd: () => {},
+            forceFlush: () => Promise.resolve(),
+            shutdown: () => Promise.reject(failure),
+          },
+          {
+            onStart: () => {},
+            onEnd: () => {},
+            forceFlush: () => Promise.resolve(),
+            shutdown: () =>
+              new Promise<void>(resolve =>
+                setTimeout(() => {
+                  slowFinished = true;
+                  resolve();
+                }, 10)
+              ),
+          },
+        ],
+      });
+
+      await assert.rejects(tracerProvider.shutdown(), error => {
+        assert.strictEqual(error, failure);
+        assert.strictEqual(slowFinished, true);
+        return true;
+      });
+    });
+  });
+
   describe('.bind()', () => {
     it('should bind context with NoopContextManager context manager', done => {
       const tracer = new TracerProvider().getTracer('default');

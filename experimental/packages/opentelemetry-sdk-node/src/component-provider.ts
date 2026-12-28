@@ -100,11 +100,15 @@ export type ComponentProviderRegistry = {
 /**
  * Merge multiple `ComponentProviderRegistry`'s into one.
  *
- * @throws {Error} if two attempt to provide for the same component type and
- *  name.
+ * Generally a collision (two registries providing for the same component type
+ * and name) is an *error*. The same is true for collisions with the built-in registry.
+ *
+ * @throws {Error} if multiple registries provided in `regs` attempt to provide
+ *   for the same component type and name.
  */
 export function mergeComponentProviderRegistries(
-  regs: ComponentProviderRegistry[]
+  builtinReg: ComponentProviderRegistry,
+  regs?: ComponentProviderRegistry[]
 ): ComponentProviderRegistry {
   const mergedReg: ComponentProviderRegistry = {};
   const componentTypes: (keyof ComponentProviderRegistry)[] = [
@@ -120,7 +124,7 @@ export function mergeComponentProviderRegistries(
     'LogRecordExporter',
     'LogRecordProcessor',
   ];
-  for (const reg of regs) {
+  for (const reg of [builtinReg, ...(regs ?? [])]) {
     for (const componentType of componentTypes) {
       const providerFromName = reg[componentType];
       if (providerFromName !== undefined) {

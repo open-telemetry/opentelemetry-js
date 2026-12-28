@@ -75,13 +75,14 @@ suite.add('setAttribute (100 overwrites of same key)', function () {
 });
 
 // Test setAttributes in bulk vs individual setAttribute
+const attrs100 = {};
+for (let i = 0; i < keys100.length; i++) {
+  attrs100[keys100[i]] = 'test_value';
+}
+
 suite.add('setAttributes bulk (100 attributes)', function () {
   const span = tracer.startSpan('span');
-  const attrs = {};
-  for (let i = 0; i < 100; i++) {
-    attrs[keys100[i]] = 'test_value';
-  }
-  span.setAttributes(attrs);
+  span.setAttributes(attrs100);
   span.end();
 });
 
