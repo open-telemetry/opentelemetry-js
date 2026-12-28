@@ -6,7 +6,7 @@ import type { ISerializer } from '../../i-serializer';
 import type { ResourceMetrics } from '@opentelemetry/sdk-metrics';
 import { createExportMetricsServiceRequest } from '../internal';
 import type { IExportMetricsServiceResponse } from '../export-response';
-import { JSON_ENCODER } from '../../common/utils';
+import { JSON_ENCODER, MAX_JSON_RESPONSE_SIZE } from '../../common/utils';
 import { diag } from '@opentelemetry/api';
 
 export const JsonMetricsSerializer: ISerializer<
@@ -20,6 +20,12 @@ export const JsonMetricsSerializer: ISerializer<
   },
   deserializeResponse: (arg: Uint8Array) => {
     if (arg.length === 0) {
+      return {};
+    }
+    if (arg.length > MAX_JSON_RESPONSE_SIZE) {
+      diag.warn(
+        `Not parsing metrics export response of ${arg.length} bytes, the limit is ${MAX_JSON_RESPONSE_SIZE} bytes. Returning empty response`
+      );
       return {};
     }
     const decoder = new TextDecoder();

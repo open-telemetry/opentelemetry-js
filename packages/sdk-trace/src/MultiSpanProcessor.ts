@@ -8,6 +8,7 @@ import { globalErrorHandler } from '@opentelemetry/core';
 import type { ReadableSpan } from './export/ReadableSpan';
 import type { Span } from './Span';
 import type { SpanProcessor } from './SpanProcessor';
+import { settleAll } from './settleAll';
 
 /**
  * Implementation of the {@link SpanProcessor} that simply forwards all
@@ -20,22 +21,14 @@ export class MultiSpanProcessor implements SpanProcessor {
   }
 
   forceFlush(): Promise<void> {
-    const promises: Promise<void>[] = [];
-
-    for (const spanProcessor of this._spanProcessors) {
-      promises.push(spanProcessor.forceFlush());
-    }
-    return new Promise(resolve => {
-      Promise.all(promises)
-        .then(() => {
-          resolve();
-        })
-        .catch(error => {
-          globalErrorHandler(
-            error || new Error('MultiSpanProcessor: forceFlush failed')
-          );
-          resolve();
-        });
+    return settleAll(
+      this._spanProcessors.map(
+        spanProcessor => () => spanProcessor.forceFlush()
+      )
+    ).catch(error => {
+      globalErrorHandler(
+        error || new Error('MultiSpanProcessor: forceFlush failed')
+      );
     });
   }
 
@@ -60,15 +53,8 @@ export class MultiSpanProcessor implements SpanProcessor {
   }
 
   shutdown(): Promise<void> {
-    const promises: Promise<void>[] = [];
-
-    for (const spanProcessor of this._spanProcessors) {
-      promises.push(spanProcessor.shutdown());
-    }
-    return new Promise((resolve, reject) => {
-      Promise.all(promises).then(() => {
-        resolve();
-      }, reject);
-    });
+    return settleAll(
+      this._spanProcessors.map(spanProcessor => () => spanProcessor.shutdown())
+    );
   }
 }

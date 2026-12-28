@@ -9,7 +9,7 @@ export interface Resource {
   attributes: IKeyValue[];
 
   /** Resource droppedAttributesCount */
-  droppedAttributesCount: number;
+  droppedAttributesCount?: number;
 
   /** Resource schemaUrl */
   schemaUrl?: string;
@@ -51,7 +51,7 @@ export interface IAnyValue {
   intValue?: number | null;
 
   /** AnyValue doubleValue */
-  doubleValue?: number | null;
+  doubleValue?: number | string | null;
 
   /** AnyValue arrayValue */
   arrayValue?: IArrayValue;

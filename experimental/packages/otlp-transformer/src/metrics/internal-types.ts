@@ -120,7 +120,7 @@ export interface INumberDataPoint {
   timeUnixNano?: Fixed64;
 
   /** NumberDataPoint asDouble */
-  asDouble?: number | null;
+  asDouble?: number | string | null;
 
   /** NumberDataPoint asInt */
   asInt?: number;
@@ -147,7 +147,7 @@ export interface IHistogramDataPoint {
   count?: number;
 
   /** HistogramDataPoint sum */
-  sum?: number;
+  sum?: number | string;
 
   /** HistogramDataPoint bucketCounts */
   bucketCounts?: number[];
@@ -162,10 +162,10 @@ export interface IHistogramDataPoint {
   flags?: number;
 
   /** HistogramDataPoint min */
-  min?: number;
+  min?: number | string;
 
   /** HistogramDataPoint max */
-  max?: number;
+  max?: number | string;
 }
 
 /** Properties of an ExponentialHistogramDataPoint. */
@@ -183,7 +183,7 @@ export interface IExponentialHistogramDataPoint {
   count?: number;
 
   /** ExponentialHistogramDataPoint sum */
-  sum?: number;
+  sum?: number | string;
 
   /** ExponentialHistogramDataPoint scale */
   scale?: number;
@@ -204,10 +204,10 @@ export interface IExponentialHistogramDataPoint {
   exemplars?: IExemplar[];
 
   /** ExponentialHistogramDataPoint min */
-  min?: number;
+  min?: number | string;
 
   /** ExponentialHistogramDataPoint max */
-  max?: number;
+  max?: number | string;
 }
 
 /** Properties of a SummaryDataPoint. */

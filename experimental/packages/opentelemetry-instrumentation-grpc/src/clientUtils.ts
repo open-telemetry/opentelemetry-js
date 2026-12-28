@@ -4,7 +4,7 @@
  */
 
 import type { EventEmitter } from 'events';
-import type { Span, SpanStatus } from '@opentelemetry/api';
+import type { Attributes, Span, SpanStatus } from '@opentelemetry/api';
 import type { Client, Metadata, ServiceError } from '@grpc/grpc-js';
 import type * as grpcJs from '@grpc/grpc-js';
 import type { GrpcInstrumentation } from './';
@@ -24,6 +24,7 @@ import {
   _grpcStatusCodeToSpanStatus,
   _grpcStatusCodeToOpenTelemetryStatusCode,
   _methodIsIgnored,
+  parseGrpcStatusCode,
 } from './utils';
 import { errorMonitor } from 'events';
 
@@ -72,7 +73,10 @@ export function patchedCallback<T>(
     if (err) {
       if (err.code) {
         span.setStatus(_grpcStatusCodeToSpanStatus(err.code));
-        span.setAttribute(ATTR_RPC_GRPC_STATUS_CODE, err.code);
+        const parsedCode = parseGrpcStatusCode(err.code);
+        if (parsedCode !== undefined) {
+          span.setAttribute(ATTR_RPC_GRPC_STATUS_CODE, parsedCode);
+        }
       }
       span.setAttributes({
         [AttributeNames.GRPC_ERROR_NAME]: err.name,
@@ -121,11 +125,15 @@ export function patchResponseStreamEvents(span: Span, call: EventEmitter) {
       code: _grpcStatusCodeToOpenTelemetryStatusCode(err.code),
       message: err.message,
     });
-    span.setAttributes({
+    const attributes: Attributes = {
       [AttributeNames.GRPC_ERROR_NAME]: err.name,
       [AttributeNames.GRPC_ERROR_MESSAGE]: err.message,
-      [ATTR_RPC_GRPC_STATUS_CODE]: err.code,
-    });
+    };
+    const parsedCode = parseGrpcStatusCode(err.code);
+    if (parsedCode !== undefined) {
+      attributes[ATTR_RPC_GRPC_STATUS_CODE] = parsedCode;
+    }
+    span.setAttributes(attributes);
 
     endSpan();
   });
@@ -136,7 +144,10 @@ export function patchResponseStreamEvents(span: Span, call: EventEmitter) {
     }
 
     span.setStatus(_grpcStatusCodeToSpanStatus(status.code));
-    span.setAttribute(ATTR_RPC_GRPC_STATUS_CODE, status.code);
+    const parsedCode = parseGrpcStatusCode(status.code);
+    if (parsedCode !== undefined) {
+      span.setAttribute(ATTR_RPC_GRPC_STATUS_CODE, parsedCode);
+    }
 
     endSpan();
   });

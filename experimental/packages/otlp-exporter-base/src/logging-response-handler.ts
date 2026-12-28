@@ -7,8 +7,17 @@ import type { IOtlpResponseHandler } from './response-handler';
 
 function isPartialSuccessResponse(
   response: unknown
-): response is { partialSuccess: never } {
-  return Object.prototype.hasOwnProperty.call(response, 'partialSuccess');
+): response is { partialSuccess: Record<string, unknown> } {
+  if (response == null || typeof response !== 'object') {
+    return false;
+  }
+  const partialSuccess = (response as { partialSuccess?: unknown })
+    .partialSuccess;
+  return (
+    partialSuccess != null &&
+    typeof partialSuccess === 'object' &&
+    !Array.isArray(partialSuccess)
+  );
 }
 
 /**
@@ -22,9 +31,7 @@ export function createLoggingPartialSuccessResponseHandler<
       // Partial success MUST never be an empty object according the specification
       // see https://opentelemetry.io/docs/specs/otlp/#partial-success
       if (
-        response == null ||
         !isPartialSuccessResponse(response) ||
-        response.partialSuccess == null ||
         Object.keys(response.partialSuccess).length === 0
       ) {
         return;

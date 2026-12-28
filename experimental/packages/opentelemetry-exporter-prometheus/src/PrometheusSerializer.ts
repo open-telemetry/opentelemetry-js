@@ -24,11 +24,7 @@ import {
 const ATTR_OTEL_SCOPE_SCHEMA_URL = 'otel.scope.schema_url';
 
 type PrometheusDataTypeLiteral =
-  | 'counter'
-  | 'gauge'
-  | 'histogram'
-  | 'summary'
-  | 'untyped';
+  'counter' | 'gauge' | 'histogram' | 'summary' | 'untyped';
 
 interface PrometheusMetadata {
   help: string;
@@ -53,8 +49,17 @@ function createPrometheusMetadata(
   };
 }
 
+// Replacer for a character matched by the escaping regular expressions below.
+// Escape every character in one pass with a replacer function so V8 builds
+// a flat string. A global `replace()` with a plain replacement string builds
+// its output as a tree of concatenation nodes, and each node is kept alive
+// (tens of bytes per escaped character) until the string is flattened.
+function escapeCharacter(char: string): string {
+  return char === '\n' ? '\\n' : `\\${char}`;
+}
+
 function escapeString(str: string) {
-  return str.replace(/\\/g, '\\\\').replace(/\n/g, '\\n');
+  return str.replace(/[\\\n]/g, escapeCharacter);
 }
 
 function quoteDiagnosticValue(value: string): string {
@@ -77,7 +82,7 @@ function escapeAttributeValue(val: AnyValue = '') {
   } else {
     str = val;
   }
-  return escapeString(str).replace(/"/g, '\\"');
+  return str.replace(/[\\\n"]/g, escapeCharacter);
 }
 
 const invalidCharacterRegex = /[^a-z0-9_]/gi;
@@ -160,34 +165,38 @@ function toPrometheusType(metricData: MetricData): PrometheusDataTypeLiteral {
   }
 }
 
-function stringify(
-  metricName: string,
-  attributes: Attributes,
-  value: number,
-  timestamp?: number,
-  additionalAttributes?: Attributes
-) {
-  let hasAttribute = false;
+function serializeAttributes(attributes: Attributes): string {
   let attributesStr = '';
-
   for (const [key, val] of Object.entries(attributes)) {
     const sanitizedAttributeName = sanitizePrometheusMetricName(key);
-    hasAttribute = true;
     attributesStr += `${
       attributesStr.length > 0 ? ',' : ''
     }${sanitizedAttributeName}="${escapeAttributeValue(val)}"`;
   }
+  return attributesStr;
+}
+
+// `attributesStr` is the data point's attributes already serialized by
+// `serializeAttributes`. A histogram data point writes 18 lines (count, sum,
+// 16 buckets) that share the same attributes, so the caller serializes them
+// once and passes the same string for every line.
+function stringify(
+  metricName: string,
+  attributesStr: string,
+  value: number,
+  timestamp?: number,
+  additionalAttributes?: Attributes
+) {
   if (additionalAttributes) {
-    for (const [key, val] of Object.entries(additionalAttributes)) {
-      const sanitizedAttributeName = sanitizePrometheusMetricName(key);
-      hasAttribute = true;
+    const additionalAttributesStr = serializeAttributes(additionalAttributes);
+    if (additionalAttributesStr.length > 0) {
       attributesStr += `${
         attributesStr.length > 0 ? ',' : ''
-      }${sanitizedAttributeName}="${escapeAttributeValue(val)}"`;
+      }${additionalAttributesStr}`;
     }
   }
 
-  if (hasAttribute) {
+  if (attributesStr.length > 0) {
     metricName += `{${attributesStr}}`;
   }
 
@@ -549,7 +558,7 @@ export class PrometheusSerializer {
     const timestamp = hrTimeToMilliseconds(dataPoint.endTime);
     results += stringify(
       name,
-      attributes,
+      serializeAttributes(attributes),
       value,
       this._appendTimestamp ? timestamp : undefined,
       additionalAttributes
@@ -565,7 +574,10 @@ export class PrometheusSerializer {
   ): string {
     let results = '';
 
-    const attributes = dataPoint.attributes;
+    // The count, the sum and every bucket of a histogram data point carry the
+    // same attributes; serialize them once per data point instead of once per
+    // line.
+    const attributesStr = serializeAttributes(dataPoint.attributes);
     const histogram = dataPoint.value;
     const timestamp = hrTimeToMilliseconds(dataPoint.endTime);
     /** Histogram["bucket"] is not typed with `number` */
@@ -574,7 +586,7 @@ export class PrometheusSerializer {
       if (value != null)
         results += stringify(
           name + '_' + key,
-          attributes,
+          attributesStr,
           value,
           this._appendTimestamp ? timestamp : undefined,
           additionalAttributes
@@ -601,7 +613,7 @@ export class PrometheusSerializer {
       }
       results += stringify(
         name + '_bucket',
-        attributes,
+        attributesStr,
         cumulativeSum,
         this._appendTimestamp ? timestamp : undefined,
         Object.assign({}, additionalAttributes, {
@@ -632,7 +644,11 @@ export class PrometheusSerializer {
       : '';
     const type = `# TYPE ${name} ${metadata.type}`;
 
-    const results = stringify(name, resource.attributes, 1).trim();
+    const results = stringify(
+      name,
+      serializeAttributes(resource.attributes),
+      1
+    ).trim();
     return `${writeMetadata ? `${help}${unit}\n${type}\n` : ''}${results}\n`;
   }
 }

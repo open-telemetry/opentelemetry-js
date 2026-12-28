@@ -231,6 +231,36 @@ describe('W3CTraceContextPropagator', () => {
       });
     });
 
+    it('drops a tracestate carrier that is far over the length limit', () => {
+      carrier[TRACE_PARENT_HEADER] =
+        '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
+      carrier[TRACE_STATE_HEADER] = new Array(20).fill('a'.repeat(3000));
+      const extractedSpanContext = trace.getSpanContext(
+        httpTraceContext.extract(ROOT_CONTEXT, carrier, defaultTextMapGetter)
+      );
+      assert.deepStrictEqual(extractedSpanContext, {
+        spanId: 'b7ad6b7169203331',
+        traceId: '0af7651916cd43dd8448eb211c80319c',
+        isRemote: true,
+        traceFlags: TraceFlags.SAMPLED,
+        traceState: new TraceState(),
+      });
+    });
+
+    it('drops a traceparent carrier that is far over the length limit', () => {
+      // Version 01 is accepted with trailing fields, so without the length
+      // cap the captured traceId substring retains the whole header.
+      carrier[TRACE_PARENT_HEADER] =
+        '01-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01-' +
+        'a'.repeat(60000);
+      assert.deepStrictEqual(
+        trace.getSpanContext(
+          httpTraceContext.extract(ROOT_CONTEXT, carrier, defaultTextMapGetter)
+        ),
+        undefined
+      );
+    });
+
     it('should gracefully handle an invalid traceparent header', () => {
       // A set of test cases with different invalid combinations of a
       // traceparent header. These should all result in a `null` SpanContext

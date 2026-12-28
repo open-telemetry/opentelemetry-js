@@ -22,7 +22,11 @@ export class BaggageImpl implements Baggage {
   }
 
   getAllEntries(): [string, BaggageEntry][] {
-    return Array.from(this._entries.entries());
+    const entries: [string, BaggageEntry][] = [];
+    for (const entry of this._entries) {
+      entries.push(entry);
+    }
+    return entries;
   }
 
   setEntry(key: string, entry: BaggageEntry): BaggageImpl {

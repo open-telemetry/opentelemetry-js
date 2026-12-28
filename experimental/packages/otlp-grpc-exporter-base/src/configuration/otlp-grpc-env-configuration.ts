@@ -59,11 +59,21 @@ function getMetadataFromEnv(signalIdentifier: string): Metadata | undefined {
   const metadata = createEmptyMetadata();
 
   // for this to work, metadata MUST be empty - otherwise `Metadata#set()` will merge items.
+  let added = 0;
   for (const [key, value] of Object.entries(mergeHeaders)) {
-    metadata.set(key, value);
+    try {
+      metadata.set(key, value);
+      added++;
+    } catch {
+      // @grpc/grpc-js throws on keys or values it cannot send. The value is
+      // left out of the message on purpose, it may be a credential.
+      diag.warn(
+        `Configuration: ignoring header '${key}' from the OTLP headers environment variables, the key or value is not valid gRPC metadata`
+      );
+    }
   }
 
-  return metadata;
+  return added > 0 ? metadata : undefined;
 }
 
 function getMetadataProviderFromEnv(

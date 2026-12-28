@@ -4,10 +4,8 @@
  */
 
 import type {
-  HrTime,
   Span,
   SpanOptions,
-  SpanStatus,
   Histogram,
   Attributes,
 } from '@opentelemetry/api';
@@ -21,15 +19,9 @@ import {
   trace,
   ValueType,
 } from '@opentelemetry/api';
+import type { ConfigProvider } from '@opentelemetry/api-config';
 import type { RPCMetadata } from '@opentelemetry/core';
-import {
-  hrTime,
-  hrTimeDuration,
-  hrTimeToMilliseconds,
-  suppressTracing,
-  RPCType,
-  setRPCMetadata,
-} from '@opentelemetry/core';
+import { suppressTracing, RPCType, setRPCMetadata } from '@opentelemetry/core';
 import type * as http from 'http';
 import type * as https from 'https';
 import type { Socket } from 'net';
@@ -39,7 +31,9 @@ import { VERSION } from './version';
 import {
   InstrumentationBase,
   InstrumentationNodeModuleDefinition,
+  isWrapped,
   safeExecuteInTheMiddle,
+  readDeclarativeConfig,
 } from '@opentelemetry/instrumentation';
 import { errorMonitor } from 'events';
 import {
@@ -62,6 +56,7 @@ import {
   getOutgoingRequestAttributes,
   getOutgoingRequestAttributesOnResponse,
   getOutgoingStableRequestMetricAttributesOnResponse,
+  getRawHeaderPairs,
   getRequestInfo,
   isURLLike,
   headerCapture,
@@ -77,8 +72,6 @@ import { DEFAULT_QUERY_STRINGS_TO_REDACT } from './internal-types';
  * `node:http` and `node:https` instrumentation for OpenTelemetry
  */
 export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentationConfig> {
-  /** keep track on spans not ended */
-  private readonly _spanNotEnded: WeakSet<Span> = new WeakSet<Span>();
   private _headerCapture;
   private _httpPatched: boolean = false;
   private _httpsPatched: boolean = false;
@@ -87,6 +80,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
 
   constructor(config: HttpInstrumentationConfig = {}) {
     super('@opentelemetry/instrumentation-http', VERSION, config);
+
     this._headerCapture = this._createHeaderCapture();
   }
 
@@ -134,6 +128,62 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
   override setConfig(config: HttpInstrumentationConfig = {}): void {
     super.setConfig(config);
     this._headerCapture = this._createHeaderCapture();
+  }
+
+  /**
+   * Update the current config (rather than fully *replace* it), with any
+   * settings from declarative config. See the "Declarative Configuration"
+   * section of the README for the properties this instrumentation supports.
+   */
+  setConfigProvider(configProvider: ConfigProvider): void {
+    const config = readDeclarativeConfig({
+      configProvider,
+      instrumentationName: this.instrumentationName,
+      // instrumentation-http owns the `general.http` domain.
+      generalDomains: ['http'],
+      currentConfig: this.getConfig() as Record<string, unknown>,
+      diag: this._diag,
+      reader: (own, general): Partial<HttpInstrumentationConfig> => ({
+        disableIncomingRequestInstrumentation: own.getBoolean(
+          'disable_incoming_request_instrumentation'
+        ),
+        disableOutgoingRequestInstrumentation: own.getBoolean(
+          'disable_outgoing_request_instrumentation'
+        ),
+        requireParentforIncomingSpans: own.getBoolean(
+          'require_parent_for_incoming_spans'
+        ),
+        requireParentforOutgoingSpans: own.getBoolean(
+          'require_parent_for_outgoing_spans'
+        ),
+        redactedQueryParams: own.getStringArray('redacted_query_params'),
+        enableSyntheticSourceDetection: own.getBoolean(
+          'enable_synthetic_source_detection'
+        ),
+        headersToSpanAttributes: {
+          client: {
+            requestHeaders: general.getStringArray(
+              'http.client.request_captured_headers'
+            ),
+            responseHeaders: general.getStringArray(
+              'http.client.response_captured_headers'
+            ),
+          },
+          server: {
+            requestHeaders: general.getStringArray(
+              'http.server.request_captured_headers'
+            ),
+            responseHeaders: general.getStringArray(
+              'http.server.response_captured_headers'
+            ),
+          },
+        },
+      }),
+    });
+
+    if (Object.keys(config).length > 0) {
+      this.setConfig({ ...this.getConfig(), ...config });
+    }
   }
 
   init(): [
@@ -238,8 +288,25 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
           }
         }
         if (!this.getConfig().disableIncomingRequestInstrumentation) {
+          const serverPrototype = moduleExports.Server.prototype;
+          const emit = serverPrototype.emit;
+          // Where https.Server.prototype inherits emit from http.Server.prototype
+          // (e.g. Bun), _wrap would unwrap the inherited wrapper in place and
+          // leave http servers uninstrumented. Give the https prototype its own
+          // copy of the original first.
+          if (
+            !Object.prototype.hasOwnProperty.call(serverPrototype, 'emit') &&
+            isWrapped(emit)
+          ) {
+            Object.defineProperty(serverPrototype, 'emit', {
+              value: emit.__original,
+              configurable: true,
+              writable: true,
+              enumerable: false,
+            });
+          }
           this._wrap(
-            moduleExports.Server.prototype,
+            serverPrototype,
             'emit',
             this._getPatchIncomingRequestFunction('https')
           );
@@ -369,7 +436,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
   private _traceClientRequest(
     request: http.ClientRequest,
     span: Span,
-    startTime: HrTime,
+    startTime: number,
     metricAttributes: Attributes
   ): http.ClientRequest {
     if (this.getConfig().requestHook) {
@@ -400,6 +467,13 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
           metricAttributes,
           getOutgoingStableRequestMetricAttributesOnResponse(responseAttributes)
         );
+        span.setStatus({
+          code: parseResponseStatus(SpanKind.CLIENT, response.statusCode),
+        });
+        const errorType = parseErrorType(SpanKind.CLIENT, response.statusCode);
+        if (errorType !== undefined) {
+          span.setAttribute(ATTR_ERROR_TYPE, errorType);
+        }
 
         if (this.getConfig().responseHook) {
           this._callResponseHook(span, response);
@@ -424,25 +498,10 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
             return;
           }
           responseFinished = true;
-          let status: SpanStatus;
 
           if (response.aborted && !response.complete) {
-            status = { code: SpanStatusCode.ERROR };
-          } else {
-            // behaves same for new and old semconv
-            status = {
-              code: parseResponseStatus(SpanKind.CLIENT, response.statusCode),
-            };
-            const errorType = parseErrorType(
-              SpanKind.CLIENT,
-              response.statusCode
-            );
-            if (errorType !== undefined) {
-              span.setAttribute(ATTR_ERROR_TYPE, errorType);
-            }
+            span.setStatus({ code: SpanStatusCode.ERROR });
           }
-
-          span.setStatus(status);
 
           if (this.getConfig().applyCustomAttributesOnSpan) {
             safeExecuteInTheMiddle(
@@ -578,7 +637,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
         attributes: spanAttributes,
       };
 
-      const startTime = hrTime();
+      const startTime = performance.now();
 
       // request method and url.scheme are both required span attributes
       const metricAttributes: Attributes = {
@@ -612,12 +671,14 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
             instrumentation._callResponseHook(span, response);
           }
 
-          // After 'error', no further events other than 'close' should be emitted.
-          let hasError = false;
+          // Guard against ending the span more than once across 'close',
+          // 'error', and synchronous throws from the request listener.
+          let spanEnded = false;
           response.on('close', () => {
-            if (hasError) {
+            if (spanEnded) {
               return;
             }
+            spanEnded = true;
             instrumentation._onServerResponseFinish(
               request,
               response,
@@ -627,7 +688,10 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
             );
           });
           response.on(errorMonitor, (err: Err) => {
-            hasError = true;
+            if (spanEnded) {
+              return;
+            }
+            spanEnded = true;
             instrumentation._onServerResponseError(
               span,
               metricAttributes,
@@ -640,12 +704,15 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
             () => original.apply(this, [event, ...args]),
             error => {
               if (error) {
-                instrumentation._onServerResponseError(
-                  span,
-                  metricAttributes,
-                  startTime,
-                  error
-                );
+                if (!spanEnded) {
+                  spanEnded = true;
+                  instrumentation._onServerResponseError(
+                    span,
+                    metricAttributes,
+                    startTime,
+                    error
+                  );
+                }
                 throw error;
               }
             }
@@ -700,22 +767,28 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       }
 
       const { hostname, port } = extractHostnameAndPort(optionsParsed);
+      const hookAttributes = instrumentation._callStartSpanHook(
+        optionsParsed,
+        instrumentation.getConfig().startOutgoingSpanHook
+      );
+      const headers = optionsParsed.headers;
+      const rawHeaderPairs = Array.isArray(headers)
+        ? getRawHeaderPairs(headers)
+        : undefined;
       const attributes = getOutgoingRequestAttributes(
         optionsParsed,
         {
           component,
           port,
           hostname,
-          hookAttributes: instrumentation._callStartSpanHook(
-            optionsParsed,
-            instrumentation.getConfig().startOutgoingSpanHook
-          ),
+          rawHeaderPairs,
+          hookAttributes,
           redactedQueryParams: instrumentation.getConfig().redactedQueryParams, // Added config for adding custom query strings
         },
         instrumentation.getConfig().enableSyntheticSourceDetection || false
       );
 
-      const startTime = hrTime();
+      const startTime = performance.now();
 
       // request method, server address, and server port are both required span attributes
       const metricAttributes: Attributes = {
@@ -745,14 +818,30 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
       const parentContext = context.active();
       const requestContext = trace.setSpan(parentContext, span);
 
-      if (!optionsParsed.headers) {
-        optionsParsed.headers = {};
+      // Node accepts numeric and array values in raw headers at runtime.
+      const outgoingOptions: Omit<http.RequestOptions, 'headers'> & {
+        headers?: http.OutgoingHttpHeaders | readonly http.OutgoingHttpHeader[];
+      } = optionsParsed;
+      if (Array.isArray(headers)) {
+        if (rawHeaderPairs) {
+          const injectedHeaders: Record<string, string> = {};
+          propagation.inject(requestContext, injectedHeaders);
+          const injectedNames = new Set(
+            Object.keys(injectedHeaders).map(name => name.toLowerCase())
+          );
+
+          // Pass valid pairs in Node's documented flat format.
+          outgoingOptions.headers = rawHeaderPairs
+            .filter(([name]) => !injectedNames.has(name.toLowerCase()))
+            .concat(Object.entries(injectedHeaders))
+            .flat();
+        }
       } else {
         // Make a copy of the headers object to avoid mutating an object the
         // caller might have a reference to.
-        optionsParsed.headers = Object.assign({}, optionsParsed.headers);
+        optionsParsed.headers = Object.assign({}, headers);
+        propagation.inject(requestContext, optionsParsed.headers);
       }
-      propagation.inject(requestContext, optionsParsed.headers);
 
       return context.with(requestContext, () => {
         /*
@@ -772,7 +861,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
               // the instrumentation.
               return original.apply(this, [options, ...args]);
             } else {
-              return original.apply(this, [optionsParsed, ...args]);
+              return original.apply(this, [outgoingOptions, ...args]);
             }
           },
           error => {
@@ -807,7 +896,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
     response: http.ServerResponse,
     span: Span,
     metricAttributes: Attributes,
-    startTime: HrTime
+    startTime: number
   ) {
     const attributes = getIncomingRequestAttributesOnResponse(response);
     metricAttributes = Object.assign(
@@ -854,7 +943,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
   private _onOutgoingRequestError(
     span: Span,
     metricAttributes: Attributes,
-    startTime: HrTime,
+    startTime: number,
     error: Err
   ) {
     setSpanWithError(span, error);
@@ -866,7 +955,7 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
   private _onServerResponseError(
     span: Span,
     metricAttributes: Attributes,
-    startTime: HrTime,
+    startTime: number,
     error: Err
   ) {
     setSpanWithError(span, error);
@@ -902,25 +991,19 @@ export class HttpInstrumentation extends InstrumentationBase<HttpInstrumentation
     } else {
       span = this.tracer.startSpan(name, options, ctx);
     }
-    this._spanNotEnded.add(span);
     return span;
   }
 
   private _closeHttpSpan(
     span: Span,
     spanKind: SpanKind,
-    startTime: HrTime,
+    startTime: number,
     metricAttributes: Attributes
   ) {
-    if (!this._spanNotEnded.has(span)) {
-      return;
-    }
-
     span.end();
-    this._spanNotEnded.delete(span);
 
     // Record metrics
-    const duration = hrTimeToMilliseconds(hrTimeDuration(startTime, hrTime()));
+    const duration = performance.now() - startTime;
     if (spanKind === SpanKind.SERVER) {
       this._recordServerDuration(duration, metricAttributes);
     } else if (spanKind === SpanKind.CLIENT) {

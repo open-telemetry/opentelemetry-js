@@ -6,6 +6,7 @@
 import type { InstrumentationScope } from '@opentelemetry/core';
 import type { Resource } from '@opentelemetry/resources';
 import { instrumentationScopeId } from '../utils';
+import type { ViewMatchingMode } from '../view/ViewRegistry';
 import { ViewRegistry } from '../view/ViewRegistry';
 import { MeterSharedState } from './MeterSharedState';
 import type { MetricCollector, MetricCollectorHandle } from './MetricCollector';
@@ -17,15 +18,19 @@ import type { InstrumentType } from '../export/MetricData';
  * An internal record for shared meter provider states.
  */
 export class MeterProviderSharedState {
-  viewRegistry = new ViewRegistry();
+  viewRegistry: ViewRegistry;
 
   metricCollectors: MetricCollector[] = [];
 
   meterSharedStates: Map<string, MeterSharedState> = new Map();
   public resource: Resource;
 
-  constructor(resource: Resource) {
+  constructor(
+    resource: Resource,
+    viewMatchingMode: ViewMatchingMode = 'independent'
+  ) {
     this.resource = resource;
+    this.viewRegistry = new ViewRegistry(viewMatchingMode);
   }
 
   getMeterSharedState(instrumentationScope: InstrumentationScope) {
