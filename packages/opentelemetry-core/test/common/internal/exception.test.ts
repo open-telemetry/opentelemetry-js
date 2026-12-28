@@ -145,6 +145,112 @@ describe('_buildExceptionStacktrace', () => {
     );
   });
 
+  it('renders object causes that do not look like errors with String()', () => {
+    const date = new Date(0);
+    assert.strictEqual(
+      _buildExceptionStacktrace(makeError('top', { cause: date })),
+      `Error: top\n    at top:1:1\nCaused by: ${String(date)}`
+    );
+    assert.strictEqual(
+      _buildExceptionStacktrace(
+        makeError('top', { cause: new String('boxed') })
+      ),
+      'Error: top\n    at top:1:1\nCaused by: boxed'
+    );
+    assert.strictEqual(
+      _buildExceptionStacktrace(
+        makeError('top', { cause: { toString: () => 'custom' } })
+      ),
+      'Error: top\n    at top:1:1\nCaused by: custom'
+    );
+    // error-like objects keep the `name: message` header
+    assert.strictEqual(
+      _buildExceptionStacktrace(makeError('top', { cause: { message: 'm' } })),
+      'Error: top\n    at top:1:1\nCaused by: Error: m'
+    );
+  });
+
+  it('does not throw when a nested value cannot be converted to a string', () => {
+    assert.strictEqual(
+      _buildExceptionStacktrace(
+        makeError('top', { cause: Object.create(null) })
+      ),
+      'Error: top\n    at top:1:1\nCaused by: [Uninspectable]'
+    );
+  });
+
+  it('does not throw when a property of a nested error throws', () => {
+    const root = makeError('root');
+    const broken = makeError('broken', { cause: root });
+    Object.defineProperty(broken, 'stack', {
+      get() {
+        throw new Error('stack getter');
+      },
+    });
+    assert.strictEqual(
+      _buildExceptionStacktrace(makeError('top', { cause: broken })),
+      [
+        'Error: top',
+        '    at top:1:1',
+        'Caused by: [Uninspectable]',
+        'Caused by: Error: root',
+        '    at root:1:1',
+      ].join('\n')
+    );
+
+    const noCause = makeError('no cause');
+    Object.defineProperty(noCause, 'cause', {
+      get() {
+        throw new Error('cause getter');
+      },
+    });
+    assert.strictEqual(
+      _buildExceptionStacktrace(makeError('top', { cause: noCause })),
+      'Error: top\n    at top:1:1\nCaused by: Error: no cause\n    at no_cause:1:1'
+    );
+  });
+
+  it('does not throw when a property of the recorded error throws', () => {
+    const error = makeError('top');
+    Object.defineProperty(error, 'cause', {
+      get() {
+        throw new Error('cause getter');
+      },
+    });
+    assert.strictEqual(_buildExceptionStacktrace(error), error.stack);
+  });
+
+  it('does not throw for a revoked Proxy and keeps rendering its siblings', () => {
+    const { proxy, revoke } = Proxy.revocable(new Error('revoked'), {});
+    revoke();
+
+    assert.strictEqual(
+      _buildExceptionStacktrace(makeError('top', { cause: proxy })),
+      'Error: top\n    at top:1:1\nCaused by: [Uninspectable]'
+    );
+
+    const aggregate = new AggregateError(
+      [makeError('first'), proxy, makeError('last')],
+      'agg',
+      { cause: makeError('root') }
+    );
+    aggregate.stack = 'AggregateError: agg\n    at agg:1:1';
+    assert.strictEqual(
+      _buildExceptionStacktrace(aggregate),
+      [
+        'AggregateError: agg',
+        '    at agg:1:1',
+        '    [errors][0]: Error: first',
+        '        at first:1:1',
+        '    [errors][1]: [Uninspectable]',
+        '    [errors][2]: Error: last',
+        '        at last:1:1',
+        'Caused by: Error: root',
+        '    at root:1:1',
+      ].join('\n')
+    );
+  });
+
   it('ignores null causes and non-array errors', () => {
     const error = makeError('top', { cause: null });
     assert.strictEqual(_buildExceptionStacktrace(error), error.stack);
@@ -240,5 +346,37 @@ describe('_buildExceptionStacktrace', () => {
     const stacktrace = _buildExceptionStacktrace(error) ?? '';
     assert.strictEqual(stacktrace.split('Caused by: ').length - 1, 100);
     assert.ok(stacktrace.endsWith('\n... (more nested errors omitted)'));
+  });
+
+  it('stops reading the errors of an AggregateError at the limit', () => {
+    const errors: unknown[] = [];
+    for (let i = 0; i < 150; i++) {
+      errors.push(`e${i}`);
+    }
+    const read: string[] = [];
+    const tracked = new Proxy(errors, {
+      get(target, property, receiver) {
+        if (typeof property === 'string' && /^\d+$/.test(property)) {
+          read.push(property);
+        }
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    const aggregate = new AggregateError([], 'agg', {
+      cause: makeError('root'),
+    });
+    aggregate.stack = 'AggregateError: agg\n    at agg:1:1';
+    aggregate.errors = tracked;
+
+    const stacktrace = _buildExceptionStacktrace(aggregate) ?? '';
+    // the entry after the limit is read before the limit is checked
+    assert.ok(read.length <= 101, `read ${read.length} entries`);
+    assert.strictEqual(stacktrace.split('[errors][').length - 1, 100);
+    assert.ok(stacktrace.endsWith('\n    ... (more nested errors omitted)'));
+    assert.strictEqual(
+      stacktrace.split('(more nested errors omitted)').length - 1,
+      1
+    );
+    assert.ok(!stacktrace.includes('Caused by: '));
   });
 });
