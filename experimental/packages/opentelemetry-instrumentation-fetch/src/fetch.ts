@@ -159,8 +159,12 @@ export class FetchInstrumentation extends InstrumentationBase<FetchInstrumentati
    * Add headers
    * @param options
    * @param spanUrl
+   * @returns the options to send
    */
-  private _addHeaders(options: Request | RequestInit, spanUrl: string): void {
+  private _addHeaders(
+    options: Request | RequestInit,
+    spanUrl: string
+  ): Request | RequestInit {
     if (
       !web.shouldPropagateTraceHeaders(
         spanUrl,
@@ -172,7 +176,7 @@ export class FetchInstrumentation extends InstrumentationBase<FetchInstrumentati
       if (Object.keys(headers).length > 0) {
         this._diag.debug('headers inject skipped due to CORS policy');
       }
-      return;
+      return options;
     }
 
     if (options instanceof Request) {
@@ -182,15 +186,37 @@ export class FetchInstrumentation extends InstrumentationBase<FetchInstrumentati
       propagation.inject(context.active(), options.headers, {
         set: (h, k, v) => h.set(k, typeof v === 'string' ? v : String(v)),
       });
-    } else {
-      // Otherwise, create a new Headers to avoid mutating the caller's
-      // possibly re-used headers.
-      const headers = new Headers(options.headers);
-      propagation.inject(context.active(), headers, {
-        set: (h, k, v) => h.set(k, typeof v === 'string' ? v : String(v)),
-      });
-      options.headers = headers;
+      return options;
     }
+
+    // Otherwise, create a new Headers to avoid mutating the caller's
+    // possibly re-used headers.
+    const headers = new Headers(options.headers);
+    propagation.inject(context.active(), headers, {
+      set: (h, k, v) => h.set(k, typeof v === 'string' ? v : String(v)),
+    });
+
+    // A class instance may read private fields, which a copy would not have.
+    if (Object.getPrototypeOf(options) !== Object.prototype) {
+      options.headers = headers;
+      return options;
+    }
+
+    // Copy the init so that the caller's possibly re-used object doesn't change.
+    // A spread would drop non-enumerable properties, which fetch still reads,
+    // and would call getters that fetch ignores.
+    return Object.defineProperties(
+      {},
+      {
+        ...Object.getOwnPropertyDescriptors(options),
+        headers: {
+          value: headers,
+          configurable: true,
+          enumerable: true,
+          writable: true,
+        },
+      }
+    );
   }
 
   /**
@@ -352,19 +378,7 @@ export class FetchInstrumentation extends InstrumentationBase<FetchInstrumentati
         if (args[0] instanceof Request) {
           options = args[1] != null ? new Request(args[0], args[1]) : args[0];
         } else {
-          // We copy the init so that adding headers doesn't change the caller's
-          // object. A spread would drop non-enumerable properties, which fetch
-          // still reads.
-          const init = args[1];
-          options =
-            init && Object.getPrototypeOf(init) === Object.prototype
-              ? Object.fromEntries(
-                  Reflect.ownKeys(init).map(key => [
-                    key,
-                    Reflect.get(init, key),
-                  ])
-                )
-              : init || {};
+          options = args[1] || {};
         }
         const createdSpan = plugin._createSpan(url, options);
         if (!createdSpan) {
@@ -373,10 +387,7 @@ export class FetchInstrumentation extends InstrumentationBase<FetchInstrumentati
         const spanData = plugin._prepareSpanData(url);
 
         if (plugin.getConfig().measureRequestSize) {
-          getFetchBodyLength(
-            args[0],
-            options instanceof Request ? args[1] : options
-          )
+          getFetchBodyLength(...args)
             .then(bodyLength => {
               if (!bodyLength) return;
               createdSpan.setAttribute(ATTR_HTTP_REQUEST_BODY_SIZE, bodyLength);
@@ -477,7 +488,7 @@ export class FetchInstrumentation extends InstrumentationBase<FetchInstrumentati
             // Also, this means the hook will see `options.headers` in the same type as passed in,
             // rather than as a `Headers` instance set by `_addHeaders()`.
             plugin._callRequestHook(createdSpan, options);
-            plugin._addHeaders(options, url);
+            options = plugin._addHeaders(options, url);
             plugin._tasksCount++;
 
             return original

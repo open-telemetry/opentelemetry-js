@@ -991,21 +991,27 @@ describe('fetch', () => {
             assert.deepStrictEqual(init, { headers: { foo: 'bar' } });
           });
 
-          it('should keep non-enumerable properties of a frozen init object', async () => {
+          const echoPostHeaders = msw.http.post(
+            '/api/echo-headers.json',
+            ({ request }) =>
+              msw.HttpResponse.json({
+                request: { headers: Object.fromEntries(request.headers) },
+              })
+          );
+
+          it('should send non-enumerable properties of a frozen init object', async () => {
             const init: RequestInit = Object.freeze(
               Object.defineProperty({ headers: {} }, 'method', {
-                value: 'QUERY',
+                value: 'POST',
               })
             );
 
-            await tracedFetch({
-              callback: () => fetch('/api/status.json', init),
+            const { response } = await tracedFetch({
+              handlers: [echoPostHeaders],
+              callback: () => fetch('/api/echo-headers.json', init),
             });
 
-            assert.strictEqual(
-              exportedSpans[0].attributes[ATTR_HTTP_REQUEST_METHOD],
-              'QUERY'
-            );
+            await assertPropagationHeaders(response);
           });
 
           it('should inject headers when the init object has a getter-only headers property', async () => {
@@ -1024,36 +1030,34 @@ describe('fetch', () => {
             assert.strictEqual(headers['foo'], 'bar');
           });
 
-          it('should not change the prototype of the copy when the init object has an own __proto__ key', async () => {
-            const init: RequestInit = JSON.parse(
-              '{ "__proto__": { "method": "QUERY" } }'
-            );
+          it('should not call getters that fetch ignores', async () => {
+            const init: RequestInit & { metadata: unknown } = {
+              get metadata() {
+                throw new Error('unused');
+              },
+            };
 
-            await tracedFetch({
-              callback: () => fetch('/api/status.json', init),
+            const { response } = await tracedFetch({
+              callback: () => fetch('/api/echo-headers.json', init),
             });
 
-            assert.strictEqual(
-              exportedSpans[0].attributes[ATTR_HTTP_REQUEST_METHOD],
-              'GET'
-            );
+            await assertPropagationHeaders(response);
           });
 
-          it('should keep properties that a class instance init object inherits', async () => {
+          it('should send properties that a class instance init object inherits', async () => {
             class Init {
+              #method = 'POST';
               get method() {
-                return 'QUERY';
+                return this.#method;
               }
             }
 
-            await tracedFetch({
-              callback: () => fetch('/api/status.json', new Init()),
+            const { response } = await tracedFetch({
+              handlers: [echoPostHeaders],
+              callback: () => fetch('/api/echo-headers.json', new Init()),
             });
 
-            assert.strictEqual(
-              exportedSpans[0].attributes[ATTR_HTTP_REQUEST_METHOD],
-              'QUERY'
-            );
+            await assertPropagationHeaders(response);
           });
         });
 
