@@ -67,7 +67,8 @@ export function parsePairKeyValue(
   const rawKey = keyPairPart.substring(0, separatorIndex).trim();
   const rawValue = keyPairPart.substring(separatorIndex + 1).trim();
 
-  if (!rawKey || !rawValue) return;
+  // An empty value is valid (`value = *baggage-octet`), an empty key is not.
+  if (!rawKey) return;
   let key: string;
   let value: string;
   try {
