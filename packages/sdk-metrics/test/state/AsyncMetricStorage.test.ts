@@ -10,6 +10,7 @@ import { AggregationTemporality } from '../../src/export/AggregationTemporality'
 import { DataPointType } from '../../src/export/MetricData';
 import type { MetricCollectorHandle } from '../../src/state/MetricCollector';
 import { AsyncMetricStorage } from '../../src/state/AsyncMetricStorage';
+import { AttributeHashMap } from '../../src/state/HashMap';
 import { createNoopAttributesProcessor } from '../../src/view/AttributesProcessor';
 import { ObservableRegistry } from '../../src/state/ObservableRegistry';
 import {
@@ -33,6 +34,48 @@ const cumulativeCollector: MetricCollectorHandle = {
 
 describe('AsyncMetricStorage', () => {
   describe('collect', () => {
+    it('should keep interleaved observations and resets local to each collector', () => {
+      const storage = new AsyncMetricStorage(
+        defaultInstrumentDescriptor,
+        new SumAggregator(true),
+        createNoopAttributesProcessor(),
+        [deltaCollector, cumulativeCollector],
+        1
+      );
+      const time: HrTime = [1, 0];
+      const overflow = { 'otel.metric.overflow': true };
+      function record(
+        collector: MetricCollectorHandle,
+        key: string,
+        value: number
+      ) {
+        const batch = new AttributeHashMap<number>();
+        batch.set({ key }, value);
+        storage.record(collector, batch, time);
+      }
+      function collect(collector: MetricCollectorHandle) {
+        const metric = storage.collect(collector, time);
+        assertMetricData(metric, DataPointType.SUM);
+        assert.strictEqual(metric.dataPoints.length, 1);
+        assert.deepStrictEqual(metric.dataPoints[0].attributes, overflow);
+        return metric.dataPoints[0].value;
+      }
+
+      record(deltaCollector, 'a', 10);
+      const foreign = { ...deltaCollector };
+      record(foreign, 'x', 1000);
+      assert.strictEqual(storage.collect(foreign, time), undefined);
+      record(cumulativeCollector, 'a', 100);
+      assert.strictEqual(collect(cumulativeCollector), 100);
+      record(deltaCollector, 'b', 20);
+      assert.strictEqual(collect(deltaCollector), 30);
+
+      record(cumulativeCollector, 'a', 5);
+      assert.strictEqual(collect(cumulativeCollector), 5);
+      record(deltaCollector, 'a', 35);
+      assert.strictEqual(collect(deltaCollector), 5);
+    });
+
     describe('Delta Collector', () => {
       it('should collect and reset memos', async () => {
         const delegate = new ObservableCallbackDelegate();
@@ -59,8 +102,11 @@ describe('AsyncMetricStorage', () => {
         });
         {
           const collectionTime: HrTime = [0, 0];
-          await observableRegistry.observe(collectionTime);
-          const metric = metricStorage.collect(deltaCollector, collectionTime);
+          const metric = metricStorage.collect(
+            deltaCollector,
+            collectionTime,
+            await observableRegistry.observe()
+          );
 
           assertMetricData(metric, DataPointType.SUM);
           assert.strictEqual(metric.dataPoints.length, 3);
@@ -91,8 +137,11 @@ describe('AsyncMetricStorage', () => {
         // The attributes should not be memorized if no measurement was reported.
         {
           const collectionTime: HrTime = [1, 1];
-          await observableRegistry.observe(collectionTime);
-          const metric = metricStorage.collect(deltaCollector, collectionTime);
+          const metric = metricStorage.collect(
+            deltaCollector,
+            collectionTime,
+            await observableRegistry.observe()
+          );
 
           assert.equal(metric, undefined);
         }
@@ -104,8 +153,11 @@ describe('AsyncMetricStorage', () => {
         });
         {
           const collectionTime: HrTime = [2, 2];
-          await observableRegistry.observe(collectionTime);
-          const metric = metricStorage.collect(deltaCollector, collectionTime);
+          const metric = metricStorage.collect(
+            deltaCollector,
+            collectionTime,
+            await observableRegistry.observe()
+          );
 
           assertMetricData(metric, DataPointType.SUM);
           assert.strictEqual(metric.dataPoints.length, 3);
@@ -159,8 +211,11 @@ describe('AsyncMetricStorage', () => {
         let lastCollectionTime: HrTime;
         {
           const collectionTime: HrTime = [0, 0];
-          await observableRegistry.observe(collectionTime);
-          const metric = metricStorage.collect(deltaCollector, collectionTime);
+          const metric = metricStorage.collect(
+            deltaCollector,
+            collectionTime,
+            await observableRegistry.observe()
+          );
 
           assertMetricData(metric, DataPointType.SUM);
           assert.strictEqual(metric.dataPoints.length, 1);
@@ -181,8 +236,11 @@ describe('AsyncMetricStorage', () => {
         // The result data should not be diff-ed to be a negative value
         {
           const collectionTime: HrTime = [1, 1];
-          await observableRegistry.observe(collectionTime);
-          const metric = metricStorage.collect(deltaCollector, collectionTime);
+          const metric = metricStorage.collect(
+            deltaCollector,
+            collectionTime,
+            await observableRegistry.observe()
+          );
 
           assertMetricData(metric, DataPointType.SUM);
           assert.strictEqual(metric.dataPoints.length, 1);
@@ -203,8 +261,11 @@ describe('AsyncMetricStorage', () => {
         // The result data should now be a delta to the previous collection
         {
           const collectionTime: HrTime = [2, 2];
-          await observableRegistry.observe(collectionTime);
-          const metric = metricStorage.collect(deltaCollector, collectionTime);
+          const metric = metricStorage.collect(
+            deltaCollector,
+            collectionTime,
+            await observableRegistry.observe()
+          );
 
           assertMetricData(metric, DataPointType.SUM);
           assert.strictEqual(metric.dataPoints.length, 1);
@@ -243,8 +304,11 @@ describe('AsyncMetricStorage', () => {
         let lastCollectionTime: HrTime;
         {
           const collectionTime: HrTime = [0, 0];
-          await observableRegistry.observe(collectionTime);
-          const metric = metricStorage.collect(deltaCollector, collectionTime);
+          const metric = metricStorage.collect(
+            deltaCollector,
+            collectionTime,
+            await observableRegistry.observe()
+          );
 
           assertMetricData(metric, DataPointType.SUM);
           assert.strictEqual(metric.dataPoints.length, 1);
@@ -265,8 +329,11 @@ describe('AsyncMetricStorage', () => {
         // The result data should be a delta to the previous collection
         {
           const collectionTime: HrTime = [0, 0];
-          await observableRegistry.observe(collectionTime);
-          const metric = metricStorage.collect(deltaCollector, collectionTime);
+          const metric = metricStorage.collect(
+            deltaCollector,
+            collectionTime,
+            await observableRegistry.observe()
+          );
 
           assertMetricData(metric, DataPointType.SUM);
           assert.strictEqual(metric.dataPoints.length, 1);
@@ -287,8 +354,11 @@ describe('AsyncMetricStorage', () => {
         // The result data should be a delta to the previous collection
         {
           const collectionTime: HrTime = [2, 2];
-          await observableRegistry.observe(collectionTime);
-          const metric = metricStorage.collect(deltaCollector, collectionTime);
+          const metric = metricStorage.collect(
+            deltaCollector,
+            collectionTime,
+            await observableRegistry.observe()
+          );
 
           assertMetricData(metric, DataPointType.SUM);
           assert.strictEqual(metric.dataPoints.length, 1);
@@ -330,10 +400,10 @@ describe('AsyncMetricStorage', () => {
         let startTime: HrTime;
         {
           const collectionTime: HrTime = [0, 0];
-          await observableRegistry.observe(collectionTime);
           const metric = metricStorage.collect(
             cumulativeCollector,
-            collectionTime
+            collectionTime,
+            await observableRegistry.observe()
           );
 
           startTime = collectionTime;
@@ -366,10 +436,10 @@ describe('AsyncMetricStorage', () => {
         // The attributes should be memorized even if no measurement was reported.
         {
           const collectionTime: HrTime = [1, 1];
-          await observableRegistry.observe(collectionTime);
           const metric = metricStorage.collect(
             cumulativeCollector,
-            collectionTime
+            collectionTime,
+            await observableRegistry.observe()
           );
 
           assertMetricData(metric, DataPointType.SUM);
@@ -404,10 +474,10 @@ describe('AsyncMetricStorage', () => {
         });
         {
           const collectionTime: HrTime = [2, 2];
-          await observableRegistry.observe(collectionTime);
           const metric = metricStorage.collect(
             cumulativeCollector,
-            collectionTime
+            collectionTime,
+            await observableRegistry.observe()
           );
 
           assertMetricData(metric, DataPointType.SUM);
@@ -461,10 +531,10 @@ describe('AsyncMetricStorage', () => {
         let startTime: HrTime;
         {
           const collectionTime: HrTime = [0, 0];
-          await observableRegistry.observe(collectionTime);
           const metric = metricStorage.collect(
             cumulativeCollector,
-            collectionTime
+            collectionTime,
+            await observableRegistry.observe()
           );
 
           startTime = collectionTime;
@@ -486,10 +556,10 @@ describe('AsyncMetricStorage', () => {
         // The result data should not be diff-ed to be a negative value
         {
           const collectionTime: HrTime = [1, 1];
-          await observableRegistry.observe(collectionTime);
           const metric = metricStorage.collect(
             cumulativeCollector,
-            collectionTime
+            collectionTime,
+            await observableRegistry.observe()
           );
 
           assertMetricData(metric, DataPointType.SUM);
@@ -512,10 +582,10 @@ describe('AsyncMetricStorage', () => {
         // The result data should now be a delta to the previous collection
         {
           const collectionTime: HrTime = [2, 2];
-          await observableRegistry.observe(collectionTime);
           const metric = metricStorage.collect(
             cumulativeCollector,
-            collectionTime
+            collectionTime,
+            await observableRegistry.observe()
           );
 
           assertMetricData(metric, DataPointType.SUM);
@@ -555,10 +625,10 @@ describe('AsyncMetricStorage', () => {
         let startTime: HrTime;
         {
           const collectionTime: HrTime = [0, 0];
-          await observableRegistry.observe(collectionTime);
           const metric = metricStorage.collect(
             cumulativeCollector,
-            collectionTime
+            collectionTime,
+            await observableRegistry.observe()
           );
 
           startTime = collectionTime;
@@ -580,10 +650,10 @@ describe('AsyncMetricStorage', () => {
         // The result data should be a delta to the previous collection
         {
           const collectionTime: HrTime = [1, 1];
-          await observableRegistry.observe(collectionTime);
           const metric = metricStorage.collect(
             cumulativeCollector,
-            collectionTime
+            collectionTime,
+            await observableRegistry.observe()
           );
 
           assertMetricData(metric, DataPointType.SUM);
@@ -605,10 +675,10 @@ describe('AsyncMetricStorage', () => {
         // The result data should be a delta to the previous collection
         {
           const collectionTime: HrTime = [2, 2];
-          await observableRegistry.observe(collectionTime);
           const metric = metricStorage.collect(
             cumulativeCollector,
-            collectionTime
+            collectionTime,
+            await observableRegistry.observe()
           );
 
           assertMetricData(metric, DataPointType.SUM);

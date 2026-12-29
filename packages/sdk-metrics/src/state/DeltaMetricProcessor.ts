@@ -9,6 +9,12 @@ import type { Maybe } from '../utils';
 import { OVERFLOW_ATTRIBUTES, OVERFLOW_HASH_CODE } from '../utils';
 import type { Accumulation, Aggregator } from '../aggregator/types';
 import { AttributeHashMap } from './HashMap';
+import type { CollectionRound } from './MetricCollector';
+
+interface Observation<T> {
+  accumulation: T;
+  round?: CollectionRound;
+}
 
 /**
  * Internal interface.
@@ -19,15 +25,26 @@ import { AttributeHashMap } from './HashMap';
  */
 export class DeltaMetricProcessor<T extends Maybe<Accumulation>> {
   private _activeCollectionStorage = new AttributeHashMap<T>();
-  // TODO: find a reasonable mean to clean the memo;
-  // https://github.com/open-telemetry/opentelemetry-specification/pull/2208
-  private _cumulativeMemoStorage = new AttributeHashMap<T>();
+  // Coverage follows the bounded, post-view series, including the single
+  // overflow point. An empty or failed callback doesn't advance any series.
+  private _cumulativeMemoStorage = new AttributeHashMap<Observation<T>>();
+  private _pendingOverflow?: Observation<T>;
   private _cardinalityLimit: number;
   private _aggregator: Aggregator<T>;
 
   constructor(aggregator: Aggregator<T>, aggregationCardinalityLimit?: number) {
     this._aggregator = aggregator;
     this._cardinalityLimit = (aggregationCardinalityLimit ?? 2000) - 1;
+  }
+
+  /** Fork a drained baseline. Subsequent observations replace memo entries. */
+  fork() {
+    const copy = new DeltaMetricProcessor(
+      this._aggregator,
+      this._cardinalityLimit + 1
+    );
+    copy._cumulativeMemoStorage = this._cumulativeMemoStorage.clone();
+    return copy;
   }
 
   record(value: number, attributes: Attributes, collectionTime: number) {
@@ -53,49 +70,59 @@ export class DeltaMetricProcessor<T extends Maybe<Accumulation>> {
 
   batchCumulate(
     measurements: AttributeHashMap<number>,
-    collectionTime: HrTime
+    collectionTime: HrTime,
+    round?: CollectionRound
   ) {
-    for (const [
-      originalAttributes,
-      value,
-      originalHashCode,
-    ] of measurements.entries()) {
-      let attributes = originalAttributes;
-      let hashCode = originalHashCode;
-      const accumulation = this._aggregator.createAccumulation(collectionTime);
-      accumulation?.record(value);
-      let delta = accumulation;
-      // Diff with recorded cumulative memo.
-      if (this._cumulativeMemoStorage.has(attributes, hashCode)) {
-        // has() returned true, previous is present.
-        const previous = this._cumulativeMemoStorage.get(attributes, hashCode)!;
-        delta = this._aggregator.diff(previous, accumulation);
-      } else {
-        // If the cardinality limit is reached, we need to change the attributes
-        if (this._cumulativeMemoStorage.size >= this._cardinalityLimit) {
-          attributes = OVERFLOW_ATTRIBUTES;
-          hashCode = OVERFLOW_HASH_CODE;
-          if (this._cumulativeMemoStorage.has(attributes, hashCode)) {
-            // has() returned true, previous is present.
-            const previous = this._cumulativeMemoStorage.get(
-              attributes,
-              hashCode
-            )!;
-            delta = this._aggregator.diff(previous, accumulation);
-          }
-        }
-      }
-      // Merge with uncollected active delta.
-      if (this._activeCollectionStorage.has(attributes, hashCode)) {
-        // has() returned true, active is present.
-        const active = this._activeCollectionStorage.get(attributes, hashCode)!;
-        delta = this._aggregator.merge(active, delta);
+    for (const [attributes, value, hashCode] of measurements.entries()) {
+      if (
+        this._cumulativeMemoStorage.size >= this._cardinalityLimit &&
+        !this._cumulativeMemoStorage.has(attributes, hashCode)
+      ) {
+        // Multiple callbacks can contribute to the same overflow point.
+        // Diff their combined value only once, when collection is complete.
+        this._pendingOverflow ??= {
+          accumulation: this._aggregator.createAccumulation(collectionTime),
+          round,
+        };
+        this._pendingOverflow.accumulation?.record(value);
+        continue;
       }
 
-      // Save the current record and the delta record.
-      this._cumulativeMemoStorage.set(attributes, accumulation, hashCode);
-      this._activeCollectionStorage.set(attributes, delta, hashCode);
+      const accumulation = this._aggregator.createAccumulation(collectionTime);
+      accumulation?.record(value);
+      this._recordCumulative(attributes, hashCode, accumulation, round);
     }
+  }
+
+  private _recordCumulative(
+    attributes: Attributes,
+    hashCode: string,
+    accumulation: T,
+    round?: CollectionRound
+  ) {
+    const previous = this._cumulativeMemoStorage.get(attributes, hashCode);
+    // A later observation already included this interval. Equal rounds
+    // are separate callbacks contributing to the same collection.
+    if (round && previous?.round && previous.round.id > round.id) return;
+    let delta =
+      previous === undefined
+        ? accumulation
+        : this._aggregator.diff(previous.accumulation, accumulation);
+    // The live temporal processor has already moved on. Recover the
+    // previous end time for a late point only if there was no gap.
+    if (round?.superseded && previous?.round?.id === round.id - 1) {
+      delta?.setStartTime(previous.round.time);
+    }
+    const active = this._activeCollectionStorage.get(attributes, hashCode);
+    if (active !== undefined) {
+      delta = this._aggregator.merge(active, delta);
+    }
+    this._cumulativeMemoStorage.set(
+      attributes,
+      { accumulation, round },
+      hashCode
+    );
+    this._activeCollectionStorage.set(attributes, delta, hashCode);
   }
 
   /**
@@ -103,6 +130,15 @@ export class DeltaMetricProcessor<T extends Maybe<Accumulation>> {
    * time event collected.
    */
   collect() {
+    if (this._pendingOverflow !== undefined) {
+      this._recordCumulative(
+        OVERFLOW_ATTRIBUTES,
+        OVERFLOW_HASH_CODE,
+        this._pendingOverflow.accumulation,
+        this._pendingOverflow.round
+      );
+      this._pendingOverflow = undefined;
+    }
     const unreportedDelta = this._activeCollectionStorage;
     this._activeCollectionStorage = new AttributeHashMap();
 

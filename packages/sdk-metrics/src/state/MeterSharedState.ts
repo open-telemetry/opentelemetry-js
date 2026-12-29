@@ -3,9 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { HrTime } from '@opentelemetry/api';
 import type { InstrumentationScope } from '@opentelemetry/core';
-import type { MetricCollectOptions } from '../export/MetricProducer';
 import type { MetricData, ScopeMetrics } from '../export/MetricData';
 import type { InstrumentDescriptor } from '../InstrumentDescriptor';
 import { createInstrumentDescriptorWithView } from '../InstrumentDescriptor';
@@ -13,10 +11,10 @@ import { Meter } from '../Meter';
 import type { Maybe } from '../utils';
 import { AsyncMetricStorage } from './AsyncMetricStorage';
 import type { MeterProviderSharedState } from './MeterProviderSharedState';
-import type { MetricCollectorHandle } from './MetricCollector';
+import type { CollectionRound, MetricCollectorHandle } from './MetricCollector';
 import { MetricStorageRegistry } from './MetricStorageRegistry';
 import { MultiMetricStorage } from './MultiWritableMetricStorage';
-import { ObservableRegistry } from './ObservableRegistry';
+import { ObservableRegistry, type Observations } from './ObservableRegistry';
 import { SyncMetricStorage } from './SyncMetricStorage';
 import type { Accumulation, Aggregator } from '../aggregator/types';
 import type { IAttributesProcessor } from '../view/AttributesProcessor';
@@ -56,28 +54,26 @@ export class MeterSharedState {
       AsyncMetricStorage
     );
 
-    return storages;
+    // Compatible views can resolve to the same storage. Each callback
+    // buffer must be recorded only once per output stream.
+    return Array.from(new Set(storages));
   }
 
-  /**
-   * @param collector opaque handle of {@link MetricCollector} which initiated the collection.
-   * @param collectionTime the HrTime at which the collection was initiated.
-   * @param options options for collection.
-   * @returns the list of metric data collected.
-   */
-  async collect(
+  checkpoint(collector: MetricCollectorHandle, round: CollectionRound) {
+    for (const storage of this.metricStorageRegistry.getStorages(collector)) {
+      if (storage instanceof SyncMetricStorage) {
+        storage.checkpoint(collector, round.id);
+      }
+    }
+  }
+
+  /** Drain a single round synchronously, once all of its callbacks have settled. */
+  collect(
     collector: MetricCollectorHandle,
-    collectionTime: HrTime,
-    options?: MetricCollectOptions
-  ): Promise<ScopeMetricsResult | null> {
-    /**
-     * 1. Call all observable callbacks first.
-     * 2. Collect metric result for the collector.
-     */
-    const errors = await this.observableRegistry.observe(
-      collectionTime,
-      options?.timeoutMillis
-    );
+    observations: Observations,
+    round: CollectionRound,
+    overtaken: CollectionRound[]
+  ): ScopeMetrics | null {
     const storages = this.metricStorageRegistry.getStorages(collector);
 
     // prevent more allocations if there are no storages.
@@ -86,26 +82,27 @@ export class MeterSharedState {
     }
 
     const metricDataList: MetricData[] = [];
-    storages.forEach(metricStorage => {
-      const metricData = metricStorage.collect(collector, collectionTime);
+    for (const storage of storages) {
+      let metricData: Maybe<MetricData>;
+      if (storage instanceof AsyncMetricStorage) {
+        metricData = storage.collect(
+          collector,
+          round.time,
+          observations,
+          round,
+          overtaken
+        );
+      } else if (!round.superseded && storage instanceof SyncMetricStorage) {
+        metricData = storage.collect(collector, round.time, round.id);
+      }
 
       if (metricData != null) {
         metricDataList.push(metricData);
       }
-    });
-
-    // skip this scope if no data was collected (storage created, but no data observed)
-    if (metricDataList.length === 0) {
-      return { errors };
     }
 
-    return {
-      scopeMetrics: {
-        scope: this._instrumentationScope,
-        metrics: metricDataList,
-      },
-      errors,
-    };
+    if (metricDataList.length === 0) return null;
+    return { scope: this._instrumentationScope, metrics: metricDataList };
   }
 
   private _registerMetricStorage<
@@ -178,11 +175,6 @@ export class MeterSharedState {
 
     return storages;
   }
-}
-
-interface ScopeMetricsResult {
-  scopeMetrics?: ScopeMetrics;
-  errors: unknown[];
 }
 
 interface MetricStorageConstructor {

@@ -4,7 +4,11 @@
  */
 
 import * as assert from 'assert';
-import { DropAggregator, SumAggregator } from '../../src/aggregator';
+import {
+  DropAggregator,
+  LastValueAggregator,
+  SumAggregator,
+} from '../../src/aggregator';
 import { DeltaMetricProcessor } from '../../src/state/DeltaMetricProcessor';
 import { AttributeHashMap } from '../../src/state/HashMap';
 import { commonAttributes, commonValues } from '../util';
@@ -124,8 +128,58 @@ describe('DeltaMetricProcessor', () => {
         const overflowAccumulation = accumulations.get({
           'otel.metric.overflow': true,
         });
-        assert.strictEqual(overflowAccumulation?.toPointValue(), 30);
+        assert.strictEqual(overflowAccumulation?.toPointValue(), 50);
       }
+    });
+
+    it('should diff the combined counter once across batches, even after a reset', () => {
+      const processor = new DeltaMetricProcessor(new SumAggregator(true), 1);
+      const overflow = { 'otel.metric.overflow': true };
+      function collect(b: number, c: number, reverse = false) {
+        const first = new AttributeHashMap<number>();
+        first.set({ key: 'b' }, b);
+        const second = new AttributeHashMap<number>();
+        second.set({ key: 'c' }, c);
+        processor.batchCumulate(reverse ? second : first, [0, 0]);
+        processor.batchCumulate(reverse ? first : second, [0, 0]);
+        const points = processor.collect();
+        assert.strictEqual(points.size, 1);
+        return points.get(overflow)?.toPointValue();
+      }
+
+      assert.strictEqual(collect(20, 30), 50);
+      assert.strictEqual(collect(22, 35, true), 7);
+      assert.strictEqual(collect(22, 35), 0);
+      assert.strictEqual(collect(2, 3, true), 5);
+      assert.strictEqual(processor.collect().size, 0);
+    });
+
+    it('should keep the last gauge observation in overflow', () => {
+      const processor = new DeltaMetricProcessor(new LastValueAggregator(), 1);
+      const measurements = new AttributeHashMap<number>();
+      for (const value of [30, 35, 35, 3]) {
+        measurements.set({ key: 'b' }, 20);
+        measurements.set({ key: 'c' }, value);
+        processor.batchCumulate(measurements, [0, 0]);
+        const point = processor.collect().get({ 'otel.metric.overflow': true });
+        assert.strictEqual(point?.toPointValue(), value);
+      }
+    });
+
+    it('should diff overflow totals independently of observation order', () => {
+      const processor = new DeltaMetricProcessor(new SumAggregator(false), 1);
+      const measurements = new AttributeHashMap<number>();
+      measurements.set({ key: 'a' }, 5);
+      measurements.set({ key: 'b' }, -2);
+      processor.batchCumulate(measurements, [0, 0]);
+      const overflow = { 'otel.metric.overflow': true };
+      assert.strictEqual(processor.collect().get(overflow)?.toPointValue(), 3);
+
+      const reversed = new AttributeHashMap<number>();
+      reversed.set({ key: 'b' }, -4);
+      reversed.set({ key: 'a' }, 5);
+      processor.batchCumulate(reversed, [1, 0]);
+      assert.strictEqual(processor.collect().get(overflow)?.toPointValue(), -2);
     });
   });
 

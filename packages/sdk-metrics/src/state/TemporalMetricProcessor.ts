@@ -65,6 +65,46 @@ export class TemporalMetricProcessor<T extends Maybe<Accumulation>> {
     });
   }
 
+  /** Snapshot only established cumulative history, before another report mutates it. */
+  forkCumulative(collector: MetricCollectorHandle) {
+    const last = this._reportHistory.get(collector);
+    if (last?.aggregationTemporality !== AggregationTemporality.CUMULATIVE) {
+      return undefined;
+    }
+    const copy = new TemporalMetricProcessor(
+      this._aggregator,
+      [collector],
+      this._cardinalityLimit
+    );
+    copy._reportHistory.set(collector, {
+      ...last,
+      accumulations: last.accumulations.clone(),
+    });
+    return copy;
+  }
+
+  /** Apply only uncovered deltas without moving the last report time back. */
+  recover(collector: MetricCollectorHandle, deltas: AttributeHashMap<T>) {
+    const last = this._reportHistory.get(collector);
+    if (last) {
+      TemporalMetricProcessor.merge(
+        last.accumulations,
+        deltas,
+        this._aggregator,
+        this._cardinalityLimit
+      );
+    }
+  }
+
+  /** Stash shared measurements for all readers and detach this reader's interval. */
+  takeAccumulations(
+    collector: MetricCollectorHandle,
+    current: AttributeHashMap<T>
+  ) {
+    this._stashAccumulations(current);
+    return this._getMergedUnreportedAccumulations(collector);
+  }
+
   /**
    * Builds the {@link MetricData} streams to report against a specific MetricCollector.
    * @param collector The information of the MetricCollector.
@@ -80,10 +120,20 @@ export class TemporalMetricProcessor<T extends Maybe<Accumulation>> {
     currentAccumulations: AttributeHashMap<T>,
     collectionTime: HrTime
   ): Maybe<MetricData> {
-    this._stashAccumulations(currentAccumulations);
-    const unreportedAccumulations =
-      this._getMergedUnreportedAccumulations(collector);
+    return this.report(
+      collector,
+      instrumentDescriptor,
+      this.takeAccumulations(collector, currentAccumulations),
+      collectionTime
+    );
+  }
 
+  report(
+    collector: MetricCollectorHandle,
+    instrumentDescriptor: InstrumentDescriptor,
+    unreportedAccumulations: AttributeHashMap<T>,
+    collectionTime: HrTime
+  ): Maybe<MetricData> {
     let result = unreportedAccumulations;
     let aggregationTemporality: AggregationTemporality;
     // Check our last report time.
@@ -181,7 +231,7 @@ export class TemporalMetricProcessor<T extends Maybe<Accumulation>> {
     last: AttributeHashMap<T>,
     current: AttributeHashMap<T>,
     aggregator: Aggregator<T>,
-    cardinalityLimit = Infinity
+    cardinalityLimit = 2000
   ) {
     const result = last;
     const iterator = current.entries();
