@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { SpanContext } from '@opentelemetry/api';
+import type { SpanContext, TextMapGetter } from '@opentelemetry/api';
 import {
   defaultTextMapGetter,
   defaultTextMapSetter,
@@ -141,17 +141,25 @@ describe('B3Propagator', () => {
       });
     });
 
-    it('extracts multi header b3 using array getter', () => {
-      const context = propagator.extract(ROOT_CONTEXT, b3MultiCarrier, {
-        get(carrier, key) {
-          if (carrier == null || carrier[key] === undefined) {
-            return [];
-          }
-          return [carrier[key]];
-        },
+    const arrayGetter: TextMapGetter = {
+      get(carrier, key) {
+        return carrier?.[key] === undefined ? [] : [carrier[key]];
+      },
+      keys: defaultTextMapGetter.keys,
+    };
 
-        keys: defaultTextMapGetter.keys,
-      });
+    const conventional = {
+      'X-B3-TraceId': b3MultiCarrier[X_B3_TRACE_ID],
+      'X-B3-SpanId': b3MultiCarrier[X_B3_SPAN_ID],
+      'X-B3-Sampled': '1',
+    };
+
+    it('extracts multi header b3 using array getter', () => {
+      const context = propagator.extract(
+        ROOT_CONTEXT,
+        b3MultiCarrier,
+        arrayGetter
+      );
 
       const extractedSpanContext = trace.getSpanContext(context);
       assert.deepStrictEqual(extractedSpanContext, {
@@ -160,6 +168,91 @@ describe('B3Propagator', () => {
         isRemote: true,
         traceFlags: TraceFlags.SAMPLED,
       });
+    });
+
+    for (const getter of [defaultTextMapGetter, arrayGetter]) {
+      const name = getter === arrayGetter ? 'array' : 'default';
+
+      it(`extracts conventional B3 headers with the ${name} getter`, () => {
+        const context = propagator.extract(ROOT_CONTEXT, conventional, getter);
+        assert.deepStrictEqual(trace.getSpanContext(context), {
+          traceId: conventional['X-B3-TraceId'],
+          spanId: conventional['X-B3-SpanId'],
+          isRemote: true,
+          traceFlags: TraceFlags.SAMPLED,
+        });
+      });
+
+      it(`prefers lowercase IDs and propagates conventional debug with the ${name} getter`, () => {
+        const multi = new B3Propagator({
+          injectEncoding: B3InjectEncoding.MULTI_HEADER,
+        });
+        const context = multi.extract(
+          ROOT_CONTEXT,
+          {
+            ...b3MultiCarrier,
+            'X-B3-TraceId': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+            [X_B3_SAMPLED]: '0',
+            'X-B3-Flags': '1',
+          },
+          getter
+        );
+        assert.strictEqual(
+          trace.getSpanContext(context)?.traceFlags,
+          TraceFlags.SAMPLED
+        );
+        multi.inject(context, carrier, defaultTextMapSetter);
+        assert.deepStrictEqual(carrier, {
+          [X_B3_TRACE_ID]: b3MultiCarrier[X_B3_TRACE_ID],
+          [X_B3_SPAN_ID]: b3MultiCarrier[X_B3_SPAN_ID],
+          [X_B3_FLAGS]: '1',
+        });
+      });
+
+      for (const value of ['', 'bad', '0']) {
+        it(`prefers lowercase sampled "${value}" with the ${name} getter`, () => {
+          const context = propagator.extract(
+            ROOT_CONTEXT,
+            {
+              ...conventional,
+              [X_B3_SAMPLED]: value,
+            },
+            getter
+          );
+          assert.strictEqual(
+            trace.getSpanContext(context)?.traceFlags,
+            value === '0' ? TraceFlags.NONE : undefined
+          );
+        });
+      }
+    }
+
+    it('reads conventional sampling with lowercase IDs using an array getter', () => {
+      const context = propagator.extract(
+        ROOT_CONTEXT,
+        {
+          [X_B3_TRACE_ID]: b3MultiCarrier[X_B3_TRACE_ID],
+          [X_B3_SPAN_ID]: b3MultiCarrier[X_B3_SPAN_ID],
+          'X-B3-Sampled': '1',
+        },
+        arrayGetter
+      );
+      assert.strictEqual(
+        trace.getSpanContext(context)?.traceFlags,
+        TraceFlags.SAMPLED
+      );
+    });
+
+    it('honors conventional debug over conventional sampling with an array getter', () => {
+      const context = propagator.extract(
+        ROOT_CONTEXT,
+        { ...conventional, 'X-B3-Sampled': '0', 'X-B3-Flags': '1' },
+        arrayGetter
+      );
+      assert.strictEqual(
+        trace.getSpanContext(context)?.traceFlags,
+        TraceFlags.SAMPLED
+      );
     });
 
     it('extracts single header over multi', () => {

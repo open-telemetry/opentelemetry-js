@@ -17,6 +17,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
+* fix(propagator-b3): extract conventional B3 multi-header names from case-sensitive carriers @adityareddy-dev
+
 ### :books: Documentation
 
 ### :house: Internal
