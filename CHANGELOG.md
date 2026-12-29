@@ -17,7 +17,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
-* fix(core): keep `baggage` entries with an empty value (`key=`) when extracting, as the W3C grammar allows; they were dropped since 2.3.0 @SahinurDEV
+* fix(core): keep `baggage` entries with an empty value (`key=`) when extracting, as the W3C grammar allows; they were dropped since 2.3.0 [#7529](https://github.com/open-telemetry/opentelemetry-js/pull/7529) @SahinurDEV
 
 ### :books: Documentation
 
