@@ -196,7 +196,9 @@ export class FetchInstrumentation extends InstrumentationBase<FetchInstrumentati
       set: (h, k, v) => h.set(k, typeof v === 'string' ? v : String(v)),
     });
 
-    // A class instance may read private fields, which a copy would not have.
+    // Only copy plain objects. A class instance may read private fields, which a
+    // copy would not have. This also skips objects with a null prototype or from
+    // another realm (e.g. an iframe), so their headers are still replaced.
     if (Object.getPrototypeOf(options) !== Object.prototype) {
       options.headers = headers;
       return options;
