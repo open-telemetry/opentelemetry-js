@@ -1,3 +1,4 @@
+# OpenTelemetry JavaScript
 
 ---
 <p align="center">
@@ -57,8 +58,9 @@ This is the JavaScript version of [OpenTelemetry](https://opentelemetry.io/), a 
 **Much of OpenTelemetry JS documentation is written assuming the compiled application is run as CommonJS.**
 For more details on ECMAScript Modules vs CommonJS, refer to [esm-support](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/esm-support.md).
 
-The following describes how to set up tracing for a basic web application.
-For more detailed documentation, see the website at <https://opentelemetry.io/docs/instrumentation/js/>.
+The following describes how to set up tracing for a basic Node.js application.
+For web applications, use [OpenTelemetry Browser][otel-browser] instead.
+For more detailed documentation, see the website at <https://opentelemetry.io/docs/languages/js/>.
 
 ### Installation
 
@@ -69,6 +71,9 @@ See the [version compatibility matrix](#package-version-compatibility) below for
 npm install --save @opentelemetry/api
 npm install --save @opentelemetry/sdk-node
 npm install --save @opentelemetry/auto-instrumentations-node
+npm install --save @opentelemetry/sdk-trace
+npm install --save @opentelemetry/resources
+npm install --save @opentelemetry/semantic-conventions
 ```
 
 **Note:** `auto-instrumentations-node` is a meta package from [opentelemetry-js-contrib](https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages/auto-instrumentations-node) that provides a simple way to initialize multiple Node.js instrumentations.
@@ -117,16 +122,31 @@ process.on('SIGTERM', () => {
 node -r ./tracing.js app.js
 ```
 
+If your application runs as ESM, write the setup file with `import` statements (for example, as `tracing.mjs`), install `@opentelemetry/instrumentation`, and register its loader hook:
+
+```shell
+npm install --save @opentelemetry/instrumentation
+node --experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./tracing.mjs app.mjs
+```
+
+See [esm-support](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/esm-support.md) for an example ESM setup file.
+
 The above example will emit auto-instrumented telemetry about your Node.js application to the console. For a more in-depth example, see the [Getting Started Guide](https://opentelemetry.io/docs/languages/js/getting-started/).
 
 #### Debugging The Setup
 
 It's possible that an application instrumented as outlined above may not be behaving in an expected manner.
-For example, if the application is meant to be sending data to an Open Telemetry collector, that collector
-may not be receiving any data. Insight into such issues can be gained by enabling a diagnostics logger:
+For example, if the application is meant to be sending data to an OpenTelemetry Collector, that collector
+may not be receiving any data. Insight into such issues can be gained by enabling diagnostic logging. With `NodeSDK`, set the `OTEL_LOG_LEVEL` environment variable:
+
+```shell
+OTEL_LOG_LEVEL=debug node -r ./tracing.js app.js
+```
+
+Alternatively, set a diagnostics logger in code. Do this before creating the SDK, so that messages logged during startup are not missed:
 
 ```js
-// Added as additional configuration to tracing.js
+// Add to tracing.js, before `new opentelemetry.NodeSDK(...)`
 
 const {
   diag,
@@ -138,7 +158,7 @@ diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.DEBUG);
 
 ## Library Author
 
-If you are a library author looking to build OpenTelemetry into your library, please see [the documentation][docs]. As a library author, it is important that you only depend on properties and methods published on the public API. If you use any properties or methods from the SDK that are not officially a part of the public API, your library may break if an application owner uses a different SDK implementation.
+If you are a library author looking to build OpenTelemetry into your library, please see the [library instrumentation guide][library-guide]. As a library author, it is important that you only depend on properties and methods published on the public API. If you use any properties or methods from the SDK that are not officially a part of the public API, your library may break if an application owner uses a different SDK implementation.
 
 ## Supported Runtimes
 
@@ -146,7 +166,7 @@ If you are a library author looking to build OpenTelemetry into your library, pl
 | ------------------- | ------------------------------------------------------- |
 | Node.js `v26`       | :heavy_check_mark:                                      |
 | Node.js `v24`       | :heavy_check_mark:                                      |
-| Node.js `v22`       | :heavy_check_mark:                                      |
+| Node.js `v22`       | :heavy_check_mark: (`>=22.15.0`)                        |
 | Other Node Versions | See [Node Support](#node-support)                       |
 | Web Browsers        | See [Browser Support](#browser-support) below           |
 | React Native, Expo  | See [React Native Support](#react-native-support) below |
@@ -154,13 +174,15 @@ If you are a library author looking to build OpenTelemetry into your library, pl
 ### Node Support
 
 Only Node.js Active or Maintenance LTS versions are supported.
-Previous versions of node *may* work, but they are not tested by OpenTelemetry and they are not guaranteed to work.
+The SDK and experimental packages require Node.js `>=22.15.0`. `@opentelemetry/api` and `@opentelemetry/semantic-conventions` support older versions; see `engines` in their `package.json` files.
+Previous versions of Node.js *may* work, but they are not tested by OpenTelemetry and they are not guaranteed to work.
 
 ### Browser Support
 
 > [!IMPORTANT]
-> Client instrumentation for the browser is **experimental** and mostly **unspecified**. If you are interested in
-> helping out, get in touch with the [Client Instrumentation SIG][client-instrumentation-sig].
+> For web applications, use the SDK and instrumentations from [OpenTelemetry Browser][otel-browser], not the packages
+> in this repository or in opentelemetry-js-contrib. Client instrumentation for the browser is **experimental** and mostly
+> **unspecified**. If you are interested in helping out, get in touch with the [Browser SIG][browser-sig].
 
 Rather than define versions of specific browsers / runtimes, OpenTelemetry sets the minimum supported version based on the
 underlying language features used.
@@ -181,9 +203,9 @@ React Native and Expo apps use the browser implementations. They require Metro 0
 ## TypeScript Support
 
 OpenTelemetry JavaScript is built with the TypeScript version pinned in the root [`package.json`](package.json). If you have a TypeScript project (app, library, instrumentation, etc.)
-that depends on it, we recommend using same or higher version to compile the project.
+that depends on it, we recommend using the same or a higher version to compile the project.
 
-OpenTelemetry JavaScript will follow DefinitelyType's [support policy for TypeScript](https://github.com/DefinitelyTyped/DefinitelyTyped#support-window) which sets a support window of 2 years. Support for TypeScript versions older than 2 years will be dropped in minor releases of OpenTelemetry JavaScript.
+OpenTelemetry JavaScript will follow DefinitelyTyped's [support policy for TypeScript](https://github.com/DefinitelyTyped/DefinitelyTyped#support-window) which sets a support window of 2 years. Support for TypeScript versions older than 2 years will be dropped in minor releases of OpenTelemetry JavaScript.
 
 ## Package Version Compatibility
 
@@ -195,18 +217,36 @@ The below table describes which versions of each set of packages are expected to
 
 | Stable Packages | Experimental Packages |
 | --------------- | --------------------- |
-| 2.0.x           | 0.200.x               |
-| 1.30.x          | 0.57.x                |
-| 1.29.x          | 0.56.x                |
-| 1.28.x          | 0.55.x                |
-| 1.27.x          | 0.54.x                |
-| 1.25.x          | 0.52.x                |
+| 3.2.x           | 0.303.x               |
+| 3.1.x           | 0.301.x, 0.302.x      |
+| 3.0.x           | 0.300.x               |
+| 2.12.x          | 0.223.x               |
+| 2.11.x          | 0.222.x               |
+| 2.10.x          | 0.221.x               |
+| 2.9.x           | 0.220.x               |
+| 2.8.x           | 0.219.x               |
+| 2.7.x           | 0.215.x - 0.218.x     |
+| 2.6.x           | 0.213.x, 0.214.x      |
+| 2.5.x           | 0.211.x, 0.212.x      |
+| 2.4.x           | 0.210.x               |
+| 2.3.x           | 0.209.x               |
+| 2.2.x           | 0.207.x, 0.208.x      |
+| 2.1.x           | 0.204.x - 0.206.x     |
+| 2.0.x           | 0.200.x - 0.203.x     |
+
+The 3.x packages require `@opentelemetry/api` 1.10.x.
 
 <details>
 <summary>Older version compatibility matrix</summary>
 
 <table>
 <tr><th>Stable Packages</th>                            <th>Experimental Packages</th></tr>
+<tr><td>1.30.x</td>                                                    <td>0.57.x</td></tr>
+<tr><td>1.29.x</td>                                                    <td>0.56.x</td></tr>
+<tr><td>1.28.x</td>                                                    <td>0.55.x</td></tr>
+<tr><td>1.27.x</td>                                                    <td>0.54.x</td></tr>
+<tr><td>1.26.x</td>                                                    <td>0.53.x</td></tr>
+<tr><td>1.25.x</td>                                                    <td>0.52.x</td></tr>
 <tr><td>1.24.x</td>                                                    <td>0.51.x</td></tr>
 <tr><td>1.23.x</td>                                                    <td>0.50.x</td></tr>
 <tr><td>1.22.x</td>                                                    <td>0.49.x</td></tr>
@@ -251,6 +291,53 @@ The current version for each package can be found in the respective `package.jso
 
 For a more detailed breakdown of feature support see the [specification compliance matrix][compliance-matrix].
 
+## Packages
+
+### API
+
+| Package                        | Description                                                                                                                                                                                    |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [@opentelemetry/api][otel-api] | This package provides TypeScript interfaces, enums and no-op implementations for the OpenTelemetry trace, metrics and logs APIs. It is intended for use both on the server and in the browser. |
+
+### Implementation / SDKs
+
+| Package                                    | Description                                                                                                                                                                           |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [@opentelemetry/sdk-trace][otel-tracing]   | This module provides full control over instrumentation and span creation. It doesn't load [`async_hooks`](https://nodejs.org/api/async_hooks.html) or any instrumentation by default. |
+| [@opentelemetry/sdk-metrics][otel-metrics] | This module provides instruments and meters for reporting of time series data.                                                                                                        |
+| [@opentelemetry/sdk-logs][otel-logs]       | This module provides loggers and processors for recording and exporting log records.                                                                                                  |
+| [@opentelemetry/core][otel-core]           | This package provides utilities shared by the SDK packages, and the W3C Trace Context, W3C Baggage and composite propagators.                                                         |
+
+For web applications, use the [Browser SDK][otel-browser-sdk] instead.
+
+### Compatible Exporters
+
+OpenTelemetry is vendor-agnostic and can upload data to any backend with various exporter implementations. Even though OpenTelemetry provides support for many backends, vendors and users can also implement their own exporters for proprietary and unofficially supported backends.
+
+See the [OpenTelemetry registry](https://opentelemetry.io/registry/?language=js&component=exporter#) for a list of exporters available.
+
+### Instrumentations
+
+OpenTelemetry can collect tracing data automatically using instrumentations.
+
+To request automatic tracing support for a module not covered below, please [file an issue](https://github.com/open-telemetry/opentelemetry-js/issues). Alternatively, you can [write an instrumentation yourself](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/instrumentation-guide.md).
+
+#### Node Instrumentations
+
+##### Core
+
+- [@opentelemetry/instrumentation-grpc][otel-instrumentation-grpc]
+- [@opentelemetry/instrumentation-http][otel-instrumentation-http]
+
+##### Contrib
+
+These instrumentations are hosted at <https://github.com/open-telemetry/opentelemetry-js-contrib/tree/main/packages>
+
+#### Web Instrumentations
+
+Web instrumentations are hosted in [OpenTelemetry Browser][otel-browser-instrumentation].
+If you use the browser instrumentations from this repository or from opentelemetry-js-contrib, see the [browser migration guide][otel-browser-migration].
+
 ## Contributing
 
 We'd love your help! Use tags [up-for-grabs][up-for-grabs-issues] and
@@ -258,7 +345,7 @@ We'd love your help! Use tags [up-for-grabs][up-for-grabs-issues] and
 instructions to build and make changes to this project, see the
 [CONTRIBUTING][CONTRIBUTING] guide.
 
-We have a weekly SIG meeting! See the [community page](https://github.com/open-telemetry/community#javascript-sdk) for meeting details and notes.
+We have a weekly SIG meeting! See the [community page](https://github.com/open-telemetry/community/blob/main/sigs.md#javascript-sdk) for meeting details and notes.
 
 ### Maintainers
 
@@ -288,7 +375,7 @@ For more information about the approver role, see the [community repository](htt
 
 Members of this team have triager permissions for opentelemetry-js.git and opentelemetry-js-contrib.git.
 
-- N/A
+There are currently no members.
 
 For more information about the triager role, see the [community repository](https://github.com/open-telemetry/community/blob/main/guides/contributor/membership.md#triager).
 
@@ -356,55 +443,9 @@ For more information about the emeritus role, see the [community repository](htt
   <img alt="Repo contributors" src="https://contrib.rocks/image?repo=open-telemetry/opentelemetry-js" />
 </a>
 
-## Packages
-
-### API
-
-| Package                          | Description                                                                                                                                                                                    |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [@opentelemetry/api][otel-api]   | This package provides TypeScript interfaces, enums and no-op implementations for the OpenTelemetry core trace and metrics model. It is intended for use both on the server and in the browser. |
-| [@opentelemetry/core][otel-core] | This package provides default and no-op implementations of the OpenTelemetry api for trace and metrics. It's intended for use both on the server and in the browser.                           |
-
-### Implementation / SDKs
-
-| Package                                       | Description                                                                                                                                                                                                                                           |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [@opentelemetry/sdk-trace][otel-tracing]      | This module provides a full control over instrumentation and span creation. It doesn't load [`async_hooks`](https://nodejs.org/api/async_hooks.html) or any instrumentation by default. It is intended for use both on the server and in the browser. |
-| [@opentelemetry/sdk-metrics][otel-metrics]    | This module provides instruments and meters for reporting of time series data.                                                                                                                                                                        |
-
-### Compatible Exporters
-
-OpenTelemetry is vendor-agnostic and can upload data to any backend with various exporter implementations. Even though, OpenTelemetry provides support for many backends, vendors/users can also implement their own exporters for proprietary and unofficially supported backends.
-
-See the [OpenTelemetry registry](https://opentelemetry.io/registry/?language=js&component=exporter#) for a list of exporters available.
-
-### Instrumentations
-
-OpenTelemetry can collect tracing data automatically using instrumentations.
-
-To request automatic tracing support for a module not on this list, please [file an issue](https://github.com/open-telemetry/opentelemetry-js/issues). Alternatively, Vendor/Users can [write an instrumentation yourself](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/instrumentation-guide.md).
-
-Currently, OpenTelemetry supports automatic tracing for:
-
-#### Node Instrumentations
-
-##### Core
-
-- [@opentelemetry/instrumentation-grpc][otel-instrumentation-grpc]
-- [@opentelemetry/instrumentation-http][otel-instrumentation-http]
-
-##### Contrib
-
-These instrumentations are hosted at <https://github.com/open-telemetry/opentelemetry-js-contrib/tree/master/plugins/node>
-
-#### Web Instrumentations
-
-##### Contrib
-
-These instrumentations are hosted at <https://github.com/open-telemetry/opentelemetry-js-contrib/tree/master/plugins/web>
-
 ## Useful links
 
+- [Upgrade to SDK 3.x guide](./doc/3.x/migration-guide.md)
 - [Upgrade to SDK 2.x guide](./doc/upgrade-to-2.x.md)
 - For more information on OpenTelemetry, visit: <https://opentelemetry.io/>
 - For help or feedback on this project, join us in [GitHub Discussions][discussions-url]
@@ -429,13 +470,19 @@ Apache 2.0 - See [LICENSE][license-url] for more information.
 [up-for-grabs-issues]: https://github.com/open-telemetry/OpenTelemetry-js/issues?q=is%3Aissue+is%3Aopen+label%3Aup-for-grabs
 [good-first-issues]: https://github.com/open-telemetry/OpenTelemetry-js/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22
 
-[client-instrumentation-sig]: https://docs.google.com/document/d/16Vsdh-DM72AfMg_FIt9yT9ExEWF4A_vRbQ3jRNBe09w/edit
+[browser-sig]: https://github.com/open-telemetry/community/blob/main/sigs.md#browser
 
-[docs]: https://open-telemetry.github.io/opentelemetry-js
+[library-guide]: https://opentelemetry.io/docs/concepts/instrumentation/libraries/
 [compliance-matrix]: https://github.com/open-telemetry/opentelemetry-specification/blob/main/spec-compliance-matrix.md
 [CONTRIBUTING]: https://github.com/open-telemetry/opentelemetry-js/blob/main/CONTRIBUTING.md
 
 [otel-metrics]: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/sdk-metrics
+[otel-logs]: https://github.com/open-telemetry/opentelemetry-js/tree/main/packages/sdk-logs
+
+[otel-browser]: https://github.com/open-telemetry/opentelemetry-browser
+[otel-browser-sdk]: https://github.com/open-telemetry/opentelemetry-browser/tree/main/packages/sdk
+[otel-browser-instrumentation]: https://github.com/open-telemetry/opentelemetry-browser/tree/main/packages/instrumentation
+[otel-browser-migration]: https://github.com/open-telemetry/opentelemetry-browser/blob/main/docs/migration-guide.md
 
 [otel-instrumentation-grpc]: https://github.com/open-telemetry/opentelemetry-js/tree/main/experimental/packages/opentelemetry-instrumentation-grpc
 [otel-instrumentation-http]: https://github.com/open-telemetry/opentelemetry-js/tree/main/experimental/packages/opentelemetry-instrumentation-http
