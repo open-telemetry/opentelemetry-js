@@ -159,8 +159,12 @@ export class FetchInstrumentation extends InstrumentationBase<FetchInstrumentati
    * Add headers
    * @param options
    * @param spanUrl
+   * @returns the options to send
    */
-  private _addHeaders(options: Request | RequestInit, spanUrl: string): void {
+  private _addHeaders(
+    options: Request | RequestInit,
+    spanUrl: string
+  ): Request | RequestInit {
     if (
       !web.shouldPropagateTraceHeaders(
         spanUrl,
@@ -172,7 +176,7 @@ export class FetchInstrumentation extends InstrumentationBase<FetchInstrumentati
       if (Object.keys(headers).length > 0) {
         this._diag.debug('headers inject skipped due to CORS policy');
       }
-      return;
+      return options;
     }
 
     if (options instanceof Request) {
@@ -182,15 +186,44 @@ export class FetchInstrumentation extends InstrumentationBase<FetchInstrumentati
       propagation.inject(context.active(), options.headers, {
         set: (h, k, v) => h.set(k, typeof v === 'string' ? v : String(v)),
       });
-    } else {
-      // Otherwise, create a new Headers to avoid mutating the caller's
-      // possibly re-used headers.
-      const headers = new Headers(options.headers);
-      propagation.inject(context.active(), headers, {
-        set: (h, k, v) => h.set(k, typeof v === 'string' ? v : String(v)),
-      });
-      options.headers = headers;
+      return options;
     }
+
+    // Otherwise, create a new Headers to avoid mutating the caller's
+    // possibly re-used headers.
+    const headers = new Headers(options.headers);
+    propagation.inject(context.active(), headers, {
+      set: (h, k, v) => h.set(k, typeof v === 'string' ? v : String(v)),
+    });
+
+    // Only copy plain objects. A class instance may read private fields, which a
+    // copy would not have. This also skips objects with a null prototype or from
+    // another realm (e.g. an iframe), so their headers are still replaced.
+    if (Object.getPrototypeOf(options) !== Object.prototype) {
+      options.headers = headers;
+      return options;
+    }
+
+    // Copy the init so that the caller's possibly re-used object doesn't change.
+    // A spread would drop non-enumerable properties, which fetch still reads,
+    // and would call getters that fetch ignores.
+    const descriptors: PropertyDescriptorMap = {
+      ...Object.getOwnPropertyDescriptors(options),
+      headers: {
+        value: headers,
+        configurable: true,
+        enumerable: true,
+        writable: true,
+      },
+    };
+
+    // Getters and setters may depend on `this` being the caller's object.
+    for (const descriptor of Object.values(descriptors)) {
+      if (descriptor.get) descriptor.get = descriptor.get.bind(options);
+      if (descriptor.set) descriptor.set = descriptor.set.bind(options);
+    }
+
+    return Object.defineProperties({}, descriptors);
   }
 
   /**
@@ -462,7 +495,7 @@ export class FetchInstrumentation extends InstrumentationBase<FetchInstrumentati
             // Also, this means the hook will see `options.headers` in the same type as passed in,
             // rather than as a `Headers` instance set by `_addHeaders()`.
             plugin._callRequestHook(createdSpan, options);
-            plugin._addHeaders(options, url);
+            options = plugin._addHeaders(options, url);
             plugin._tasksCount++;
 
             return original

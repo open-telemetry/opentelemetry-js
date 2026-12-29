@@ -977,6 +977,139 @@ describe('fetch', () => {
             assert.strictEqual(headers['foo'], 'bar');
             assert.strictEqual(headers['content-type'], 'application/json');
           });
+
+          it('should not change an init object that the caller reuses', async () => {
+            const init: RequestInit = { headers: { foo: 'bar' } };
+
+            const { response } = await tracedFetch({
+              callback: () => fetch('/api/echo-headers.json', init),
+            });
+
+            const headers = await assertPropagationHeaders(response);
+
+            assert.strictEqual(headers['foo'], 'bar');
+            assert.deepStrictEqual(init, { headers: { foo: 'bar' } });
+          });
+
+          const echoPostHeaders = msw.http.post(
+            '/api/echo-headers.json',
+            async ({ request }) =>
+              msw.HttpResponse.json({
+                request: {
+                  headers: Object.fromEntries(request.headers),
+                  body: await request.text(),
+                },
+              })
+          );
+
+          it('should send non-enumerable properties of a frozen init object', async () => {
+            const init: RequestInit = Object.freeze(
+              Object.defineProperty({ headers: {} }, 'method', {
+                value: 'POST',
+              })
+            );
+
+            const { response } = await tracedFetch({
+              handlers: [echoPostHeaders],
+              callback: () => fetch('/api/echo-headers.json', init),
+            });
+
+            await assertPropagationHeaders(response);
+          });
+
+          it('should inject headers when the init object has a getter-only headers property', async () => {
+            const init: RequestInit = {
+              get headers() {
+                return { foo: 'bar' };
+              },
+            };
+
+            const { response } = await tracedFetch({
+              callback: () => fetch('/api/echo-headers.json', init),
+            });
+
+            const headers = await assertPropagationHeaders(response);
+
+            assert.strictEqual(headers['foo'], 'bar');
+          });
+
+          it('should not call getters that fetch ignores', async () => {
+            const init: RequestInit & { metadata: unknown } = {
+              get metadata() {
+                throw new Error('unused');
+              },
+            };
+
+            const { response } = await tracedFetch({
+              callback: () => fetch('/api/echo-headers.json', init),
+            });
+
+            await assertPropagationHeaders(response);
+          });
+
+          it('should call getters with the init object of the caller as `this`', async () => {
+            const inits = new WeakMap<object, RequestInit>();
+            const init: RequestInit = {
+              method: 'POST',
+              get headers() {
+                return inits.get(this)?.headers;
+              },
+              get body() {
+                return inits.get(this)?.body;
+              },
+            };
+            inits.set(init, { headers: { foo: 'bar' }, body: 'hello' });
+
+            const { response } = await tracedFetch({
+              handlers: [echoPostHeaders],
+              callback: () => fetch('/api/echo-headers.json', init),
+            });
+
+            const { request } = await response.clone().json();
+            const headers = await assertPropagationHeaders(response);
+
+            assert.strictEqual(headers['foo'], 'bar');
+            assert.strictEqual(request.body, 'hello');
+          });
+
+          it('should send a property that another fetch wrapper changes through a setter', async () => {
+            const methods = new WeakMap<object, string | undefined>();
+            const init: RequestInit = {
+              get method() {
+                return methods.get(this);
+              },
+              set method(value) {
+                methods.set(this, value);
+              },
+            };
+            globalThis.fetch = (input, wrappedInit) => {
+              wrappedInit!.method = 'POST';
+              return originalFetch(input, wrappedInit);
+            };
+
+            const { response } = await tracedFetch({
+              handlers: [echoPostHeaders],
+              callback: () => fetch('/api/echo-headers.json', init),
+            });
+
+            await assertPropagationHeaders(response);
+          });
+
+          it('should send properties that a class instance init object inherits', async () => {
+            class Init {
+              #method = 'POST';
+              get method() {
+                return this.#method;
+              }
+            }
+
+            const { response } = await tracedFetch({
+              handlers: [echoPostHeaders],
+              callback: () => fetch('/api/echo-headers.json', new Init()),
+            });
+
+            await assertPropagationHeaders(response);
+          });
         });
 
         describe('without global propagator', () => {
