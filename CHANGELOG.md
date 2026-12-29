@@ -17,6 +17,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
+* fix(sdk-metrics): aggregate overflowing delta attributes and harden shutdown draining [#7531](https://github.com/open-telemetry/opentelemetry-js/pull/7531) @adityareddy-dev
+
 ### :books: Documentation
 
 ### :house: Internal
