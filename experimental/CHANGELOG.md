@@ -15,6 +15,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](../doc/3.x/migration
 
 ### :bug: Bug Fixes
 
+* fix(otlp-transformer): validate fixed-width skip bounds and 64-bit varint bounds in `ProtobufReader` [#7511](https://github.com/open-telemetry/opentelemetry-js/pull/7511) @Teja-ManiKumar
 * fix(otlp-transformer, otlp-exporter-base): skip parsing an OTLP/JSON export response larger than 64 KiB, and ignore a partial-success response whose `partialSuccess` is not a plain object [#7494](https://github.com/open-telemetry/opentelemetry-js/pull/7494) @maryliag
 * fix(instrumentation-http): capture user-agent regardless of header casing [#7416](https://github.com/open-telemetry/opentelemetry-js/pull/7416) @sansynx
 

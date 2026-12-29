@@ -6,6 +6,9 @@
 import * as assert from 'assert';
 import { ProtobufReader } from '../../src/common/protobuf/protobuf-reader';
 import { ProtobufWriter } from '../../src/common/protobuf/protobuf-writer';
+import { deserializeExportLogsServiceResponse } from '../../src/logs/protobuf/response-deserializer';
+import { deserializeExportMetricsServiceResponse } from '../../src/metrics/protobuf/response-deserializer';
+import { deserializeExportTraceServiceResponse } from '../../src/trace/protobuf/response-deserializer';
 
 import * as testbed from '../generated/testbed';
 
@@ -668,6 +671,97 @@ describe('ProtobufReader', function () {
         // Length says 10 bytes but only 2 content bytes available
         const reader = new ProtobufReader(new Uint8Array([0x0a, 0x41, 0x42]));
         assert.throws(() => reader.readString(), /Truncated buffer/);
+      });
+    });
+
+    describe('skip()', function () {
+      it('throws on truncated fixed64 (wire type 1) without advancing pos', function () {
+        const reader = new ProtobufReader(new Uint8Array(7));
+        assert.throws(
+          () => reader.skip(1),
+          /Truncated buffer: expected 8 bytes at position 0, but only 7 available/
+        );
+        assert.strictEqual(reader.pos, 0);
+      });
+
+      it('throws on truncated fixed32 (wire type 5) without advancing pos', function () {
+        const reader = new ProtobufReader(new Uint8Array(3));
+        assert.throws(
+          () => reader.skip(5),
+          /Truncated buffer: expected 4 bytes at position 0, but only 3 available/
+        );
+        assert.strictEqual(reader.pos, 0);
+      });
+    });
+
+    describe('malformed varint handling', function () {
+      it('accepts a valid 10-byte varint (such as -1)', function () {
+        const writer = new ProtobufWriter(16);
+        writer.writeVarint(-1);
+        const bytes = writer.finish();
+        assert.strictEqual(bytes.length, 10);
+        const reader = new ProtobufReader(bytes);
+        assert.strictEqual(Number.isFinite(reader.readVarint()), true);
+        assert.ok(reader.isAtEnd());
+      });
+
+      it('throws on an over-long varint exceeding 10 bytes', function () {
+        // 11-byte varint: 10 continuation bytes followed by a terminating byte
+        const bytes = new Uint8Array(11).fill(0x80);
+        bytes[10] = 0x01;
+        const reader = new ProtobufReader(bytes);
+        assert.throws(
+          () => reader.readVarint(),
+          /Malformed varint: exceeded maximum length of 10 bytes/
+        );
+      });
+
+      it('rejects over-long varint length prefix in readBytes()', function () {
+        // Without a varint length cap, 150 continuation bytes overflow to NaN
+        // and bypass the bounds check in readBytes().
+        const bytes = new Uint8Array(151).fill(0x80);
+        bytes[150] = 0x00;
+        const reader = new ProtobufReader(bytes);
+        assert.throws(
+          () => reader.readBytes(),
+          /Malformed varint: exceeded maximum length of 10 bytes/
+        );
+      });
+
+      it('throws on a 10-byte varint whose 10th byte overflows 64 bits', function () {
+        for (const tenthByte of [0x02, 0x7f]) {
+          const bytes = new Uint8Array(10).fill(0x80);
+          bytes[9] = tenthByte;
+          const reader = new ProtobufReader(bytes);
+          assert.throws(
+            () => reader.readVarint(),
+            /Malformed varint: exceeded maximum 64-bit value/
+          );
+        }
+      });
+
+      it('rejects a 65-bit varint tag in readTag() and response deserializers', function () {
+        const bad65 = new Uint8Array(10).fill(0x80);
+        bad65[9] = 0x02;
+
+        assert.throws(
+          () => new ProtobufReader(bad65).readTag(),
+          /Malformed varint: exceeded maximum 64-bit value/
+        );
+
+        const payload = new Uint8Array([...bad65, 0x00]);
+        assert.throws(
+          () => deserializeExportTraceServiceResponse(payload),
+          /Malformed varint: exceeded maximum 64-bit value/
+        );
+        assert.throws(
+          () => deserializeExportMetricsServiceResponse(payload),
+          /Malformed varint: exceeded maximum 64-bit value/
+        );
+        assert.throws(
+          () => deserializeExportLogsServiceResponse(payload),
+          /Malformed varint: exceeded maximum 64-bit value/
+        );
       });
     });
   });
