@@ -205,18 +205,23 @@ export class FetchInstrumentation extends InstrumentationBase<FetchInstrumentati
     // Copy the init so that the caller's possibly re-used object doesn't change.
     // A spread would drop non-enumerable properties, which fetch still reads,
     // and would call getters that fetch ignores.
-    return Object.defineProperties(
-      {},
-      {
-        ...Object.getOwnPropertyDescriptors(options),
-        headers: {
-          value: headers,
-          configurable: true,
-          enumerable: true,
-          writable: true,
-        },
-      }
-    );
+    const descriptors: PropertyDescriptorMap = {
+      ...Object.getOwnPropertyDescriptors(options),
+      headers: {
+        value: headers,
+        configurable: true,
+        enumerable: true,
+        writable: true,
+      },
+    };
+
+    // Getters and setters may depend on `this` being the caller's object.
+    for (const descriptor of Object.values(descriptors)) {
+      if (descriptor.get) descriptor.get = descriptor.get.bind(options);
+      if (descriptor.set) descriptor.set = descriptor.set.bind(options);
+    }
+
+    return Object.defineProperties({}, descriptors);
   }
 
   /**

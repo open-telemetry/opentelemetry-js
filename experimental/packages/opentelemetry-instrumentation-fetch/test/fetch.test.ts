@@ -993,9 +993,12 @@ describe('fetch', () => {
 
           const echoPostHeaders = msw.http.post(
             '/api/echo-headers.json',
-            ({ request }) =>
+            async ({ request }) =>
               msw.HttpResponse.json({
-                request: { headers: Object.fromEntries(request.headers) },
+                request: {
+                  headers: Object.fromEntries(request.headers),
+                  body: await request.text(),
+                },
               })
           );
 
@@ -1038,6 +1041,54 @@ describe('fetch', () => {
             };
 
             const { response } = await tracedFetch({
+              callback: () => fetch('/api/echo-headers.json', init),
+            });
+
+            await assertPropagationHeaders(response);
+          });
+
+          it('should call getters with the init object of the caller as `this`', async () => {
+            const inits = new WeakMap<object, RequestInit>();
+            const init: RequestInit = {
+              method: 'POST',
+              get headers() {
+                return inits.get(this)?.headers;
+              },
+              get body() {
+                return inits.get(this)?.body;
+              },
+            };
+            inits.set(init, { headers: { foo: 'bar' }, body: 'hello' });
+
+            const { response } = await tracedFetch({
+              handlers: [echoPostHeaders],
+              callback: () => fetch('/api/echo-headers.json', init),
+            });
+
+            const { request } = await response.clone().json();
+            const headers = await assertPropagationHeaders(response);
+
+            assert.strictEqual(headers['foo'], 'bar');
+            assert.strictEqual(request.body, 'hello');
+          });
+
+          it('should send a property that another fetch wrapper changes through a setter', async () => {
+            const methods = new WeakMap<object, string | undefined>();
+            const init: RequestInit = {
+              get method() {
+                return methods.get(this);
+              },
+              set method(value) {
+                methods.set(this, value);
+              },
+            };
+            globalThis.fetch = (input, wrappedInit) => {
+              wrappedInit!.method = 'POST';
+              return originalFetch(input, wrappedInit);
+            };
+
+            const { response } = await tracedFetch({
+              handlers: [echoPostHeaders],
               callback: () => fetch('/api/echo-headers.json', init),
             });
 
