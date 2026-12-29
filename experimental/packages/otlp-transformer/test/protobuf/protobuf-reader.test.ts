@@ -6,6 +6,9 @@
 import * as assert from 'assert';
 import { ProtobufReader } from '../../src/common/protobuf/protobuf-reader';
 import { ProtobufWriter } from '../../src/common/protobuf/protobuf-writer';
+import { deserializeExportLogsServiceResponse } from '../../src/logs/protobuf/response-deserializer';
+import { deserializeExportMetricsServiceResponse } from '../../src/metrics/protobuf/response-deserializer';
+import { deserializeExportTraceServiceResponse } from '../../src/trace/protobuf/response-deserializer';
 
 import * as testbed from '../generated/testbed';
 
@@ -722,6 +725,42 @@ describe('ProtobufReader', function () {
         assert.throws(
           () => reader.readBytes(),
           /Malformed varint: exceeded maximum length of 10 bytes/
+        );
+      });
+
+      it('throws on a 10-byte varint whose 10th byte overflows 64 bits', function () {
+        for (const tenthByte of [0x02, 0x7f]) {
+          const bytes = new Uint8Array(10).fill(0x80);
+          bytes[9] = tenthByte;
+          const reader = new ProtobufReader(bytes);
+          assert.throws(
+            () => reader.readVarint(),
+            /Malformed varint: exceeded maximum 64-bit value/
+          );
+        }
+      });
+
+      it('rejects a 65-bit varint tag in readTag() and response deserializers', function () {
+        const bad65 = new Uint8Array(10).fill(0x80);
+        bad65[9] = 0x02;
+
+        assert.throws(
+          () => new ProtobufReader(bad65).readTag(),
+          /Malformed varint: exceeded maximum 64-bit value/
+        );
+
+        const payload = new Uint8Array([...bad65, 0x00]);
+        assert.throws(
+          () => deserializeExportTraceServiceResponse(payload),
+          /Malformed varint: exceeded maximum 64-bit value/
+        );
+        assert.throws(
+          () => deserializeExportMetricsServiceResponse(payload),
+          /Malformed varint: exceeded maximum 64-bit value/
+        );
+        assert.throws(
+          () => deserializeExportLogsServiceResponse(payload),
+          /Malformed varint: exceeded maximum 64-bit value/
         );
       });
     });

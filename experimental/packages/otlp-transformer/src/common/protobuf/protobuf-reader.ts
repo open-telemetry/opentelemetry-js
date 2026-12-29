@@ -37,7 +37,8 @@ export class ProtobufReader {
   /**
    * Read a base-128 varint.
    * Returns a JS `number`; precision above 2^53 is silently lost.
-   * Throws if the buffer is truncated mid-varint or exceeds 10 bytes.
+   * Throws if the buffer is truncated mid-varint, exceeds 10 bytes,
+   * or overflows 64 bits.
    */
   readVarint(): number {
     let result = 0;
@@ -45,6 +46,9 @@ export class ProtobufReader {
     let terminated = false;
     while (this.pos < this._buf.length) {
       const b = this._buf[this.pos++];
+      if (shift === 63 && (b & 0x7f) > 1) {
+        throw new Error('Malformed varint: exceeded maximum 64-bit value');
+      }
       result += (b & 0x7f) * Math.pow(2, shift);
       if ((b & 0x80) === 0) {
         terminated = true;
