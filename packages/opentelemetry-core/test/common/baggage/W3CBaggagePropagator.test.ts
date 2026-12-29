@@ -351,7 +351,7 @@ describe('W3CBaggagePropagator', () => {
     });
 
     it('should count every kind of rejected entry against the limits', function () {
-      for (const rejected of ['a=%', '%=a', 'a', 'a=', '=a', ' ', '']) {
+      for (const rejected of ['a=%', '%=a', 'a', '=a', ' ', '']) {
         const entries = Array.from({ length: 180 }, () => rejected);
         carrier[BAGGAGE_HEADER] = `${entries.join(',')},k1=v`;
         const bag = propagation.getBaggage(
@@ -402,6 +402,39 @@ describe('W3CBaggagePropagator', () => {
       bag.getEntry('key3')!.metadata?.toString(),
       'prop1=value1'
     );
+  });
+
+  it('should extract entries with an empty value', () => {
+    carrier[BAGGAGE_HEADER] = 'key1=,key2=value2,key3=;prop1=value1, key4 = ';
+    const bag = propagation.getBaggage(
+      httpBaggagePropagator.extract(ROOT_CONTEXT, carrier, defaultTextMapGetter)
+    );
+
+    assert.ok(bag);
+    assert.strictEqual(bag.getAllEntries().length, 4);
+    assert.deepStrictEqual(bag.getEntry('key1'), { value: '' });
+    assert.deepStrictEqual(bag.getEntry('key2'), { value: 'value2' });
+    assert.strictEqual(bag.getEntry('key3')!.value, '');
+    assert.strictEqual(
+      bag.getEntry('key3')!.metadata?.toString(),
+      'prop1=value1'
+    );
+    assert.deepStrictEqual(bag.getEntry('key4'), { value: '' });
+  });
+
+  it('should round-trip an entry with an empty value', () => {
+    const baggage = propagation.createBaggage({ key1: { value: '' } });
+    httpBaggagePropagator.inject(
+      propagation.setBaggage(ROOT_CONTEXT, baggage),
+      carrier,
+      defaultTextMapSetter
+    );
+    assert.strictEqual(carrier[BAGGAGE_HEADER], 'key1=');
+
+    const extracted = propagation.getBaggage(
+      httpBaggagePropagator.extract(ROOT_CONTEXT, carrier, defaultTextMapGetter)
+    );
+    assert.deepStrictEqual(extracted?.getEntry('key1'), { value: '' });
   });
 
   it('should gracefully handle an invalid header', () => {
