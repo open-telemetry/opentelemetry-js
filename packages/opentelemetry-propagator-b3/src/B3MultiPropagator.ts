@@ -37,9 +37,23 @@ function parseHeader(header: unknown) {
   return Array.isArray(header) ? header[0] : header;
 }
 
-function getHeaderValue(carrier: unknown, getter: TextMapGetter, key: string) {
-  const header = getter.get(carrier, key);
-  return parseHeader(header);
+// Some case-sensitive transports preserve the conventional B3 header names.
+const B3_HEADER_NAMES = {
+  [X_B3_TRACE_ID]: 'X-B3-TraceId',
+  [X_B3_SPAN_ID]: 'X-B3-SpanId',
+  [X_B3_SAMPLED]: 'X-B3-Sampled',
+  [X_B3_FLAGS]: 'X-B3-Flags',
+};
+
+function getHeaderValue(
+  carrier: unknown,
+  getter: TextMapGetter,
+  key: keyof typeof B3_HEADER_NAMES
+) {
+  return (
+    parseHeader(getter.get(carrier, key)) ??
+    parseHeader(getter.get(carrier, B3_HEADER_NAMES[key]))
+  );
 }
 
 function getTraceId(carrier: unknown, getter: TextMapGetter): string {
