@@ -15,6 +15,7 @@ import { DeltaMetricProcessor } from './DeltaMetricProcessor';
 import { TemporalMetricProcessor } from './TemporalMetricProcessor';
 import type { Maybe } from '../utils';
 import type { MetricCollectorHandle } from './MetricCollector';
+import type { AttributeHashMap } from './HashMap';
 
 /**
  * Internal interface.
@@ -25,6 +26,11 @@ export class SyncMetricStorage<T extends Maybe<Accumulation>>
   extends MetricStorage
   implements WritableMetricStorage
 {
+  private readonly _intervals = new Map<
+    MetricCollectorHandle,
+    Map<number, AttributeHashMap<T>>
+  >();
+  private readonly _aggregator: Aggregator<T>;
   private _aggregationCardinalityLimit?: number;
   private _deltaMetricStorage: DeltaMetricProcessor<T>;
   private _temporalMetricStorage: TemporalMetricProcessor<T>;
@@ -38,6 +44,7 @@ export class SyncMetricStorage<T extends Maybe<Accumulation>>
     aggregationCardinalityLimit?: number
   ) {
     super(instrumentDescriptor);
+    this._aggregator = aggregator;
     this._aggregationCardinalityLimit = aggregationCardinalityLimit;
     this._deltaMetricStorage = new DeltaMetricProcessor(
       aggregator,
@@ -69,6 +76,21 @@ export class SyncMetricStorage<T extends Maybe<Accumulation>>
     this._deltaMetricStorage.record(value, attributes, recordTime);
   }
 
+  // Cut the interval before running any user callbacks. A later round that
+  // finishes first can pick up earlier intervals, never the reverse.
+  checkpoint(collector: MetricCollectorHandle, id: number) {
+    let intervals = this._intervals.get(collector);
+    if (!intervals) {
+      intervals = new Map();
+      this._intervals.set(collector, intervals);
+    }
+    const current = this._deltaMetricStorage.collect();
+    intervals.set(
+      id,
+      this._temporalMetricStorage.takeAccumulations(collector, current)
+    );
+  }
+
   /**
    * Collects the metrics from this storage.
    *
@@ -77,8 +99,34 @@ export class SyncMetricStorage<T extends Maybe<Accumulation>>
    */
   collect(
     collector: MetricCollectorHandle,
-    collectionTime: HrTime
+    collectionTime: HrTime,
+    id?: number
   ): Maybe<MetricData> {
+    if (id !== undefined) {
+      const intervals = this._intervals.get(collector);
+      if (!intervals) return undefined;
+      let pending: AttributeHashMap<T> | undefined;
+      for (const [start, interval] of intervals) {
+        if (start > id) break;
+        intervals.delete(start);
+        pending = pending
+          ? TemporalMetricProcessor.merge(
+              pending,
+              interval,
+              this._aggregator,
+              this._aggregationCardinalityLimit
+            )
+          : interval;
+      }
+      if (!pending) return undefined;
+      return this._temporalMetricStorage.report(
+        collector,
+        this._instrumentDescriptor,
+        pending,
+        collectionTime
+      );
+    }
+
     const accumulations = this._deltaMetricStorage.collect();
 
     return this._temporalMetricStorage.buildMetrics(

@@ -4,7 +4,6 @@
  */
 
 import type {
-  HrTime,
   BatchObservableCallback,
   Observable,
   ObservableCallback,
@@ -17,6 +16,9 @@ import {
   ObservableResultImpl,
 } from '../ObservableResult';
 import { callWithTimeout, setEquals } from '../utils';
+import type { CollectionRound } from './MetricCollector';
+import type { AttributeHashMap } from './HashMap';
+import type { AsyncWritableMetricStorage } from './WritableMetricStorage';
 
 /**
  * Records for single instrument observable callback.
@@ -32,6 +34,65 @@ interface ObservableCallbackRecord {
 interface BatchObservableCallbackRecord {
   callback: BatchObservableCallback;
   instruments: Set<ObservableInstrument>;
+}
+
+async function invokeCallback<
+  T extends ObservableResultImpl | BatchObservableResultImpl,
+>(
+  callback: (result: T) => void | Promise<void>,
+  result: T,
+  round: CollectionRound | undefined,
+  timeoutMillis?: number
+) {
+  try {
+    const pending = callback(result);
+    const frame = round?.frame;
+    // Keep a direct await edge to the callback across the timeout race.
+    const promise =
+      pending && frame
+        ? {
+            [frame]: async () => {
+              await pending;
+            },
+          }[frame]()
+        : Promise.resolve(pending);
+    if (timeoutMillis == null) {
+      await promise;
+    } else {
+      // A callback without async context may itself be waiting for shutdown.
+      // At its normal deadline, drain the buffer before releasing shutdown.
+      // Keep a callback rejection distinct from the SDK's own timeout.
+      await callWithTimeout(promise, timeoutMillis, error => {
+        if (!round?.exporting?.draining) throw error;
+      });
+    }
+  } finally {
+    // A different callback may still be running. Freeze this buffer now.
+    result._closed = true;
+  }
+}
+
+/** Successful callback buffers, in completion order, for one observation round. */
+export class Observations {
+  readonly buffers = new Map<
+    AsyncWritableMetricStorage,
+    AttributeHashMap<number>[]
+  >();
+  readonly errors: unknown[] = [];
+
+  add(
+    instrument: ObservableInstrument,
+    measurements: AttributeHashMap<number>
+  ) {
+    for (const storage of instrument._metricStorages) {
+      const buffers = this.buffers.get(storage);
+      if (buffers === undefined) {
+        this.buffers.set(storage, [measurements]);
+      } else {
+        buffers.push(measurements);
+      }
+    }
+  }
 }
 
 /**
@@ -100,73 +161,52 @@ export class ObservableRegistry {
     this._batchCallbacks.splice(idx, 1);
   }
 
-  /**
-   * @returns a promise of rejected reasons for invoking callbacks.
-   */
-  async observe(
-    collectionTime: HrTime,
-    timeoutMillis?: number
-  ): Promise<unknown[]> {
-    const callbackFutures = this._observeCallbacks(
-      collectionTime,
-      timeoutMillis
-    );
-    const batchCallbackFutures = this._observeBatchCallbacks(
-      collectionTime,
-      timeoutMillis
-    );
-
+  async observe(timeoutMillis?: number, round?: CollectionRound) {
+    // A callback may itself collect. Keep even the completed callbacks'
+    // observations local until all callbacks in this round have settled.
+    const observations = new Observations();
     const results = await Promise.allSettled([
-      ...callbackFutures,
-      ...batchCallbackFutures,
+      ...this._observeCallbacks(observations, round, timeoutMillis),
+      ...this._observeBatchCallbacks(observations, round, timeoutMillis),
     ]);
 
-    const rejections = results
-      .filter(result => result.status === 'rejected')
-      .map(result => (result as PromiseRejectedResult).reason);
-    return rejections;
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        observations.errors.push(result.reason);
+      }
+    }
+    return observations;
   }
 
-  private _observeCallbacks(observationTime: HrTime, timeoutMillis?: number) {
+  private _observeCallbacks(
+    observations: Observations,
+    round: CollectionRound | undefined,
+    timeoutMillis?: number
+  ) {
     return this._callbacks.map(async ({ callback, instrument }) => {
       const observableResult = new ObservableResultImpl(
         instrument._descriptor.name,
         instrument._descriptor.valueType
       );
-      let callPromise: Promise<void> = Promise.resolve(
-        callback(observableResult)
-      );
-      if (timeoutMillis != null) {
-        callPromise = callWithTimeout(callPromise, timeoutMillis);
-      }
-      await callPromise;
-      instrument._metricStorages.forEach(metricStorage => {
-        metricStorage.record(observableResult._buffer, observationTime);
-      });
+      await invokeCallback(callback, observableResult, round, timeoutMillis);
+      observations.add(instrument, observableResult._buffer);
     });
   }
 
   private _observeBatchCallbacks(
-    observationTime: HrTime,
+    observations: Observations,
+    round: CollectionRound | undefined,
     timeoutMillis?: number
   ) {
     return this._batchCallbacks.map(async ({ callback, instruments }) => {
       const observableResult = new BatchObservableResultImpl();
-      let callPromise: Promise<void> = Promise.resolve(
-        callback(observableResult)
-      );
-      if (timeoutMillis != null) {
-        callPromise = callWithTimeout(callPromise, timeoutMillis);
-      }
-      await callPromise;
+      await invokeCallback(callback, observableResult, round, timeoutMillis);
       instruments.forEach(instrument => {
         const buffer = observableResult._buffer.get(instrument);
         if (buffer == null) {
           return;
         }
-        instrument._metricStorages.forEach(metricStorage => {
-          metricStorage.record(buffer, observationTime);
-        });
+        observations.add(instrument, buffer);
       });
     });
   }

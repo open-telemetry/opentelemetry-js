@@ -64,16 +64,19 @@ export class TimeoutError extends Error {
  */
 export function callWithTimeout<T>(
   promise: Promise<T>,
-  timeout: number
+  timeout: number,
+  onTimeout?: (error: TimeoutError) => T
 ): Promise<T> {
   let timeoutHandle: ReturnType<typeof setTimeout>;
 
-  const timeoutPromise = new Promise<never>(function timeoutFunction(
-    _resolve,
+  const timeoutPromise = new Promise<T>(function timeoutFunction(
+    resolve,
     reject
   ) {
     timeoutHandle = setTimeout(function timeoutHandler() {
-      reject(new TimeoutError('Operation timed out.'));
+      const error = new TimeoutError('Operation timed out.');
+      if (onTimeout) resolve(Promise.resolve().then(() => onTimeout(error)));
+      else reject(error);
     }, timeout);
   });
 

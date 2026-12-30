@@ -9,11 +9,15 @@ import {
   ExportResultCode,
   globalErrorHandler,
 } from '@opentelemetry/core';
-import { MetricReader } from './MetricReader';
+import { ExportCollection, MetricReader } from './MetricReader';
+import { AggregationTemporality } from './AggregationTemporality';
+import { isCarriedForward } from '../state/AsyncMetricStorage';
+import { inCallback, isCollecting } from '../state/MetricCollector';
 import type { PushMetricExporter } from './MetricExporter';
-import { callWithTimeout, TimeoutError } from '../utils';
-import { InstrumentType } from './MetricData';
+import { callWithTimeout, hashAttributes, TimeoutError } from '../utils';
+import { DataPointType, InstrumentType, type ScopeMetrics } from './MetricData';
 import { splitMetricData } from './MetricDataSplitter';
+import type { ShutdownOptions } from '../types';
 import type { MetricProducer } from './MetricProducer';
 import { OTEL_COMPONENT_TYPE_VALUE_PERIODIC_METRIC_READER } from '../semconv';
 
@@ -70,7 +74,12 @@ export class PeriodicExportingMetricReader extends MetricReader {
   private readonly _exportInterval: number;
   private readonly _exportTimeout: number;
   private readonly _maxExportBatchSize?: number;
-  private _ongoingExportPromise: Promise<void> | null = null;
+  // Keep every admitted collection until its combined export finishes.
+  private readonly _runs = new Map<ExportCollection, Promise<void>>();
+  private _exporting?: Promise<void>;
+  private _shutdownPromise?: Promise<void>;
+  private _closePromise?: Promise<void>;
+  private _shutdownState: 'open' | 'closing' | 'draining' | 'closed' = 'open';
 
   constructor(options: PeriodicExportingMetricReaderOptions) {
     const {
@@ -154,27 +163,45 @@ export class PeriodicExportingMetricReader extends MetricReader {
     this._maxExportBatchSize = maxExportBatchSize;
   }
 
-  private async _runOnce(): Promise<void> {
+  private async _runOnce(flush = false): Promise<void> {
     try {
-      await this._doRun();
+      await this._doRun(flush);
     } catch (err) {
       globalErrorHandler(err);
     }
   }
 
-  private async _doRun(): Promise<void> {
-    if (this._ongoingExportPromise) {
+  private async _doRun(flush: boolean): Promise<void> {
+    if (this._runs.size && !flush) {
       api.diag.debug(
         'PeriodicExportingMetricReader: export already in progress, skipping'
       );
       return;
     }
 
-    const currentRun = async () => {
-      const { resourceMetrics, errors } = await this.collect({
-        timeoutMillis: this._exportTimeout,
-      });
+    // Register ownership before invoking callbacks, including synchronous
+    // callbacks which request another flush.
+    const run = new ExportCollection(this._exportTimeout);
+    const current = Promise.resolve().then(() => this._collectAndExport(run));
+    this._runs.set(run, current);
+    try {
+      await current;
+    } finally {
+      this._runs.delete(run);
+      if (this._shutdownState === 'draining' && !this._runs.size) {
+        await this._closeExporter();
+      }
+    }
+  }
 
+  private async _collectAndExport(options: ExportCollection): Promise<void> {
+    const collection = this.collect(options);
+    // Reserve the exporter in SDK drain order, even if another producer
+    // delays the combined result. Never reserve it while an SDK callback
+    // could itself be waiting for a flush.
+    await (options.sdk ? Promise.race([options.sdk, collection]) : collection);
+    await this._withExporter(async () => {
+      const { resourceMetrics, errors } = await collection;
       if (errors.length > 0) {
         api.diag.error(
           'PeriodicExportingMetricReader: metrics collection errors',
@@ -182,6 +209,10 @@ export class PeriodicExportingMetricReader extends MetricReader {
         );
       }
 
+      const scopes = this._uncoveredMetrics(
+        options,
+        resourceMetrics.scopeMetrics
+      );
       if (resourceMetrics.resource.asyncAttributesPending) {
         try {
           await resourceMetrics.resource.waitForAsyncAttributes?.();
@@ -194,13 +225,17 @@ export class PeriodicExportingMetricReader extends MetricReader {
         }
       }
 
-      if (resourceMetrics.scopeMetrics.length === 0) {
+      if (scopes.length === 0) {
         return;
       }
 
+      const metrics =
+        scopes === resourceMetrics.scopeMetrics
+          ? resourceMetrics
+          : { resource: resourceMetrics.resource, scopeMetrics: scopes };
       const batches = this._maxExportBatchSize
-        ? splitMetricData(resourceMetrics, this._maxExportBatchSize)
-        : [resourceMetrics];
+        ? splitMetricData(metrics, this._maxExportBatchSize)
+        : [metrics];
 
       let anyErr: Error | null = null;
       for (const batch of batches) {
@@ -233,13 +268,64 @@ export class PeriodicExportingMetricReader extends MetricReader {
       if (anyErr) {
         throw anyErr;
       }
-    };
+    });
+  }
 
-    this._ongoingExportPromise = currentRun();
+  private _uncoveredMetrics(run: ExportCollection, scopes: ScopeMetrics[]) {
+    const earlier: Set<string>[] = [];
+    for (const pending of this._runs.keys()) {
+      if (pending === run) break;
+      earlier.push(pending.covered);
+    }
+    if (!earlier.length && !run.covered.size) return scopes;
+
+    // The collector already removed covered deltas. Suppress only the
+    // cumulative points actually seen in a newer run of the same stream.
+    return scopes
+      .map(({ scope, metrics }) => ({
+        scope,
+        metrics: metrics.flatMap(metric => {
+          if (metric.aggregationTemporality === AggregationTemporality.DELTA) {
+            return [metric];
+          }
+          const { name, unit, valueType } = metric.descriptor;
+          const stream = JSON.stringify([
+            scope.name,
+            scope.version,
+            scope.schemaUrl,
+            name,
+            unit,
+            valueType,
+            metric.dataPointType,
+            metric.dataPointType === DataPointType.SUM && metric.isMonotonic,
+          ]);
+          const dataPoints = metric.dataPoints.filter(point => {
+            const key = stream + hashAttributes(point.attributes);
+            if (run.covered.has(key)) return false;
+            if (!isCarriedForward(point)) {
+              for (const pending of earlier) pending.add(key);
+            }
+            return true;
+          });
+          return dataPoints.length
+            ? [{ ...metric, dataPoints } as typeof metric]
+            : [];
+        }),
+      }))
+      .filter(scope => scope.metrics.length > 0);
+  }
+
+  // Sequence calls to the exporter, leaving callbacks free to collect again.
+  private async _withExporter(operation: () => Promise<void>): Promise<void> {
+    const exporting = (this._exporting ?? Promise.resolve()).then(
+      operation,
+      operation
+    );
+    this._exporting = exporting;
     try {
-      await this._ongoingExportPromise;
+      await exporting;
     } finally {
-      this._ongoingExportPromise = null;
+      if (this._exporting === exporting) this._exporting = undefined;
     }
   }
 
@@ -252,45 +338,111 @@ export class PeriodicExportingMetricReader extends MetricReader {
     unrefTimer(this._interval);
   }
 
-  protected async onForceFlush(): Promise<void> {
-    // Wait for any in-progress export to finish first so that we never run
-    // collect + export concurrently with it.
-    await this._awaitOngoingExport();
-    // forceFlush SHOULD collect and export the latest metrics. If a concurrent
-    // caller already started a fresh export while we were waiting above, await
-    // that one instead of starting yet another collect + export cycle;
-    // otherwise run our own.
-    if (this._ongoingExportPromise) {
-      await this._awaitOngoingExport();
-    } else {
-      await this._runOnce();
-    }
-    await this._exporter.forceFlush();
+  protected override _isShutdown(): boolean {
+    return this._shutdownState !== 'open';
   }
 
-  /**
-   * Helper function to wait for an ongoing export to complete.
-   * Errors are swallowed and handled by the original _runOnce().
-   */
-  private async _awaitOngoingExport(): Promise<void> {
-    if (this._ongoingExportPromise) {
-      api.diag.debug(
-        'PeriodicExportingMetricReader: export already in progress, awaiting ongoing export'
-      );
-      try {
-        await this._ongoingExportPromise;
-      } catch {
-        // Error is handled by the _runOnce() that initiated the export.
+  protected async onForceFlush(): Promise<void> {
+    if (this._shutdownState === 'open') await this._flush();
+  }
+
+  private async _flush(
+    reentrant = inCallback(this, 'forceFlush')
+  ): Promise<void> {
+    if (
+      (reentrant || this._shutdownState === 'open') &&
+      this._runs.size &&
+      isCollecting(this)
+    ) {
+      // Keep collection concurrent, but an independent flush must include
+      // every drain already admitted when the caller arrived.
+      const previous = reentrant ? undefined : this._awaitOngoingRuns();
+      await this._runOnce(true);
+      await previous;
+    } else {
+      await this._awaitOngoingRuns();
+      // Share a fresh collection started by another waiter.
+      if (this._runs.size) {
+        await this._awaitOngoingRuns();
+      } else if (this._shutdownState !== 'closed') {
+        await this._runOnce();
       }
     }
+    if (this._shutdownState !== 'closed') {
+      await this._withExporter(() => this._exporter.forceFlush());
+    }
+  }
+
+  private async _awaitOngoingRuns(): Promise<void> {
+    // The original _runOnce handles each failure.
+    if (this._runs.size) await Promise.allSettled(this._runs.values());
+  }
+
+  private _closeExporter(): Promise<void> {
+    if (!this._closePromise) {
+      this._shutdownState = 'closed';
+      this._markShutdown();
+      this._closePromise = this._withExporter(() => this._exporter.shutdown());
+    }
+    return this._closePromise;
+  }
+
+  override async shutdown(options?: ShutdownOptions): Promise<void> {
+    // A callback must never join a shutdown waiting on its own collection.
+    const reentrant = inCallback(this, 'shutdown');
+    if (this._shutdownPromise && reentrant) return;
+    this._shutdownPromise ??= super.shutdown();
+    const completion = reentrant ? this._shutdownPromise : this._waitForClose();
+    if (options?.timeoutMillis == null) return completion;
+    await callWithTimeout(completion, options.timeoutMillis);
+  }
+
+  private async _waitForClose(): Promise<void> {
+    let flushFailure: { error: unknown } | undefined;
+    try {
+      await this._shutdownPromise;
+    } catch (error) {
+      flushFailure = { error };
+    }
+    // A reentrant initiator can return before the last run closes the exporter.
+    while (this._shutdownState === 'draining' && this._runs.size) {
+      await this._awaitOngoingRuns();
+    }
+    if (this._closePromise) {
+      try {
+        await this._closePromise;
+      } catch (closeError) {
+        if (!flushFailure) throw closeError;
+      }
+    }
+    if (flushFailure) throw flushFailure.error;
   }
 
   protected async onShutdown(): Promise<void> {
-    if (this._interval) {
-      clearInterval(this._interval);
+    if (this._interval) clearInterval(this._interval);
+    this._shutdownState = 'closing';
+    const reentrant = inCallback(this, 'shutdown');
+    for (const run of this._runs.keys()) run.draining = true;
+    let flushFailure: { error: unknown } | undefined;
+    try {
+      await this._flush(reentrant);
+    } catch (error) {
+      flushFailure = { error };
     }
-    await this.onForceFlush();
-    await this._exporter.shutdown();
+    if (reentrant && this._runs.size) {
+      // Let the caller resume. The last admitted run owns the final close.
+      this._shutdownState = 'draining';
+      if (flushFailure) throw flushFailure.error;
+      return;
+    }
+    await this._awaitOngoingRuns();
+    try {
+      await this._closeExporter();
+    } catch (closeError) {
+      if (!flushFailure) throw closeError;
+      globalErrorHandler(closeError);
+    }
+    if (flushFailure) throw flushFailure.error;
   }
 }
 

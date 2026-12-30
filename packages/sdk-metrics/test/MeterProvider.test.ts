@@ -5,8 +5,20 @@
 
 import * as assert from 'assert';
 import { diag } from '@opentelemetry/api';
-import type { HistogramMetricData, DataPoint, ViewMatchingMode } from '../src';
-import { MeterProvider, InstrumentType, DataPointType } from '../src';
+import type {
+  HistogramMetricData,
+  DataPoint,
+  ViewMatchingMode,
+  MetricData,
+} from '../src';
+import {
+  AggregationTemporality,
+  InMemoryMetricExporter,
+  MeterProvider,
+  InstrumentType,
+  DataPointType,
+  PeriodicExportingMetricReader,
+} from '../src';
 import {
   assertScopeMetrics,
   assertMetricData,
@@ -18,7 +30,10 @@ import {
   loggingErrorHandler,
   setGlobalErrorHandler,
 } from '@opentelemetry/core';
-import { TestMetricReader } from './export/TestMetricReader';
+import {
+  TestDeltaMetricReader,
+  TestMetricReader,
+} from './export/TestMetricReader';
 import * as sinon from 'sinon';
 import { Meter } from '../src/Meter';
 import {
@@ -768,8 +783,755 @@ describe('MeterProvider', () => {
         )
       );
       assert.ok(overflowDataPoint);
-      assert.strictEqual(overflowDataPoint.value, 3);
+      assert.strictEqual(overflowDataPoint.value, 5);
     });
+  });
+
+  describe('observable overflow across collections', () => {
+    async function collectOverflowAndTotal(
+      reader: TestMetricReader,
+      limit = 2
+    ) {
+      const { resourceMetrics, errors } = await reader.collect();
+      assert.deepStrictEqual(errors, []);
+      return overflowAndTotal(
+        resourceMetrics.scopeMetrics[0].metrics[0],
+        limit
+      );
+    }
+
+    function overflowAndTotal(metric: MetricData, limit = 2) {
+      assert.ok(metric.dataPointType === DataPointType.SUM);
+      const { dataPoints } = metric;
+      assert.strictEqual(dataPoints.length, limit);
+      const overflow = dataPoints.find(
+        p => p.attributes['otel.metric.overflow']
+      );
+      assert.ok(overflow);
+      return [overflow.value, dataPoints.reduce((sum, p) => sum + p.value, 0)];
+    }
+
+    for (const routes of [2, 3]) {
+      it(`should count ${routes} routes once through two matching views`, async () => {
+        const reader = new TestMetricReader();
+        const provider = new MeterProvider({
+          readers: [reader],
+          views: [
+            { instrumentName: '*', aggregationCardinalityLimit: 2 },
+            { instrumentName: 'requests', aggregationCardinalityLimit: 2 },
+          ],
+        });
+        const counter = provider
+          .getMeter('test')
+          .createObservableCounter('requests');
+        counter.addCallback(result => {
+          result.observe(10, { route: 'a' });
+          result.observe(20, { route: 'b' });
+          if (routes === 3) result.observe(30, { route: 'c' });
+        });
+        const { resourceMetrics, errors } = await reader.collect();
+        assert.deepStrictEqual(errors, []);
+        const { metrics } = resourceMetrics.scopeMetrics[0];
+        assert.strictEqual(metrics.length, 1);
+        assert.deepStrictEqual(
+          overflowAndTotal(metrics[0]),
+          routes === 3 ? [50, 60] : [20, 30]
+        );
+      });
+    }
+
+    it('should keep every callback and named stream when views share storage', async () => {
+      const reader = new TestDeltaMetricReader();
+      const provider = new MeterProvider({
+        readers: [reader],
+        views: [
+          { instrumentName: '*', aggregationCardinalityLimit: 2 },
+          { instrumentName: 'requests', aggregationCardinalityLimit: 2 },
+          {
+            instrumentName: 'requests',
+            name: 'other',
+            aggregationCardinalityLimit: 2,
+          },
+        ],
+      });
+      const meter = provider.getMeter('test');
+      const counter = meter.createObservableCounter('requests');
+      counter.addCallback(result => result.observe(10, { route: 'a' }));
+      meter.addBatchObservableCallback(
+        result => {
+          result.observe(counter, 20, { route: 'b' });
+          result.observe(counter, 30, { route: 'c' });
+        },
+        [counter]
+      );
+      for (const expected of [
+        [50, 60],
+        [0, 0],
+      ]) {
+        const { resourceMetrics, errors } = await reader.collect();
+        assert.deepStrictEqual(errors, []);
+        const { metrics } = resourceMetrics.scopeMetrics[0];
+        assert.deepStrictEqual(
+          metrics.map(m => m.descriptor.name),
+          ['requests', 'other']
+        );
+        for (const metric of metrics) {
+          assert.deepStrictEqual(overflowAndTotal(metric), expected);
+        }
+      }
+    });
+
+    it('should close each buffer when its callback settles', async () => {
+      const reader = new TestMetricReader({ cardinalitySelector: () => 2 });
+      const provider = new MeterProvider({ readers: [reader] });
+      const meter = provider.getMeter('test');
+      const counter = meter.createObservableCounter('requests');
+      let lateSingle!: () => void;
+      let lateBatch!: () => void;
+      counter.addCallback(result => {
+        result.observe(10, { route: 'a' });
+        result.observe(20, { route: 'b' });
+        lateSingle = () => result.observe(100, { route: 'b' });
+      });
+      meter.addBatchObservableCallback(
+        result => {
+          result.observe(counter, 30, { route: 'c' });
+          lateBatch = () => result.observe(counter, 200, { route: 'd' });
+        },
+        [counter]
+      );
+      meter.addBatchObservableCallback(async () => {
+        await Promise.resolve();
+        lateSingle();
+        lateBatch();
+      }, [counter]);
+      assert.deepStrictEqual(await collectOverflowAndTotal(reader), [50, 60]);
+    });
+
+    it('should retain other buffers if processing one callback fails', async () => {
+      const reader = new TestMetricReader();
+      const failure = new Error('attribute processing failed');
+      const provider = new MeterProvider({
+        readers: [reader],
+        views: [
+          {
+            instrumentName: 'requests',
+            aggregationCardinalityLimit: 2,
+            attributesProcessors: [
+              {
+                process(attributes) {
+                  if (attributes.reject) throw failure;
+                  return attributes;
+                },
+              },
+            ],
+          },
+        ],
+      });
+      const counter = provider
+        .getMeter('test')
+        .createObservableCounter('requests');
+      counter.addCallback(result => result.observe(500, { reject: true }));
+      counter.addCallback(result => {
+        result.observe(10, { route: 'a' });
+        result.observe(20, { route: 'b' });
+      });
+      const { resourceMetrics, errors } = await reader.collect();
+      assert.deepStrictEqual(errors, [failure]);
+      assert.deepStrictEqual(
+        overflowAndTotal(resourceMetrics.scopeMetrics[0].metrics[0]),
+        [20, 30]
+      );
+    });
+
+    it('should compute one overflow delta across observable callbacks', async () => {
+      const reader = new TestDeltaMetricReader();
+      const provider = new MeterProvider({
+        readers: [reader],
+        views: [{ instrumentName: 'requests', aggregationCardinalityLimit: 2 }],
+      });
+      const counter = provider
+        .getMeter('test')
+        .createObservableCounter('requests');
+      let b = 20;
+      let c = 30;
+      counter.addCallback(result => {
+        result.observe(10, { route: 'a' });
+        result.observe(b, { route: 'b' });
+      });
+      counter.addCallback(result => result.observe(c, { route: 'c' }));
+
+      assert.deepStrictEqual(await collectOverflowAndTotal(reader), [50, 60]);
+      b = 22;
+      c = 35;
+      assert.deepStrictEqual(await collectOverflowAndTotal(reader), [7, 7]);
+      assert.deepStrictEqual(await collectOverflowAndTotal(reader), [0, 0]);
+      b = 2;
+      c = 3;
+      assert.deepStrictEqual(await collectOverflowAndTotal(reader), [5, 5]);
+    });
+
+    for (const Reader of [TestDeltaMetricReader, TestMetricReader]) {
+      it(`should defer synchronous measurements made during a slow observation on ${Reader.name}`, async () => {
+        const now = sinon.stub(Date, 'now').returns(1000);
+        const reader = new Reader();
+        const provider = new MeterProvider({ readers: [reader] });
+        const jobs = provider.getMeter('sync').createCounter('jobs');
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => {
+          release = resolve;
+        });
+        provider
+          .getMeter('async')
+          .createObservableCounter('requests')
+          .addCallback(() => gate);
+
+        const first = reader.collect();
+        now.returns(2000);
+        jobs.add(7);
+        now.returns(3000);
+        release();
+        assert.deepStrictEqual((await first).resourceMetrics.scopeMetrics, []);
+        const next = await reader.collect();
+        const [scope] = next.resourceMetrics.scopeMetrics;
+        assert.strictEqual(scope.scope.name, 'sync');
+        assert.deepStrictEqual(scope.metrics[0].dataPoints, [
+          { attributes: {}, startTime: [2, 0], endTime: [3, 0], value: 7 },
+        ]);
+        await provider.shutdown();
+      });
+    }
+
+    for (const reverse of [false, true]) {
+      it(`should preserve established cumulative series on a late read in ${reverse ? 'reversed' : 'original'} order`, async () => {
+        const now = sinon.stub(Date, 'now').returns(1000);
+        const reader = new TestMetricReader({ cardinalitySelector: () => 2 });
+        const provider = new MeterProvider({ readers: [reader] });
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => {
+          release = resolve;
+        });
+        let calls = 0;
+        provider
+          .getMeter('test')
+          .createObservableCounter('requests')
+          .addCallback(async result => {
+            const i = ++calls;
+            // A reset in the newer report must not change the older snapshot.
+            const scale = i < 3 ? 10 : i;
+            if (reverse && i === 2) result.observe(2 * scale, { route: 'b' });
+            result.observe(scale, { route: 'a' });
+            if (!reverse || i !== 2) result.observe(2 * scale, { route: 'b' });
+            if (i === 2) await gate;
+          });
+
+        const initial = await reader.collect();
+        now.returns(2000);
+        const slow = reader.collect();
+        now.returns(3000);
+        const fast = await reader.collect();
+        release();
+        const late = await slow;
+        now.returns(4000);
+        const next = await reader.collect();
+        for (const [index, result] of [initial, late, fast, next].entries()) {
+          const start = index < 2 ? 1 : 3;
+          const value = index < 2 ? 10 : index + 1;
+          const points =
+            result.resourceMetrics.scopeMetrics[0].metrics[0].dataPoints;
+          assert.deepStrictEqual(
+            points.map(p => [p.attributes, p.value, p.startTime, p.endTime]),
+            [
+              [{ route: 'a' }, value, [start, 0], [index + 1, 0]],
+              [
+                { 'otel.metric.overflow': true },
+                2 * value,
+                [start, 0],
+                [index + 1, 0],
+              ],
+            ]
+          );
+        }
+        await provider.shutdown();
+      });
+    }
+
+    for (const operation of ['collect', 'forceFlush', 'shutdown'] as const) {
+      it(`should let a callback await ${operation} on its own reader`, async () => {
+        const exporter = new InMemoryMetricExporter(
+          AggregationTemporality.CUMULATIVE
+        );
+        const reader = new PeriodicExportingMetricReader({
+          exporter,
+          exportTimeoutMillis: 100,
+          cardinalityLimits: { default: 2 },
+        });
+        const provider = new MeterProvider({ readers: [reader] });
+        const meter = provider.getMeter('test');
+        const counter = meter.createObservableCounter('requests');
+        // Settle one buffer before the batch callback starts the nested round.
+        counter.addCallback(result => {
+          result.observe(10, { route: 'a' });
+          result.observe(20, { route: 'b' });
+        });
+        let calls = 0;
+        let nested!: Promise<void>;
+        let release!: () => void;
+        const escape = new Promise<void>(resolve => {
+          release = resolve;
+        });
+        meter.addBatchObservableCallback(
+          async result => {
+            if (++calls === 1) {
+              await Promise.resolve();
+              nested =
+                operation === 'collect'
+                  ? reader.collect().then(({ errors, resourceMetrics }) => {
+                      assert.deepStrictEqual(errors, []);
+                      assert.deepStrictEqual(
+                        overflowAndTotal(
+                          resourceMetrics.scopeMetrics[0].metrics[0]
+                        ),
+                        [50, 60]
+                      );
+                    })
+                  : provider[operation]();
+              await Promise.race([nested, escape]);
+            }
+            result.observe(counter, 30, { route: 'c' });
+          },
+          [counter]
+        );
+
+        let escaped = false;
+        const timer = setTimeout(() => {
+          escaped = true;
+          release();
+        }, 500);
+        try {
+          const { resourceMetrics, errors } = await reader.collect();
+          await nested;
+          assert.strictEqual(escaped, false);
+          assert.strictEqual(calls, 2);
+          assert.deepStrictEqual(errors, []);
+          assert.deepStrictEqual(
+            overflowAndTotal(resourceMetrics.scopeMetrics[0].metrics[0]),
+            [50, 60]
+          );
+          if (operation !== 'collect') {
+            assert.strictEqual(exporter.getMetrics().length, 1);
+            assert.deepStrictEqual(
+              overflowAndTotal(
+                exporter.getMetrics()[0].scopeMetrics[0].metrics[0]
+              ),
+              [50, 60]
+            );
+          }
+          if (operation === 'shutdown') {
+            await assert.rejects(reader.collect(), /shutdown/);
+          }
+        } finally {
+          clearTimeout(timer);
+          release();
+          if (operation !== 'shutdown') await provider.shutdown();
+        }
+      });
+    }
+
+    it('should not start a deferred observation after reader shutdown', async () => {
+      const reader = new TestMetricReader();
+      const provider = new MeterProvider({ readers: [reader] });
+      const counter = provider
+        .getMeter('test')
+        .createObservableCounter('requests');
+      let release!: () => void;
+      const gate = new Promise<void>(resolve => {
+        release = resolve;
+      });
+      let calls = 0;
+      counter.addCallback(async result => {
+        if (++calls === 1) await gate;
+        result.observe(1);
+      });
+      const held = reader.collect();
+      const deferred = assert.rejects(reader.collect(), /shutdown/);
+      try {
+        await reader.shutdown();
+        await deferred;
+        assert.strictEqual(calls, 1);
+      } finally {
+        release();
+        await held;
+      }
+    });
+
+    for (const outcome of ['empty', 'rejected', 'timed out']) {
+      it(`should keep a late delta when a newer callback is ${outcome}`, async () => {
+        const clock = sinon.useFakeTimers();
+        const reader = new TestDeltaMetricReader({
+          cardinalitySelector: () => 2,
+        });
+        const provider = new MeterProvider({ readers: [reader] });
+        const meter = provider.getMeter('test');
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => {
+          release = resolve;
+        });
+        let calls = 0;
+        meter.createObservableCounter('requests').addCallback(async result => {
+          const round = ++calls;
+          if (round === 2) {
+            if (outcome === 'empty') return;
+            result.observe(100, { route: 'a' });
+            result.observe(200, { route: 'b' });
+            if (outcome === 'rejected') throw new Error('failed');
+            await gate;
+            return;
+          }
+          result.observe(10, { route: 'a' });
+          result.observe(20, { route: 'b' });
+          if (round === 1) await gate;
+        });
+        // A successful observation on another stream only covers that stream.
+        meter.createObservableCounter('jobs').addCallback(r => r.observe(7));
+        const first = reader.collect();
+        const second = reader.collect({ timeoutMillis: 10 });
+        await clock.tickAsync(20);
+        const newer = await second;
+        release();
+        const late = await first;
+        assert.strictEqual(newer.errors.length, outcome === 'empty' ? 0 : 1);
+        const jobs = newer.resourceMetrics.scopeMetrics[0].metrics;
+        assert.deepStrictEqual(
+          jobs.map(m => m.descriptor.name),
+          ['jobs']
+        );
+        assert.strictEqual(jobs[0].dataPoints[0].value, 7);
+        assert.deepStrictEqual(late.errors, []);
+        const requests = late.resourceMetrics.scopeMetrics[0].metrics;
+        assert.deepStrictEqual(
+          requests.map(m => m.descriptor.name),
+          ['requests']
+        );
+        assert.deepStrictEqual(overflowAndTotal(requests[0]), [20, 30]);
+        assert.deepStrictEqual(await collectOverflowAndTotal(reader), [0, 0]);
+        await provider.shutdown();
+      });
+    }
+
+    it('should recover only the missing overflow delta without rewinding a newer route', async () => {
+      const now = sinon.stub(Date, 'now').returns(1000);
+      const reader = new TestDeltaMetricReader({
+        cardinalitySelector: () => 2,
+      });
+      const provider = new MeterProvider({ readers: [reader] });
+      let release!: () => void;
+      const gate = new Promise<void>(resolve => {
+        release = resolve;
+      });
+      let calls = 0;
+      provider
+        .getMeter('test')
+        .createObservableCounter('requests')
+        .addCallback(async result => {
+          const round = ++calls;
+          result.observe(10 * round, { route: 'a' });
+          if (round !== 3) result.observe(20 * round, { route: 'b' });
+          if (round === 2) await gate;
+        });
+      assert.deepStrictEqual(await collectOverflowAndTotal(reader), [20, 30]);
+      now.returns(2000);
+      const held = reader.collect();
+      now.returns(3000);
+      const newer = await reader.collect();
+      release();
+      const late = await held;
+      const retained =
+        newer.resourceMetrics.scopeMetrics[0].metrics[0].dataPoints;
+      assert.strictEqual(retained.length, 1);
+      assert.deepStrictEqual(retained[0].attributes, { route: 'a' });
+      assert.strictEqual(retained[0].value, 20);
+      const missing =
+        late.resourceMetrics.scopeMetrics[0].metrics[0].dataPoints;
+      assert.strictEqual(missing.length, 1);
+      assert.deepStrictEqual(missing[0].attributes, {
+        'otel.metric.overflow': true,
+      });
+      assert.strictEqual(missing[0].value, 20);
+      assert.deepStrictEqual(missing[0].startTime, [1, 0]);
+      assert.deepStrictEqual(missing[0].endTime, [2, 0]);
+      now.returns(4000);
+      const next = (await reader.collect()).resourceMetrics.scopeMetrics[0]
+        .metrics[0];
+      assert.deepStrictEqual(overflowAndTotal(next), [40, 50]);
+      assert.deepStrictEqual(next.dataPoints[0].startTime, [3, 0]);
+      await provider.shutdown();
+    });
+
+    it('should finish one observation round before starting another on the same reader', async () => {
+      const reader = new TestDeltaMetricReader({
+        cardinalitySelector: () => 2,
+      });
+      const provider = new MeterProvider({ readers: [reader] });
+      const counter = provider
+        .getMeter('test')
+        .createObservableCounter('requests');
+      let round = 0;
+      let active = false;
+      counter.addCallback(async result => {
+        assert.strictEqual(active, false);
+        active = true;
+        round++;
+        result.observe(10, { route: 'a' });
+        await Promise.resolve();
+        result.observe(20 * round, { route: 'b' });
+        active = false;
+      });
+
+      const results = await Promise.all([
+        collectOverflowAndTotal(reader),
+        collectOverflowAndTotal(reader),
+      ]);
+      assert.deepStrictEqual(results, [
+        [20, 30],
+        [20, 20],
+      ]);
+    });
+
+    for (const delta of [false, true]) {
+      const Reader = delta ? TestDeltaMetricReader : TestMetricReader;
+      const temporality = delta ? 'delta' : 'cumulative';
+
+      it(`should isolate synchronous reentry on a ${temporality} reader`, async () => {
+        const reader = new Reader({ cardinalitySelector: () => 2 });
+        const provider = new MeterProvider({ readers: [reader] });
+        const counter = provider
+          .getMeter('test')
+          .createObservableCounter('requests');
+        const events: string[] = [];
+        let nested!: Promise<number[]>;
+        counter.addCallback(result => {
+          const first = events.length === 0;
+          events.push('enter');
+          result.observe(10, { route: 'a' });
+          result.observe(20, { route: 'b' });
+          if (first) nested = collectOverflowAndTotal(reader);
+          events.push('leave');
+        });
+
+        const outer = await collectOverflowAndTotal(reader);
+        const inner = await nested;
+        assert.deepStrictEqual(events, ['enter', 'leave', 'enter', 'leave']);
+        assert.deepStrictEqual(outer, [20, 30]);
+        assert.deepStrictEqual(inner, delta ? [0, 0] : [20, 30]);
+      });
+
+      it(`should keep ${temporality} history when a held callback finishes late`, async () => {
+        const now = sinon.stub(Date, 'now').returns(1000);
+        const reader = new Reader({ cardinalitySelector: () => 2 });
+        const provider = new MeterProvider({ readers: [reader] });
+        const counter = provider
+          .getMeter('test')
+          .createObservableCounter('requests');
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => {
+          release = resolve;
+        });
+        let round = 0;
+        counter.addCallback(async result => {
+          const scale = ++round;
+          if (scale === 1) await gate;
+          result.observe(10 * scale, { route: 'a' });
+          result.observe(20 * scale, { route: 'b' });
+        });
+        const first = reader.collect();
+        now.returns(2000);
+        const second = await reader.collect({ timeoutMillis: 100 });
+        release();
+        const late = await first;
+        now.returns(3000);
+        const third = await reader.collect();
+        for (const result of [late, second, third]) {
+          assert.deepStrictEqual(result.errors, []);
+        }
+        if (delta) {
+          // The newer report already covered the earlier interval.
+          assert.deepStrictEqual(late.resourceMetrics.scopeMetrics, []);
+        } else {
+          assert.deepStrictEqual(
+            overflowAndTotal(late.resourceMetrics.scopeMetrics[0].metrics[0]),
+            [20, 30]
+          );
+        }
+        assert.deepStrictEqual(
+          overflowAndTotal(second.resourceMetrics.scopeMetrics[0].metrics[0]),
+          [40, 60]
+        );
+        const metric = third.resourceMetrics.scopeMetrics[0].metrics[0];
+        assert.deepStrictEqual(
+          overflowAndTotal(metric),
+          delta ? [20, 30] : [60, 90]
+        );
+        for (const point of metric.dataPoints) {
+          assert.deepStrictEqual(point.startTime, [2, 0]);
+          assert.deepStrictEqual(point.endTime, [3, 0]);
+        }
+      });
+
+      it(`should timestamp both ${temporality} points when collection is invoked`, async () => {
+        const now = sinon.stub(Date, 'now').returns(1000);
+        const reader = new Reader({ cardinalitySelector: () => 2 });
+        const provider = new MeterProvider({ readers: [reader] });
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => {
+          release = resolve;
+        });
+        const counter = provider
+          .getMeter('test')
+          .createObservableCounter('requests');
+        let calls = 0;
+        counter.addCallback(async result => {
+          if (++calls === 1) await gate;
+          result.observe(10, { route: 'a' });
+          result.observe(20, { route: 'b' });
+        });
+        const first = reader.collect();
+        now.returns(2000);
+        const second = reader.collect();
+        now.returns(9000);
+        release();
+        const results = await Promise.all([first, second]);
+        for (const [i, { errors, resourceMetrics }] of results.entries()) {
+          assert.deepStrictEqual(errors, []);
+          const metric = resourceMetrics.scopeMetrics[0].metrics[0];
+          assert.deepStrictEqual(
+            overflowAndTotal(metric),
+            delta && i === 1 ? [0, 0] : [20, 30]
+          );
+          for (const point of metric.dataPoints) {
+            assert.deepStrictEqual(point.startTime, [1, 0]);
+            assert.deepStrictEqual(point.endTime, [i + 1, 0]);
+          }
+        }
+      });
+
+      for (const { name, values, deltas } of [
+        { name: 'unchanged', values: [1, 1, 1, 1, 1], deltas: [1, 0, 1, 0, 0] },
+        { name: 'growing', values: [1, 2, 3, 4, 5], deltas: [1, 1, 3, 2, 2] },
+      ]) {
+        it(`should report ${temporality} overflow at unequal rates with ${name} values`, async () => {
+          const a = new Reader({ cardinalitySelector: () => 2 });
+          const b = new Reader({ cardinalitySelector: () => 2 });
+          const provider = new MeterProvider({ readers: [a, b] });
+          const counter = provider
+            .getMeter('test')
+            .createObservableCounter('requests');
+          let round = 0;
+          counter.addCallback(result => {
+            const value = values[round++];
+            result.observe(10 * value, { route: 'a' });
+            result.observe(20 * value, { route: 'b' });
+          });
+
+          const results = [];
+          for (const reader of [a, a, b, a, b]) {
+            results.push(await collectOverflowAndTotal(reader));
+          }
+          assert.deepStrictEqual(
+            results,
+            (delta ? deltas : values).map(n => [20 * n, 30 * n])
+          );
+        });
+      }
+
+      for (const sharedView of [false, true]) {
+        it(`should isolate concurrent ${temporality} observations ${sharedView ? 'with' : 'without'} a shared view`, async () => {
+          sinon.stub(Date, 'now').returns(1000);
+          const a = new Reader({ cardinalitySelector: () => 2 });
+          const b = new Reader({ cardinalitySelector: () => 2 });
+          const provider = new MeterProvider({
+            readers: [a, b],
+            views: sharedView
+              ? [{ instrumentName: 'requests', aggregationCardinalityLimit: 2 }]
+              : [],
+          });
+          const meter = provider.getMeter('test');
+          const counter = meter.createObservableCounter('requests');
+          // Each pair is A and B at the same timestamp. Repeat, then grow.
+          const values = [1, 2, 1, 2, 3, 4];
+          let observations = 0;
+          counter.addCallback(result => {
+            const value = values[observations++];
+            result.observe(value, { route: 'a' });
+            result.observe(2 * value, { route: 'b' });
+          });
+          meter.addBatchObservableCallback(
+            result => {
+              result.observe(counter, 3, { route: 'c' });
+            },
+            [counter]
+          );
+
+          const collectBoth = () =>
+            Promise.all([
+              collectOverflowAndTotal(a),
+              collectOverflowAndTotal(b),
+            ]);
+          const initial = [
+            [5, 6],
+            [7, 9],
+          ];
+          const unchanged = delta
+            ? [
+                [0, 0],
+                [0, 0],
+              ]
+            : initial;
+          const growing = delta
+            ? [
+                [4, 6],
+                [4, 6],
+              ]
+            : [
+                [9, 12],
+                [11, 15],
+              ];
+          assert.deepStrictEqual(await collectBoth(), initial);
+          assert.deepStrictEqual(await collectBoth(), unchanged);
+          assert.deepStrictEqual(await collectBoth(), growing);
+          assert.strictEqual(observations, values.length);
+        });
+      }
+
+      it(`should bound ${temporality} points at the default limit for each reader`, async () => {
+        const a = new Reader();
+        const b = new Reader();
+        const provider = new MeterProvider({ readers: [a, b] });
+        const counter = provider
+          .getMeter('test')
+          .createObservableCounter('requests');
+        let value = 0;
+        counter.addCallback(result => {
+          value++;
+          for (let route = 0; route < 2001; route++) {
+            result.observe(value, { route });
+          }
+        });
+
+        assert.deepStrictEqual(
+          await collectOverflowAndTotal(a, 2000),
+          [2, 2001]
+        );
+        assert.deepStrictEqual(
+          await collectOverflowAndTotal(a, 2000),
+          delta ? [2, 2001] : [4, 4002]
+        );
+        assert.deepStrictEqual(
+          await collectOverflowAndTotal(b, 2000),
+          [6, 6003]
+        );
+      });
+    }
   });
 
   describe('aggregationCardinalityLimit via MetricReader should apply the cardinality limit', () => {

@@ -22,6 +22,8 @@ export class ObservableResultImpl implements ObservableResult {
    * @internal
    */
   _buffer = new AttributeHashMap<number>();
+  /** @internal */
+  _closed = false;
   private _instrumentName: string;
   private _valueType: ValueType;
 
@@ -34,6 +36,7 @@ export class ObservableResultImpl implements ObservableResult {
    * Observe a measurement of the value associated with the given attributes.
    */
   observe(value: number, attributes: Attributes = {}): void {
+    if (this._closed) return;
     if (typeof value !== 'number') {
       diag.warn(
         `non-number value provided to metric ${this._instrumentName}: ${value}`
@@ -65,6 +68,8 @@ export class BatchObservableResultImpl implements BatchObservableResult {
    * @internal
    */
   _buffer: Map<ObservableInstrument, AttributeHashMap<number>> = new Map();
+  /** @internal */
+  _closed = false;
 
   /**
    * Observe a measurement of the value associated with the given attributes.
@@ -74,7 +79,7 @@ export class BatchObservableResultImpl implements BatchObservableResult {
     value: number,
     attributes: Attributes = {}
   ): void {
-    if (!isObservableInstrument(metric)) {
+    if (this._closed || !isObservableInstrument(metric)) {
       return;
     }
     let map = this._buffer.get(metric);

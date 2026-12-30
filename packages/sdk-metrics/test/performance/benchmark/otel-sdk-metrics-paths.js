@@ -47,11 +47,12 @@ for (let i = 0; i < 4_000; i++) {
   asyncMeasurements.set(createAttributes(i), i + 1);
 }
 let observationNanos = 0;
+const asyncCollector = {};
 const asyncStorage = new AsyncMetricStorage(
   createInstrumentDescriptor('bench.async.storage', InstrumentType.OBSERVABLE_GAUGE),
   new SumAggregator(false),
   attributeProcessor,
-  [],
+  [asyncCollector],
   10_000
 );
 
@@ -87,7 +88,7 @@ suite.add('AllowListProcessor.process x 4k', () => {
 
 suite.add('AsyncMetricStorage.record x 4k', () => {
   observationNanos += 1;
-  asyncStorage.record(asyncMeasurements, [0, observationNanos]);
+  asyncStorage.record(asyncCollector, asyncMeasurements, [0, observationNanos]);
 });
 
 suite.add('MultiMetricStorage.record x 50k', () => {

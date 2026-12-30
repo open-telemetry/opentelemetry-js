@@ -82,4 +82,12 @@ export class AttributeHashMap<ValueType> extends HashMap<
   constructor() {
     super(hashAttributes);
   }
+
+  clone() {
+    const copy = new AttributeHashMap<ValueType>();
+    for (const [key, value, hash] of this.entries()) {
+      copy.set(key, value, hash);
+    }
+    return copy;
+  }
 }

@@ -23,6 +23,7 @@ import * as sinon from 'sinon';
 import { TimeoutError } from '../../src/utils';
 import type { ExportResult } from '@opentelemetry/core';
 import { ExportResultCode, setGlobalErrorHandler } from '@opentelemetry/core';
+import { TestDeltaMetricReader } from './TestMetricReader';
 import { TestMetricProducer } from './TestMetricProducer';
 import {
   assertAggregationSelector,
@@ -540,6 +541,349 @@ describe('PeriodicExportingMetricReader', () => {
 
       exporter.throwExport = false;
       await reader.shutdown();
+    });
+
+    for (const operation of ['forceFlush', 'shutdown'] as const) {
+      it(`should export drained deltas before ${operation} finishes when another producer is slow`, async () => {
+        const clock = sinon.useFakeTimers();
+        const exporter = new TestDeltaMetricExporter();
+        const shutdown = sinon.spy(exporter, 'shutdown');
+        const send = sinon.spy(exporter, 'export');
+        const wait = (ms: number) =>
+          new Promise<void>(resolve => setTimeout(resolve, ms));
+        let calls = 0;
+        const reader = new PeriodicExportingMetricReader({
+          exporter,
+          exportTimeoutMillis: 1000,
+          cardinalityLimits: { default: 2 },
+          metricProducers: [
+            {
+              async collect() {
+                if (++calls === 1) await wait(50);
+                return {
+                  resourceMetrics: { resource: testResource, scopeMetrics: [] },
+                  errors: [],
+                };
+              },
+            },
+          ],
+        });
+        const provider = new MeterProvider({ readers: [reader] });
+        const meter = provider.getMeter('test');
+        meter.createCounter('jobs').add(7);
+        meter.createObservableCounter('requests').addCallback(async result => {
+          await wait(5);
+          result.observe(10, { route: 'a' });
+          result.observe(20, { route: 'b' });
+        });
+
+        const first = provider.forceFlush();
+        await clock.tickAsync(1);
+        const second = provider[operation]();
+        await clock.tickAsync(20);
+        sinon.assert.notCalled(shutdown);
+        sinon.assert.notCalled(send);
+        await clock.tickAsync(80);
+        await Promise.all([first, second]);
+        const batches = exporter.getExports();
+        assert.deepStrictEqual(
+          batches.map(batch =>
+            batch.scopeMetrics[0].metrics.map(metric => [
+              metric.descriptor.name,
+              ...metric.dataPoints.map(point => point.value),
+            ])
+          ),
+          [
+            [
+              ['jobs', 7],
+              ['requests', 10, 20],
+            ],
+            [['requests', 0, 0]],
+          ]
+        );
+        assert.strictEqual(exporter.maxConcurrentCalls, 1);
+        if (operation === 'forceFlush') {
+          const closing = provider.shutdown();
+          await clock.tickAsync(20);
+          await closing;
+        }
+        sinon.assert.calledOnce(shutdown);
+        assert.ok(send.lastCall.calledBefore(shutdown.firstCall));
+      });
+
+      it(`should allow a callback in a flush to await provider.${operation}()`, async () => {
+        const clock = sinon.useFakeTimers();
+        const exporter = new TestDeltaMetricExporter();
+        const reader = new PeriodicExportingMetricReader({
+          exporter,
+          exportTimeoutMillis: 1000,
+        });
+        const provider = new MeterProvider({ readers: [reader] });
+        // A different scope must not drain its delta into the suspended round.
+        provider.getMeter('sync').createCounter('jobs').add(7);
+        const observable = provider
+          .getMeter('async')
+          .createObservableCounter('requests');
+        let calls = 0;
+        let resumed = false;
+        observable.addCallback(async result => {
+          const value = ++calls;
+          if (value === 1) {
+            if (operation === 'shutdown') await Promise.resolve();
+            await provider[operation]();
+            resumed = true;
+          }
+          result.observe(value);
+        });
+
+        const outer = provider.forceFlush();
+        await clock.tickAsync(10);
+        assert.strictEqual(resumed, true);
+        await outer;
+        assert.strictEqual(calls, 2);
+        const exports = exporter.getExports();
+        assert.strictEqual(exports.length, 1);
+        assert.deepStrictEqual(
+          exports[0].scopeMetrics.map(
+            scope => scope.metrics[0].dataPoints[0].value
+          ),
+          [7, 2]
+        );
+        if (operation === 'forceFlush') {
+          const shutdown = provider.shutdown();
+          await clock.tickAsync(10);
+          await shutdown;
+        }
+        await assert.rejects(reader.collect(), /shutdown/);
+      });
+    }
+
+    for (const operation of ['shutdown', 'forceFlush'] as const) {
+      for (const partial of [false, true]) {
+        it(`should export the only overflow when ${operation} overlaps a slow callback and the next observation is ${partial ? 'partial' : 'empty'}`, async () => {
+          const clock = sinon.useFakeTimers();
+          const exporter =
+            operation === 'shutdown'
+              ? new TestDeltaMetricExporter()
+              : new TestMetricExporter();
+          const close = sinon.spy(exporter, 'shutdown');
+          const send = sinon.spy(exporter, 'export');
+          const reader = new PeriodicExportingMetricReader({
+            exporter,
+            cardinalityLimits: { default: 2 },
+          });
+          const provider = new MeterProvider({ readers: [reader] });
+          let calls = 0;
+          provider
+            .getMeter('test')
+            .createObservableCounter('requests')
+            .addCallback(async result => {
+              if (++calls === 1) {
+                result.observe(10, { route: 'a' });
+                result.observe(20, { route: 'b' });
+                result.observe(30, { route: 'c' });
+                await new Promise(resolve => setTimeout(resolve, 40));
+              } else if (partial) {
+                result.observe(15, { route: 'a' });
+              }
+            });
+          const first = provider.forceFlush();
+          await clock.tickAsync(1);
+          const second = provider[operation]();
+          await clock.tickAsync(10);
+          sinon.assert.notCalled(close);
+          await clock.tickAsync(90);
+          await Promise.all([first, second]);
+          const points = exporter.getExports().flatMap(batch => {
+            const metric = batch.scopeMetrics[0].metrics[0];
+            assert.strictEqual(metric.dataPointType, DataPointType.SUM);
+            return metric.dataPoints;
+          });
+          const retained = points
+            .filter(p => p.attributes.route === 'a')
+            .map(p => Number(p.value));
+          const overflow = points.filter(
+            p => p.attributes['otel.metric.overflow']
+          );
+          assert.deepStrictEqual(
+            overflow.map(p => p.value),
+            [50]
+          );
+          if (operation === 'shutdown') {
+            assert.strictEqual(
+              retained.reduce((sum, value) => sum + value, 0),
+              partial ? 15 : 10
+            );
+          } else {
+            assert.deepStrictEqual(retained, [partial ? 15 : 10]);
+            const closing = provider.shutdown();
+            await clock.tickAsync(10);
+            await closing;
+          }
+          sinon.assert.calledOnce(close);
+          assert.ok(send.lastCall.calledBefore(close.firstCall));
+        });
+      }
+    }
+
+    for (const retry of [false, true]) {
+      it(`should drain an extra producer once before shutdown with ${retry ? 'two flushes' : 'one flush'} and a slow SDK callback`, async () => {
+        const clock = sinon.useFakeTimers();
+        const extra = new TestDeltaMetricReader();
+        const other = new MeterProvider({ readers: [extra] });
+        other.getMeter('other').createCounter('jobs').add(7);
+        const exporter = new TestDeltaMetricExporter();
+        const close = sinon.spy(exporter, 'shutdown');
+        const send = sinon.spy(exporter, 'export');
+        const reader = new PeriodicExportingMetricReader({
+          exporter,
+          metricProducers: [extra],
+        });
+        const provider = new MeterProvider({ readers: [reader] });
+        let calls = 0;
+        provider
+          .getMeter('test')
+          .createObservableCounter('slow')
+          .addCallback(async () => {
+            if (++calls === 1)
+              await new Promise(resolve => setTimeout(resolve, 40));
+          });
+        const flushes = [provider.forceFlush()];
+        await clock.tickAsync(1);
+        if (retry) {
+          flushes.push(provider.forceFlush());
+          await clock.tickAsync(5);
+        }
+        const closing = provider.shutdown();
+        await clock.tickAsync(10);
+        sinon.assert.notCalled(close);
+        await clock.tickAsync(90);
+        await closing;
+        sinon.assert.calledOnce(send);
+        sinon.assert.calledOnce(close);
+        assert.ok(send.firstCall.calledBefore(close.firstCall));
+        assert.strictEqual(
+          send.firstCall.args[0].scopeMetrics[0].metrics[0].dataPoints[0].value,
+          7
+        );
+        await Promise.all(flushes);
+        assert.deepStrictEqual(
+          (await extra.collect()).resourceMetrics.scopeMetrics,
+          []
+        );
+        await other.shutdown();
+      });
+    }
+
+    it('should still export the SDK delta when a delayed producer rejects', async () => {
+      const clock = sinon.useFakeTimers();
+      const exporter = new TestDeltaMetricExporter();
+      const failed = new Error('producer failed');
+      const errors = sinon.stub(diag, 'error');
+      const reader = new PeriodicExportingMetricReader({
+        exporter,
+        metricProducers: [
+          {
+            async collect() {
+              await new Promise(resolve => setTimeout(resolve, 10));
+              throw failed;
+            },
+          },
+        ],
+      });
+      const provider = new MeterProvider({ readers: [reader] });
+      provider.getMeter('test').createCounter('jobs').add(7);
+      const closing = provider.shutdown();
+      await clock.tickAsync(20);
+      await closing;
+      sinon.assert.calledOnce(errors);
+      assert.strictEqual(errors.firstCall.args[1], failed);
+      const batches = exporter.getExports();
+      assert.strictEqual(batches.length, 1);
+      assert.strictEqual(
+        batches[0].scopeMetrics[0].metrics[0].dataPoints[0].value,
+        7
+      );
+    });
+
+    it('should export a late uncovered delta without replaying an older cumulative snapshot', async () => {
+      const clock = sinon.useFakeTimers();
+      const exporter = Object.assign(new TestMetricExporter(), {
+        selectAggregationTemporality: (type: InstrumentType) =>
+          type === InstrumentType.OBSERVABLE_COUNTER
+            ? AggregationTemporality.DELTA
+            : AggregationTemporality.CUMULATIVE,
+      });
+      const reader = new PeriodicExportingMetricReader({ exporter });
+      const provider = new MeterProvider({ readers: [reader] });
+      const meter = provider.getMeter('test');
+      let calls = 0;
+      meter.createObservableCounter('jobs').addCallback(async result => {
+        if (++calls === 1) {
+          result.observe(7);
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
+      });
+      meter
+        .createObservableUpDownCounter('active')
+        .addCallback(result => result.observe(calls));
+      const first = provider.forceFlush();
+      await clock.tickAsync(1);
+      const second = provider.forceFlush();
+      await clock.tickAsync(50);
+      await Promise.all([first, second]);
+      assert.deepStrictEqual(
+        exporter
+          .getExports()
+          .map(batch =>
+            batch.scopeMetrics[0].metrics.map(metric => [
+              metric.descriptor.name,
+              metric.dataPoints[0].value,
+            ])
+          ),
+        [[['active', 2]], [['jobs', 7]]]
+      );
+      const closing = provider.shutdown();
+      await clock.tickAsync(10);
+      await closing;
+    });
+
+    it('should serialize exporter calls when one collection overlaps another', async () => {
+      const clock = sinon.useFakeTimers();
+      const exporter = new TestDeltaMetricExporter();
+      exporter.exportTime = 20;
+      const activeDuringFlush: number[] = [];
+      exporter.forceFlush = async () => {
+        activeDuringFlush.push(exporter.concurrentCalls);
+      };
+      const reader = new PeriodicExportingMetricReader({ exporter });
+      const provider = new MeterProvider({ readers: [reader] });
+      const counter = provider
+        .getMeter('test')
+        .createObservableCounter('requests');
+      let calls = 0;
+      let release!: () => void;
+      const gate = new Promise<void>(resolve => {
+        release = resolve;
+      });
+      counter.addCallback(async result => {
+        const value = ++calls;
+        if (value === 1) await gate;
+        result.observe(value);
+      });
+
+      const first = provider.forceFlush();
+      await clock.tickAsync(1);
+      const second = provider.forceFlush();
+      release();
+      await clock.tickAsync(50);
+      await Promise.all([first, second]);
+      assert.strictEqual(exporter.getExports().length, 2);
+      assert.strictEqual(exporter.maxConcurrentCalls, 1);
+      assert.deepStrictEqual(activeDuringFlush, [0, 0]);
+      const shutdown = provider.shutdown();
+      await clock.tickAsync(25);
+      await shutdown;
     });
 
     it('should initiate collect after ongoing export finishes', async () => {

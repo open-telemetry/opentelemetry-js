@@ -24,8 +24,26 @@ import {
 import type { AggregationOption } from '../view/AggregationOption';
 import type { CardinalitySelector } from './CardinalitySelector';
 import { MetricReaderMetrics } from './MetricReaderMetrics';
+import { MetricCollector } from '../state/MetricCollector';
 import { VERSION } from '../version';
 import { hrTime, hrTimeDuration, hrTimeToSeconds } from '@opentelemetry/core';
+
+/**
+ * Internal to the periodic reader. The SDK can drain its deltas before
+ * the other producers finish the same collection.
+ */
+export class ExportCollection implements CollectionOptions {
+  readonly timeoutMillis: number;
+  sdk?: Promise<CollectionResult>;
+  draining = false;
+
+  // Cumulative points delivered by later exports that finished first.
+  readonly covered = new Set<string>();
+
+  constructor(timeoutMillis: number) {
+    this.timeoutMillis = timeoutMillis;
+  }
+}
 
 export interface MetricReaderOptions {
   /**
@@ -235,21 +253,38 @@ export abstract class MetricReader implements IMetricReader {
     }
 
     // Subsequent invocations to collect are not allowed. SDKs SHOULD return some failure for these calls.
-    if (this._shutdown) {
+    if (
+      this._shutdown ||
+      (!(options instanceof ExportCollection) && this._isShutdown())
+    ) {
       throw new Error('MetricReader is shutdown');
     }
 
     const startTime = hrTime();
+    const collectOptions = { timeoutMillis: options?.timeoutMillis };
+    const sdk =
+      this._sdkMetricProducer instanceof MetricCollector
+        ? this._sdkMetricProducer.collect(
+            collectOptions,
+            options instanceof ExportCollection ? options : undefined
+          )
+        : this._sdkMetricProducer.collect(collectOptions);
+    if (options instanceof ExportCollection) options.sdk = sdk;
     const [sdkCollectionResults, ...additionalCollectionResults] =
       await Promise.all([
-        this._sdkMetricProducer.collect({
-          timeoutMillis: options?.timeoutMillis,
+        sdk,
+        ...this._metricProducers.map(async producer => {
+          try {
+            return await producer.collect({
+              timeoutMillis: options?.timeoutMillis,
+            });
+          } catch (error) {
+            // Once the SDK drains a delta, a failed extra producer must not
+            // abort the export. Keep direct collect() rejection semantics.
+            if (!(options instanceof ExportCollection)) throw error;
+            return { errors: [error], resourceMetrics: { scopeMetrics: [] } };
+          }
         }),
-        ...this._metricProducers.map(producer =>
-          producer.collect({
-            timeoutMillis: options?.timeoutMillis,
-          })
-        ),
       ]);
     const endTime = hrTime();
 
@@ -262,7 +297,7 @@ export abstract class MetricReader implements IMetricReader {
     this._selfObsMetrics.recordCollection(
       collectDuration,
       errors.length > 0
-        ? ((errors[0] as Error).name ?? 'collect_error')
+        ? ((errors[0] as Error | undefined)?.name ?? 'collect_error')
         : undefined
     );
 
@@ -282,6 +317,17 @@ export abstract class MetricReader implements IMetricReader {
     };
   }
 
+  protected _isShutdown(): boolean {
+    return this._shutdown;
+  }
+
+  protected _markShutdown(): void {
+    this._shutdown = true;
+    if (this._sdkMetricProducer instanceof MetricCollector) {
+      this._sdkMetricProducer.onShutdown();
+    }
+  }
+
   async shutdown(options?: ShutdownOptions): Promise<void> {
     // Do not call shutdown again if it has already been called.
     if (this._shutdown) {
@@ -289,14 +335,21 @@ export abstract class MetricReader implements IMetricReader {
       return;
     }
 
+    const shutdown = this._runShutdown();
     // No timeout if timeoutMillis is undefined or null.
     if (options?.timeoutMillis == null) {
-      await this.onShutdown();
+      await shutdown;
     } else {
-      await callWithTimeout(this.onShutdown(), options.timeoutMillis);
+      await callWithTimeout(shutdown, options.timeoutMillis);
     }
+  }
 
-    this._shutdown = true;
+  private async _runShutdown(): Promise<void> {
+    try {
+      await this.onShutdown();
+    } finally {
+      this._markShutdown();
+    }
   }
 
   async forceFlush(options?: ForceFlushOptions): Promise<void> {
