@@ -5,6 +5,7 @@
 
 import { context, createContextKey, type HrTime } from '@opentelemetry/api';
 import { millisToHrTime } from '@opentelemetry/core';
+import { callbackStorage } from '#platform';
 import type { AggregationTemporalitySelector } from '../export/AggregationSelector';
 import type {
   CollectionResult,
@@ -25,12 +26,6 @@ const invokingReaders = new WeakSet<IMetricReader>();
 const callbackRound = createContextKey(
   'OpenTelemetry SDK Metrics callback round'
 );
-
-// A standalone MeterProvider need not have a global ContextManager. Use
-// Node's built-in async propagation when present without a browser import.
-const LocalStorage =
-  globalThis.process?.getBuiltinModule?.('node:async_hooks')?.AsyncLocalStorage;
-const callbackStorage = LocalStorage && new LocalStorage<CollectionRound>();
 
 /** A lifecycle call from an observation cannot wait for its own caller. */
 export function inCallback(
