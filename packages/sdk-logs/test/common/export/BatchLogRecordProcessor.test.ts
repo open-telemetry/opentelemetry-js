@@ -798,6 +798,11 @@ describe('BatchLogRecordProcessorBase', () => {
       );
       assert.ok(queueFullPoint);
       assert.strictEqual(queueFullPoint.value, 1);
+      let successPoint = processedLogsDataPoints.find(
+        dataPoint => dataPoint.attributes['error.type'] === undefined
+      );
+      assert.ok(successPoint);
+      assert.strictEqual(successPoint.value, 1);
       assert.strictEqual(
         queueFullPoint.attributes['otel.component.type'],
         'batching_log_processor'
@@ -877,7 +882,7 @@ describe('BatchLogRecordProcessorBase', () => {
           ?.toString()
           .startsWith('batching_log_processor/')
       );
-      const successPoint = processedLogsDataPoints.find(
+      successPoint = processedLogsDataPoints.find(
         dataPoint => dataPoint.attributes['error.type'] === undefined
       );
       assert.ok(successPoint);

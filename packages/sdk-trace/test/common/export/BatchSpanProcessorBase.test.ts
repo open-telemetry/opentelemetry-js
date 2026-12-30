@@ -727,6 +727,11 @@ describe('BatchSpanProcessorBase', () => {
       );
       assert.ok(queueFullPoint);
       assert.strictEqual(queueFullPoint.value, 1);
+      let successPoint = processedSpansDataPoints.find(
+        dataPoint => dataPoint.attributes['error.type'] === undefined
+      );
+      assert.ok(successPoint);
+      assert.strictEqual(successPoint.value, 1);
       assert.strictEqual(
         queueFullPoint.attributes['otel.component.type'],
         'batching_span_processor'
@@ -809,7 +814,7 @@ describe('BatchSpanProcessorBase', () => {
           ?.toString()
           .startsWith('batching_span_processor/')
       );
-      const successPoint = processedSpansDataPoints.find(
+      successPoint = processedSpansDataPoints.find(
         dataPoint => dataPoint.attributes['error.type'] === undefined
       );
       assert.ok(successPoint);
