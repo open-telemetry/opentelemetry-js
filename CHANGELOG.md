@@ -17,6 +17,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
+* fix(sdk-metrics): ignore `NaN` values recorded by sync instruments, which previously turned the sum into `NaN` for every later collection [#7521](https://github.com/open-telemetry/opentelemetry-js/pull/7521) @zigzagdev
+
 ### :books: Documentation
 
 ### :house: Internal

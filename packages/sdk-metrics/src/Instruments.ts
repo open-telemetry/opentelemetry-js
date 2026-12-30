@@ -47,6 +47,13 @@ export class SyncInstrument {
       );
       return;
     }
+    // A single NaN would poison an aggregated sum for every later collection.
+    if (Number.isNaN(value)) {
+      diag.warn(
+        `NaN value provided to metric ${this._descriptor.name}, ignoring.`
+      );
+      return;
+    }
     if (
       this._descriptor.valueType === ValueType.INT &&
       !Number.isInteger(value)

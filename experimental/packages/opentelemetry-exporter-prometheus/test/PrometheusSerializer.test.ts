@@ -1308,6 +1308,37 @@ describe('PrometheusSerializer', () => {
       const counter = meter.createUpDownCounter(name);
       fn(counter);
 
+      return collectAndSerialize(serializer, reader);
+    }
+
+    async function testObservableSerializer(
+      serializer: PrometheusSerializer,
+      name: string,
+      value: number
+    ) {
+      const reader = new TestMetricReader();
+      const meterProvider = new MeterProvider({
+        views: [
+          {
+            aggregation: { type: AggregationType.SUM },
+            instrumentName: '*',
+          },
+        ],
+        readers: [reader],
+      });
+      const meter = meterProvider.getMeter('test');
+
+      meter
+        .createObservableUpDownCounter(name)
+        .addCallback(result => result.observe(value, attributes));
+
+      return collectAndSerialize(serializer, reader);
+    }
+
+    async function collectAndSerialize(
+      serializer: PrometheusSerializer,
+      reader: TestMetricReader
+    ) {
       const { resourceMetrics, errors } = await reader.collect();
       assert.strictEqual(errors.length, 0);
       assert.strictEqual(resourceMetrics.scopeMetrics.length, 1);
@@ -1371,9 +1402,13 @@ describe('PrometheusSerializer', () => {
       ] as [number, string][];
 
       for (const esac of cases) {
-        const result = await testSerializer(serializer, 'test', counter => {
-          counter.add(esac[0], attributes);
-        });
+        // Sync instruments drop NaN, so record the values through an
+        // asynchronous instrument to reach the serializer.
+        const result = await testObservableSerializer(
+          serializer,
+          'test',
+          esac[0]
+        );
 
         assert.strictEqual(
           result,
