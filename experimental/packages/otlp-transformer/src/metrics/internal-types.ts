@@ -258,10 +258,10 @@ export interface IExemplar {
   filteredAttributes?: IKeyValue[];
 
   /** Exemplar timeUnixNano */
-  timeUnixNano?: string;
+  timeUnixNano?: Fixed64;
 
   /** Exemplar asDouble */
-  asDouble?: number;
+  asDouble?: number | string | null;
 
   /** Exemplar asInt */
   asInt?: number;

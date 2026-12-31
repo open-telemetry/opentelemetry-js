@@ -15,6 +15,7 @@ import type { Aggregation } from './Aggregation';
 import type { AggregationOption } from './AggregationOption';
 import { AggregationType, toAggregation } from './AggregationOption';
 import type { InstrumentType } from '../export/MetricData';
+import type { ExemplarReservoir } from '../exemplar/ExemplarReservoir';
 
 export type ViewOptions = {
   /**
@@ -65,6 +66,11 @@ export type ViewOptions = {
    * aggregationCardinalityLimit: 1000
    */
   aggregationCardinalityLimit?: number;
+  /**
+   * @experimental Factory function to create an ExemplarReservoir for a metric stream.
+   * If not provided, a default reservoir is selected based on the aggregation type.
+   */
+  exemplarReservoir?: () => ExemplarReservoir;
   /**
    * Instrument selection criteria:
    * The original type of the Instrument(s).
@@ -164,6 +170,7 @@ export interface ResolvedView {
   readonly aggregation: Aggregation;
   readonly attributesProcessor: IAttributesProcessor;
   readonly aggregationCardinalityLimit?: number;
+  readonly exemplarReservoir?: () => ExemplarReservoir;
 }
 
 /**
@@ -177,6 +184,7 @@ export class View implements ResolvedView {
   readonly instrumentSelector: InstrumentSelector;
   readonly meterSelector: MeterSelector;
   readonly aggregationCardinalityLimit?: number;
+  readonly exemplarReservoir?: () => ExemplarReservoir;
   /** @internal */
   readonly hasExplicitAggregation: boolean;
   /** @internal */
@@ -267,5 +275,6 @@ export class View implements ResolvedView {
       schemaUrl: viewOptions.meterSchemaUrl,
     });
     this.aggregationCardinalityLimit = viewOptions.aggregationCardinalityLimit;
+    this.exemplarReservoir = viewOptions.exemplarReservoir;
   }
 }

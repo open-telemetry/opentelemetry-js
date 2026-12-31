@@ -30,7 +30,17 @@ export class DeltaMetricProcessor<T extends Maybe<Accumulation>> {
     this._cardinalityLimit = (aggregationCardinalityLimit ?? 2000) - 1;
   }
 
-  record(value: number, attributes: Attributes, collectionTime: number) {
+  /**
+   * Records a measurement.
+   *
+   * @returns the attributes the measurement was aggregated under: the given
+   * attributes, or the overflow attributes if the cardinality limit is reached.
+   */
+  record(
+    value: number,
+    attributes: Attributes,
+    collectionTime: number
+  ): Attributes {
     let accumulation = this._activeCollectionStorage.get(attributes);
 
     if (!accumulation) {
@@ -41,7 +51,7 @@ export class DeltaMetricProcessor<T extends Maybe<Accumulation>> {
           () => this._aggregator.createAccumulation(hrTime)
         );
         overflowAccumulation?.record(value);
-        return;
+        return OVERFLOW_ATTRIBUTES;
       }
 
       accumulation = this._aggregator.createAccumulation(hrTime);
@@ -49,6 +59,7 @@ export class DeltaMetricProcessor<T extends Maybe<Accumulation>> {
     }
 
     accumulation?.record(value);
+    return attributes;
   }
 
   batchCumulate(

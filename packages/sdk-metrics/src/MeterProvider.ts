@@ -9,6 +9,7 @@ import type {
   MeterOptions,
 } from '@opentelemetry/api';
 import { diag, createNoopMeter } from '@opentelemetry/api';
+import { getStringFromEnv } from '@opentelemetry/core';
 import type { Resource } from '@opentelemetry/resources';
 import { defaultResource } from '@opentelemetry/resources';
 import { MetricReader, type IMetricReader } from './export/MetricReader';
@@ -18,6 +19,10 @@ import type { ForceFlushOptions, ShutdownOptions } from './types';
 import { settleAll } from './settleAll';
 import type { ViewOptions } from './view/View';
 import { View } from './view/View';
+import type { ExemplarFilter } from './exemplar/ExemplarFilter';
+import { WithTraceExemplarFilter } from './exemplar/WithTraceExemplarFilter';
+import { AlwaysSampleExemplarFilter } from './exemplar/AlwaysSampleExemplarFilter';
+import { NeverSampleExemplarFilter } from './exemplar/NeverSampleExemplarFilter';
 import type { ViewMatchingMode } from './view/ViewRegistry';
 
 /**
@@ -35,6 +40,9 @@ export interface MeterProviderOptions {
    */
   sdkMetricsEnabled?: boolean;
 
+  /** @experimental Exemplar filter to control exemplar collection. */
+  exemplarFilter?: ExemplarFilter;
+
   /**
    * Controls how multiple matching views are applied to an instrument.
    *
@@ -42,8 +50,9 @@ export interface MeterProviderOptions {
    *   independently of any other views registered for the same matching instrument.
    * - `'composable'`: Matching views are grouped by configured stream `name`
    *   (case-insensitively, with unnamed views applied to every group) and merged
-   *   in registration order: `description`, `aggregation` (atomically), and
-   *   `aggregationCardinalityLimit` use last-wins precedence, and
+   *   in registration order: `description`, `aggregation` (atomically),
+   *   `aggregationCardinalityLimit`, and `exemplarReservoir` use last-wins
+   *   precedence, and
    *   `attributesProcessors` are chained in registration order (logical AND for
    *   allow/deny lists).
    *
@@ -65,7 +74,8 @@ export class MeterProvider implements IMeterProvider {
   constructor(options?: MeterProviderOptions) {
     this._sharedState = new MeterProviderSharedState(
       options?.resource ?? defaultResource(),
-      options?.viewMatchingMode ?? 'independent'
+      options?.viewMatchingMode ?? 'independent',
+      options?.exemplarFilter ?? resolveExemplarFilterFromEnv()
     );
     if (options?.views != null && options.views.length > 0) {
       for (const viewOption of options.views) {
@@ -147,5 +157,18 @@ export class MeterProvider implements IMeterProvider {
         collector => () => collector.forceFlush(options)
       )
     );
+  }
+}
+
+function resolveExemplarFilterFromEnv(): ExemplarFilter {
+  const envValue = getStringFromEnv('OTEL_METRICS_EXEMPLAR_FILTER');
+  switch (envValue) {
+    case 'always_on':
+      return new AlwaysSampleExemplarFilter();
+    case 'always_off':
+      return new NeverSampleExemplarFilter();
+    case 'trace_based':
+    default:
+      return new WithTraceExemplarFilter();
   }
 }
