@@ -53,3 +53,23 @@ export function withResolvers<T>(): Resolvers<T> {
     reject: reject!,
   };
 }
+
+/**
+ * Whether `promise` has settled once the currently queued microtasks and
+ * timers have run.
+ */
+export async function isSettledAfterTick(
+  promise: Promise<unknown>
+): Promise<boolean> {
+  let settled = false;
+  promise.then(
+    () => {
+      settled = true;
+    },
+    () => {
+      settled = true;
+    }
+  );
+  await new Promise(resolve => setTimeout(resolve, 0));
+  return settled;
+}

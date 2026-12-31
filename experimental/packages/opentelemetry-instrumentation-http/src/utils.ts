@@ -32,6 +32,7 @@ import {
   USER_AGENT_SYNTHETIC_TYPE_VALUE_BOT,
   USER_AGENT_SYNTHETIC_TYPE_VALUE_TEST,
 } from './semconv';
+import { validateHeaderName, validateHeaderValue } from 'http';
 import type {
   IncomingHttpHeaders,
   IncomingMessage,
@@ -46,6 +47,7 @@ import type {
   Err,
   IgnoreMatcher,
   ParsedRequestOptions,
+  RawHeaderPair,
 } from './internal-types';
 import { SYNTHETIC_BOT_NAMES, SYNTHETIC_TEST_NAMES } from './internal-types';
 import {
@@ -55,6 +57,19 @@ import {
 import { parse as forwardedParse } from 'forwarded-parse';
 
 const defaultQueryStringsToRedact = Array.from(DEFAULT_QUERY_STRINGS_TO_REDACT);
+
+/**
+ * Coerce a value to a port number. Returns the port when it is an integer in
+ * [0, 65535], or undefined otherwise.
+ */
+export function parsePort(value: unknown): number | undefined {
+  if (value == null) return undefined;
+  const port = Number(value);
+  if (Number.isInteger(port) && port >= 0 && port <= 65535) {
+    return port;
+  }
+  return undefined;
+}
 
 /**
  * Redacts sensitive query parameters from a query string (without leading '?').
@@ -431,6 +446,46 @@ export const extractHostnameAndPort = (
   return { hostname, port };
 };
 
+export const getRawHeaderPairs = (
+  headers: readonly unknown[]
+): RawHeaderPair[] | undefined => {
+  const nested = Array.isArray(headers[0]);
+  const stride = nested ? 1 : 2;
+  const pairs: RawHeaderPair[] = [];
+
+  for (let i = 0; i < headers.length; i += stride) {
+    const entry = nested ? headers[i] : [headers[i], headers[i + 1]];
+    if (!Array.isArray(entry) || entry.length !== 2) {
+      return undefined;
+    }
+    const [name, value]: unknown[] = entry;
+    if (typeof name !== 'string') {
+      return undefined;
+    }
+    try {
+      validateHeaderName(name);
+      if (typeof value === 'string' || typeof value === 'number') {
+        validateHeaderValue(name, String(value));
+      } else if (Array.isArray(value)) {
+        for (const item of value) {
+          if (typeof item !== 'string') {
+            return undefined;
+          }
+          validateHeaderValue(name, item);
+        }
+      } else {
+        return undefined;
+      }
+    } catch {
+      // Leave invalid headers intact so the client reports its original error.
+      return undefined;
+    }
+    pairs.push([name, value]);
+  }
+
+  return pairs;
+};
+
 /**
  * Returns outgoing request attributes scoped to the options passed to the request
  * @param {ParsedRequestOptions} requestOptions the same options used to make the request
@@ -443,6 +498,7 @@ export const getOutgoingRequestAttributes = (
     hostname: string;
     port: string | number;
     hookAttributes?: Attributes;
+    rawHeaderPairs?: RawHeaderPair[];
     redactedQueryParams?: string[];
   },
   enableSyntheticSourceDetection: boolean
@@ -451,8 +507,25 @@ export const getOutgoingRequestAttributes = (
   const port = options.port;
   const method = requestOptions.method ?? 'GET';
   const normalizedMethod = normalizeMethod(method);
-  const headers = (requestOptions.headers || {}) as OutgoingHttpHeaders;
-  const userAgent = headers['user-agent'];
+  const requestHeaders = requestOptions.headers;
+  const hasRawHeaders = Array.isArray(requestHeaders);
+  const headers = hasRawHeaders
+    ? {}
+    : ((requestHeaders ?? {}) as OutgoingHttpHeaders);
+  let userAgent: OutgoingHttpHeader | undefined;
+  if (hasRawHeaders) {
+    // Node sends repeated raw headers in order. Its server uses the first user-agent.
+    userAgent = options.rawHeaderPairs?.find(
+      ([name]) => name.toLowerCase() === 'user-agent'
+    )?.[1];
+  } else {
+    for (const name of Object.keys(headers)) {
+      if (name.toLowerCase() === 'user-agent') {
+        // Node uses the last value when object keys differ only by case.
+        userAgent = headers[name];
+      }
+    }
+  }
   const urlFull = getAbsoluteUrl(
     requestOptions,
     headers,
@@ -464,7 +537,6 @@ export const getOutgoingRequestAttributes = (
     // Required attributes
     [ATTR_HTTP_REQUEST_METHOD]: normalizedMethod,
     [ATTR_SERVER_ADDRESS]: hostname,
-    [ATTR_SERVER_PORT]: Number(port),
     [ATTR_URL_FULL]: urlFull,
     [ATTR_USER_AGENT_ORIGINAL]: userAgent,
     // leaving out protocol version, it is not yet negotiated
@@ -473,6 +545,11 @@ export const getOutgoingRequestAttributes = (
 
     // Opt-in attributes left off for now
   };
+
+  const parsedPort = parsePort(port);
+  if (parsedPort !== undefined) {
+    attributes[ATTR_SERVER_PORT] = parsedPort;
+  }
 
   // conditionally required if request method required case normalization
   if (method !== normalizedMethod) {
@@ -823,8 +900,9 @@ export const getIncomingRequestAttributes = (
     attributes[ATTR_CLIENT_ADDRESS] = remoteClientAddress;
   }
 
-  if (serverAddress?.port != null) {
-    attributes[ATTR_SERVER_PORT] = Number(serverAddress.port);
+  const parsedServerPort = parsePort(serverAddress?.port);
+  if (parsedServerPort !== undefined) {
+    attributes[ATTR_SERVER_PORT] = parsedServerPort;
   }
 
   // Conditionally required if request method required case normalization.

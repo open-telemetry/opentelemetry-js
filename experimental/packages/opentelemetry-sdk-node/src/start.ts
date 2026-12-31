@@ -53,6 +53,7 @@ import {
 } from './create-from-config';
 import type { ComponentProviderRegistry } from './component-provider';
 import { mergeComponentProviderRegistries } from './component-provider';
+import { settleAll } from './settle-all';
 
 interface SdkComponents {
   configProvider?: ConfigProvider;
@@ -187,10 +188,7 @@ function startNodeSdkFromEnv(opts?: StartSdkFromEnvOptions): NodeSdk {
     return NOOP_SDK;
   }
 
-  const shutdownFn = async () => {
-    const promises = toShutdown.map(ts => ts.shutdown());
-    await Promise.all(promises);
-  };
+  const shutdownFn = () => settleAll(toShutdown.map(ts => () => ts.shutdown()));
   return { shutdown: shutdownFn };
 }
 
@@ -257,18 +255,18 @@ function startNodeSdkFromConfig(opts: StartSdkFromConfigOptions): NodeSdk {
     instrumentations: opts.instrumentations?.flat() ?? [],
   });
 
-  const shutdownFn = async () => {
-    const promises: Promise<unknown>[] = [];
-    if (components.loggerProvider) {
-      promises.push(components.loggerProvider.shutdown());
+  const shutdownFn = () => {
+    const shutdowns: Array<() => Promise<void>> = [];
+    for (const provider of [
+      components.loggerProvider,
+      components.meterProvider,
+      components.tracerProvider,
+    ]) {
+      if (provider) {
+        shutdowns.push(() => provider.shutdown());
+      }
     }
-    if (components.meterProvider) {
-      promises.push(components.meterProvider.shutdown());
-    }
-    if (components.tracerProvider) {
-      promises.push(components.tracerProvider.shutdown());
-    }
-    await Promise.all(promises);
+    return settleAll(shutdowns);
   };
   return { shutdown: shutdownFn };
 }

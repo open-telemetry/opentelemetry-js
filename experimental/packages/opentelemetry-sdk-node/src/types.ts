@@ -99,21 +99,6 @@ export interface NodeSDKConfiguration {
   instrumentations: (Instrumentation | Instrumentation[])[];
 }
 
-/**
- * Options for starting a Node SDK with `startNodeSdk()`.
- *
- * 1. If starting from a declarative config file, then most params are *not*
- *    supported. For example, you may not pass in a custom SpanProcessor
- *    or metric View -- those must be defined in the YAML config file.
- *    See `StartSdkFromConfigOptions`.
- * 2. Otherwise, we say the SDK is being started "from env" (environment
- *    variables). All params are optional. Reasonable defaults will be
- *    used, using `OTEL_*` envvars per the spec:
- *      https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/
- *    plus some Node.js-specific `OTEL_NODE_*` envvars.
- *    See `StartSdkFromEnvOptions`.
- */
-
 export interface StartSdkFromConfigOptions {
   /**
    * Note: This option is not available when calling `startNodeSdk()`.
@@ -229,6 +214,11 @@ export interface StartSdkFromEnvOptions {
    */
   sampler?: Sampler;
   /**
+   * Provide a custom IdGenerator for generating trace and span IDs.
+   * Defaults to `RandomIdGenerator` if not provided.
+   */
+  idGenerator?: IdGenerator;
+  /**
    * Provide all or a subset of available span limits. The given object is
    * merged with limit values read from the environment:
    * https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/#attribute-limits
@@ -264,5 +254,19 @@ export interface StartSdkFromEnvOptions {
   instrumentations?: (Instrumentation | Instrumentation[])[];
 }
 
+/**
+ * Options for starting a Node SDK with `startNodeSdk()`.
+ *
+ * 1. If starting from a declarative config file, then most params are *not*
+ *    supported. For example, you may not pass in a custom SpanProcessor
+ *    or metric View -- those must be defined in the YAML config file.
+ *    See `StartSdkFromConfigOptions`.
+ * 2. Otherwise, we say the SDK is being started "from env" (environment
+ *    variables). All params are optional. Reasonable defaults will be
+ *    used, using `OTEL_*` envvars per the spec:
+ *      https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/
+ *    plus some Node.js-specific `OTEL_NODE_*` envvars.
+ *    See `StartSdkFromEnvOptions`.
+ */
 export type StartSdkOptions =
   StartSdkFromEnvOptions | Omit<StartSdkFromConfigOptions, 'configFile'>;

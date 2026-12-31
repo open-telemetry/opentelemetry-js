@@ -54,7 +54,8 @@ export class SyncMetricStorage<T extends Maybe<Accumulation>>
     );
     this._temporalMetricStorage = new TemporalMetricProcessor(
       aggregator,
-      collectorHandles
+      collectorHandles,
+      this._aggregationCardinalityLimit
     );
     this._attributesProcessor = attributesProcessor;
     this.hasAttributeProcessor = attributesProcessor !== undefined;

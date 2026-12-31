@@ -55,6 +55,7 @@ export { AggregationType } from './view/AggregationOption';
 export type { AggregationOption } from './view/AggregationOption';
 
 export type { ViewOptions } from './view/View';
+export type { ViewMatchingMode } from './view/ViewRegistry';
 
 export type { IAttributesProcessor } from './view/AttributesProcessor';
 export {

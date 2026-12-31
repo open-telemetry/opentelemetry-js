@@ -17,6 +17,7 @@ import type { BatchSpanProcessorOptions } from '../types';
 import type { ReadableSpan } from './ReadableSpan';
 import type { SpanExporter } from './SpanExporter';
 import { SpanProcessorMetrics } from './SpanProcessorMetrics';
+import { settleAll } from '../settleAll';
 import { OTEL_COMPONENT_TYPE_VALUE_BATCHING_SPAN_PROCESSOR } from '../semconv';
 
 /**
@@ -140,21 +141,14 @@ export abstract class BatchSpanProcessorBase<
    * for all other cases _flush should be used
    * */
   private _flushAll(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const promises = [];
-      // calculate number of batches
-      const count = Math.ceil(
-        this._finishedSpans.length / this._maxExportBatchSize
-      );
-      for (let i = 0, j = count; i < j; i++) {
-        promises.push(this._flushOneBatch());
-      }
-      Promise.all(promises)
-        .then(() => {
-          resolve();
-        })
-        .catch(reject);
-    });
+    const count = Math.ceil(
+      this._finishedSpans.length / this._maxExportBatchSize
+    );
+    const flushes: Array<() => Promise<void>> = [];
+    for (let i = 0; i < count; i++) {
+      flushes.push(() => this._flushOneBatch());
+    }
+    return settleAll(flushes);
   }
 
   private _flushOneBatch(): Promise<void> {

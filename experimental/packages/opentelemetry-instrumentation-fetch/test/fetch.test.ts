@@ -1420,7 +1420,7 @@ describe('fetch', () => {
         describe('when `measureRequestSize` is not set', () => {
           it('should not measure request body size', async () => {
             const { response } = await tracedFetch();
-            assertJSONBody(response);
+            await assertJSONBody(response);
             assertNoRequestContentLength();
           });
         });
@@ -1430,7 +1430,7 @@ describe('fetch', () => {
             const { response } = await tracedFetch({
               config: { measureRequestSize: false },
             });
-            assertJSONBody(response);
+            await assertJSONBody(response);
             assertNoRequestContentLength();
           });
         });
@@ -1440,7 +1440,7 @@ describe('fetch', () => {
             it('should measure request body size', async () => {
               const config = { measureRequestSize: true };
               const { response } = await tracedFetch({ config });
-              assertJSONBody(response);
+              await assertJSONBody(response);
               assertHasRequestContentLength(config);
             });
           });
@@ -1451,7 +1451,7 @@ describe('fetch', () => {
                 measureRequestSize: true,
               };
               const { response } = await tracedFetch({ config });
-              assertJSONBody(response);
+              await assertJSONBody(response);
               assertHasRequestContentLength(config);
             });
           });
@@ -1462,7 +1462,7 @@ describe('fetch', () => {
                 measureRequestSize: true,
               };
               const { response } = await tracedFetch({ config });
-              assertJSONBody(response);
+              await assertJSONBody(response);
               assertHasRequestContentLength(config);
             });
           });
@@ -1495,7 +1495,7 @@ describe('fetch', () => {
                   }),
                 config,
               });
-              assertJSONBody(response);
+              await assertJSONBody(response);
               assertHasRequestContentLength(config);
             });
           });
@@ -1516,7 +1516,7 @@ describe('fetch', () => {
                   ),
                 config,
               });
-              assertJSONBody(response);
+              await assertJSONBody(response);
               assertHasRequestContentLength(config);
             });
           });

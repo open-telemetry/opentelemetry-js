@@ -25,6 +25,7 @@ const FLAGS_PART = '[\\da-f]{2}';
 const TRACE_PARENT_REGEX = new RegExp(
   `^\\s?(${VERSION_PART})-(${TRACE_ID_PART})-(${PARENT_ID_PART})-(${FLAGS_PART})(-.*)?\\s?$`
 );
+const MAX_TRACEPARENT_LEN = 256;
 
 /**
  * Parses information from the [traceparent] span tag and converts it into {@link SpanContext}
@@ -37,6 +38,7 @@ const TRACE_PARENT_REGEX = new RegExp(
  *     For more information see {@link https://www.w3.org/TR/trace-context/}
  */
 export function parseTraceParent(traceParent: string): SpanContext | null {
+  if (traceParent.length > MAX_TRACEPARENT_LEN) return null;
   const match = TRACE_PARENT_REGEX.exec(traceParent);
   if (!match) return null;
 

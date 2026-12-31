@@ -118,7 +118,7 @@ function toSingularDataPoint(
       out.asInt = dataPoint.value as number;
       break;
     case ValueType.DOUBLE:
-      out.asDouble = dataPoint.value as number;
+      out.asDouble = encoder.encodeDouble(dataPoint.value as number);
       break;
   }
 
@@ -149,9 +149,9 @@ function toHistogramDataPoints(
       bucketCounts: histogram.buckets.counts,
       explicitBounds: histogram.buckets.boundaries,
       count: histogram.count,
-      sum: histogram.sum,
-      min: histogram.min,
-      max: histogram.max,
+      sum: encodeOptionalDouble(histogram.sum, encoder),
+      min: encodeOptionalDouble(histogram.min, encoder),
+      max: encodeOptionalDouble(histogram.max, encoder),
       startTimeUnixNano: encoder.encodeHrTime(dataPoint.startTime),
       timeUnixNano: encoder.encodeHrTime(dataPoint.endTime),
       exemplars: toExemplars(dataPoint.exemplars, encoder),
@@ -168,9 +168,9 @@ function toExponentialHistogramDataPoints(
     return {
       attributes: toAttributes(dataPoint.attributes, encoder),
       count: histogram.count,
-      min: histogram.min,
-      max: histogram.max,
-      sum: histogram.sum,
+      min: encodeOptionalDouble(histogram.min, encoder),
+      max: encodeOptionalDouble(histogram.max, encoder),
+      sum: encodeOptionalDouble(histogram.sum, encoder),
       positive: {
         offset: histogram.positive.offset,
         bucketCounts: histogram.positive.bucketCounts,
@@ -208,6 +208,13 @@ function toExemplars(
     };
     return result;
   });
+}
+
+function encodeOptionalDouble(
+  value: number | undefined,
+  encoder: Encoder
+): number | string | undefined {
+  return value === undefined ? undefined : encoder.encodeDouble(value);
 }
 
 function toAggregationTemporality(

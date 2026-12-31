@@ -51,7 +51,7 @@ export interface IAnyValue {
   intValue?: number | null;
 
   /** AnyValue doubleValue */
-  doubleValue?: number | null;
+  doubleValue?: number | string | null;
 
   /** AnyValue arrayValue */
   arrayValue?: IArrayValue;
