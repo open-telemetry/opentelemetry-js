@@ -1472,6 +1472,30 @@ describe('Metrics', () => {
       assert.strictEqual(exponentialHistogram.max, 'Infinity');
     });
 
+    it('serializes non-finite exemplar values as strings', () => {
+      const gauge = createObservableGaugeData(1);
+      const exemplars = [NaN, Infinity, -Infinity].map(value => ({
+        value,
+        timestamp: END_TIME,
+        filteredAttributes: {},
+      }));
+      const serialized = JsonMetricsSerializer.serializeRequest(
+        createResourceMetrics([
+          {
+            ...gauge,
+            dataPoints: [{ ...gauge.dataPoints[0], exemplars }],
+          } as MetricData,
+        ])
+      );
+
+      const dataPoint = JSON.parse(new TextDecoder().decode(serialized))
+        .resourceMetrics[0].scopeMetrics[0].metrics[0].gauge.dataPoints[0];
+      assert.deepStrictEqual(
+        dataPoint.exemplars.map((e: { asDouble: unknown }) => e.asDouble),
+        ['NaN', 'Infinity', '-Infinity']
+      );
+    });
+
     it('deserializes a response', () => {
       const expectedResponse = {
         partialSuccess: {

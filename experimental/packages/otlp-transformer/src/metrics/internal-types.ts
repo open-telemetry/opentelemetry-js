@@ -261,7 +261,7 @@ export interface IExemplar {
   timeUnixNano?: Fixed64;
 
   /** Exemplar asDouble */
-  asDouble?: number;
+  asDouble?: number | string | null;
 
   /** Exemplar asInt */
   asInt?: number;

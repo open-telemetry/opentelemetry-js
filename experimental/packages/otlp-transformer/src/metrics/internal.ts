@@ -199,7 +199,7 @@ function toExemplars(
     const result: IExemplar = {
       filteredAttributes: toAttributes(exemplar.filteredAttributes, encoder),
       timeUnixNano: encoder.encodeHrTime(exemplar.timestamp),
-      asDouble: exemplar.value,
+      asDouble: encoder.encodeDouble(exemplar.value),
       // span/trace ids are hex strings in the SDK; the protobuf wire format
       // expects bytes, so they must go through the encoder like span ids in
       // the trace transformer do (JSON encoding passes them through).
