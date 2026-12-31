@@ -4,6 +4,7 @@
  */
 
 import * as assert from 'assert';
+import * as sinon from 'sinon';
 import type { Context, SpanContext } from '@opentelemetry/api';
 import { trace, TraceFlags, ROOT_CONTEXT } from '@opentelemetry/api';
 import {
@@ -17,6 +18,7 @@ import {
 } from '../../src';
 import { TestMetricReader } from '../export/TestMetricReader';
 import type { Exemplar } from '../../src/exemplar/Exemplar';
+import type { ExemplarReservoir } from '../../src/exemplar/ExemplarReservoir';
 import { createDefaultExemplarReservoir } from '../../src/exemplar/ExemplarReservoirFactory';
 import { HistogramAggregator } from '../../src/aggregator/Histogram';
 import { ExponentialHistogramAggregator } from '../../src/aggregator/ExponentialHistogram';
@@ -270,6 +272,89 @@ describe('Exemplar Integration', () => {
       assert.ok(factoryCalled, 'custom reservoir factory should be called');
       assert.ok(dataPoint.exemplars, 'exemplars should be present');
       assert.strictEqual(dataPoint.exemplars!.length, 1);
+    });
+  });
+
+  describe('cardinality limit', () => {
+    function setup(aggregationCardinalityLimit: number) {
+      const created: ExemplarReservoir[] = [];
+      const reader = new TestMetricReader();
+      const provider = new MeterProvider({
+        readers: [reader],
+        exemplarFilter: new AlwaysSampleExemplarFilter(),
+        views: [
+          {
+            instrumentName: 'test_counter',
+            aggregationCardinalityLimit,
+            exemplarReservoir: () => {
+              const reservoir = new SimpleFixedSizeExemplarReservoir(1);
+              created.push(reservoir);
+              return reservoir;
+            },
+          },
+        ],
+      });
+      const counter = provider.getMeter('test').createCounter('test_counter');
+      return { counter, created, reader };
+    }
+
+    it('should not create more reservoirs than the limit per collection', async () => {
+      const { counter, created, reader } = setup(3);
+
+      for (let i = 0; i < 10; i++) {
+        counter.add(1, { id: i });
+      }
+      await reader.collect();
+
+      // 2 attribute sets and the overflow attribute set
+      assert.strictEqual(created.length, 3);
+    });
+
+    it('should not retain reservoirs after a collection', async () => {
+      const { counter, created, reader } = setup(3);
+
+      counter.add(1, { id: 'first' });
+      await reader.collect();
+      assert.strictEqual(created.length, 1);
+      const collect = sinon.spy(created[0], 'collect');
+
+      counter.add(1, { id: 'second' });
+      await reader.collect();
+      sinon.assert.notCalled(collect);
+    });
+
+    it('should report exemplars of overflowing measurements on the overflow data point', async () => {
+      const { counter, reader } = setup(2);
+
+      counter.add(1, { id: 'first' });
+      counter.add(2, { id: 'second' });
+      const { resourceMetrics } = await reader.collect();
+
+      const { dataPoints } = resourceMetrics.scopeMetrics[0].metrics[0];
+      assert.strictEqual(dataPoints.length, 2);
+      assert.deepStrictEqual(dataPoints[1].attributes, {
+        'otel.metric.overflow': true,
+      });
+      assert.strictEqual(dataPoints[1].exemplars?.length, 1);
+      assert.strictEqual(dataPoints[1].exemplars[0].value, 2);
+      assert.deepStrictEqual(dataPoints[1].exemplars[0].filteredAttributes, {
+        id: 'second',
+      });
+    });
+
+    it('should report exemplars for an attribute set in every collection', async () => {
+      const { counter, reader } = setup(3);
+
+      for (const value of [1, 2]) {
+        counter.add(value, { id: 'same' });
+        const { resourceMetrics } = await reader.collect();
+        const [dataPoint] =
+          resourceMetrics.scopeMetrics[0].metrics[0].dataPoints;
+        assert.deepStrictEqual(
+          dataPoint.exemplars?.map(e => e.value),
+          [value]
+        );
+      }
     });
   });
 

@@ -82,7 +82,11 @@ export class SyncMetricStorage<T extends Maybe<Accumulation>>
         context ?? contextApi.active()
       );
     }
-    this._deltaMetricStorage.record(value, attributes, recordTime);
+    const pointAttributes = this._deltaMetricStorage.record(
+      value,
+      attributes,
+      recordTime
+    );
 
     if (this._exemplarFilter && this._exemplarReservoirFactory) {
       const exemplarContext = context ?? contextApi.active();
@@ -95,7 +99,7 @@ export class SyncMetricStorage<T extends Maybe<Accumulation>>
         )
       ) {
         const reservoir = this._exemplarReservoirs.getOrDefault(
-          attributes,
+          pointAttributes,
           this._exemplarReservoirFactory
         );
         reservoir?.offer(
@@ -124,15 +128,19 @@ export class SyncMetricStorage<T extends Maybe<Accumulation>>
     let exemplars: AttributeHashMap<Exemplar[]> | undefined;
     if (this._exemplarFilter) {
       exemplars = new AttributeHashMap<Exemplar[]>();
-      for (const [attributes] of this._exemplarReservoirs.keys()) {
-        const reservoir = this._exemplarReservoirs.get(attributes);
-        if (reservoir) {
-          const collected = reservoir.collect(attributes);
-          if (collected.length > 0) {
-            exemplars.set(attributes, collected);
-          }
+      for (const [
+        attributes,
+        reservoir,
+        hashCode,
+      ] of this._exemplarReservoirs.entries()) {
+        const collected = reservoir.collect(attributes);
+        if (collected.length > 0) {
+          exemplars.set(attributes, collected, hashCode);
         }
       }
+      // Start over like the delta storage does, so that the number of retained
+      // reservoirs stays bounded by the cardinality limit.
+      this._exemplarReservoirs = new AttributeHashMap();
     }
 
     return this._temporalMetricStorage.buildMetrics(
