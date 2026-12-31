@@ -8,6 +8,7 @@ import type { InstrumentationScope } from '@opentelemetry/core';
 import type { InstrumentDescriptor } from '../InstrumentDescriptor';
 import type { Aggregation } from './Aggregation';
 import { DEFAULT_AGGREGATION } from './Aggregation';
+import type { ExemplarReservoir } from '../exemplar/ExemplarReservoir';
 import type { IAttributesProcessor } from './AttributesProcessor';
 import {
   createMultiAttributesProcessor,
@@ -24,8 +25,9 @@ import type { ResolvedView, View } from './View';
  *   independently of any other views registered for the same matching instrument.
  * - `'composable'`: Matching views are grouped by configured stream `name`
  *   (case-insensitively, with unnamed views applied to every group) and merged
- *   in registration order. `description`, `aggregation` (atomically), and
- *   `aggregationCardinalityLimit` use last-wins precedence, while
+ *   in registration order. `description`, `aggregation` (atomically),
+ *   `aggregationCardinalityLimit`, and `exemplarReservoir` use last-wins
+ *   precedence, while
  *   `attributesProcessors` are chained in registration order (logical AND for
  *   allow/deny lists).
  *
@@ -106,6 +108,7 @@ export class ViewRegistry {
     let description: string | undefined;
     let aggregation: Aggregation = DEFAULT_AGGREGATION;
     let aggregationCardinalityLimit: number | undefined;
+    let exemplarReservoir: (() => ExemplarReservoir) | undefined;
     const attributesProcessors: IAttributesProcessor[] = [];
 
     for (const view of group) {
@@ -117,6 +120,9 @@ export class ViewRegistry {
       }
       if (view.aggregationCardinalityLimit != null) {
         aggregationCardinalityLimit = view.aggregationCardinalityLimit;
+      }
+      if (view.exemplarReservoir != null) {
+        exemplarReservoir = view.exemplarReservoir;
       }
       if (view.attributesProcessors != null) {
         attributesProcessors.push(...view.attributesProcessors);
@@ -139,6 +145,7 @@ export class ViewRegistry {
       aggregation,
       attributesProcessor,
       aggregationCardinalityLimit,
+      exemplarReservoir,
     };
   }
 

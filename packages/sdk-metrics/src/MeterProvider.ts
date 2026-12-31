@@ -50,8 +50,9 @@ export interface MeterProviderOptions {
    *   independently of any other views registered for the same matching instrument.
    * - `'composable'`: Matching views are grouped by configured stream `name`
    *   (case-insensitively, with unnamed views applied to every group) and merged
-   *   in registration order: `description`, `aggregation` (atomically), and
-   *   `aggregationCardinalityLimit` use last-wins precedence, and
+   *   in registration order: `description`, `aggregation` (atomically),
+   *   `aggregationCardinalityLimit`, and `exemplarReservoir` use last-wins
+   *   precedence, and
    *   `attributesProcessors` are chained in registration order (logical AND for
    *   allow/deny lists).
    *

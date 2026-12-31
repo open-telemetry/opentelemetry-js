@@ -26,6 +26,7 @@ import {
   defaultInstrumentDescriptor,
 } from '../util';
 import { View } from '../../src/view/View';
+import { SimpleFixedSizeExemplarReservoir } from '../../src/exemplar/SimpleFixedSizeExemplarReservoir';
 
 describe('ViewRegistry', () => {
   afterEach(() => {
@@ -322,6 +323,27 @@ describe('ViewRegistry', () => {
           views[0].attributesProcessor.process({ keep: '1', drop: '2' }),
           { keep: '1' }
         );
+      });
+
+      it('should merge exemplarReservoir with last-wins precedence', () => {
+        const first = () => new SimpleFixedSizeExemplarReservoir(1);
+        const second = () => new SimpleFixedSizeExemplarReservoir(2);
+        const registry = new ViewRegistry('composable');
+        registry.addView(
+          new View({ instrumentName: 'foo', exemplarReservoir: first })
+        );
+        registry.addView(
+          new View({ instrumentName: '*', exemplarReservoir: second })
+        );
+        // Third view omits exemplarReservoir
+        registry.addView(new View({ instrumentName: '*', description: 'd' }));
+
+        const views = registry.findViews(
+          { ...defaultInstrumentDescriptor, name: 'foo' },
+          defaultInstrumentationScope
+        );
+        assert.strictEqual(views.length, 1);
+        assert.strictEqual(views[0].exemplarReservoir, second);
       });
 
       it('should allow explicit empty description to override earlier description', () => {
