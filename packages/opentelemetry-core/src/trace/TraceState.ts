@@ -145,8 +145,13 @@ export class TraceState implements TraceStateApi {
       }
 
       // Skip if adding the new member exceeds the length
+      const existingValue = vendorEntries.get(key);
       const futureLength =
-        currentLength + m.length + (vendorEntries.size > 0 ? 1 : 0);
+        existingValue === undefined
+          ? currentLength + m.length + (vendorEntries.size > 0 ? 1 : 0)
+          : currentLength -
+            (key.length + 1 + existingValue.length) +
+            m.length;
       if (futureLength > MAX_TRACE_STATE_LEN) {
         continue;
       }

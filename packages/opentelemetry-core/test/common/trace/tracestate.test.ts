@@ -223,5 +223,12 @@ describe('TraceState', () => {
         assert.deepStrictEqual(state.get(`a${i}`), `${i}`);
       }
     });
+    it('must not double-count duplicate keys in length', () => {
+      const state = new TraceState('a=' + '1'.repeat(200) + ',a=' + '2'.repeat(200));
+      assert.deepStrictEqual(state.get('a'), '2'.repeat(200));
+      assert.deepStrictEqual(state.serialize(), 'a=' + '2'.repeat(200));
+      const updated = state.set('b', '3'.repeat(200));
+      assert.deepStrictEqual(updated.get('b'), '3'.repeat(200));
+    });
   });
 });
