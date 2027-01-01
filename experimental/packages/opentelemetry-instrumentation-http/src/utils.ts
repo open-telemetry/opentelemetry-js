@@ -366,7 +366,7 @@ export const getRequestInfo = (
     const hostname =
       optionsParsed.host ||
       (optionsParsed.port != null
-        ? `${optionsParsed.hostname}${optionsParsed.port}`
+        ? `${optionsParsed.hostname}:${optionsParsed.port}`
         : optionsParsed.hostname);
     origin = `${optionsParsed.protocol || 'http:'}//${hostname}`;
 
