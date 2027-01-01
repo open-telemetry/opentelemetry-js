@@ -16,6 +16,7 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 ### :rocket: Features
 
 ### :bug: Bug Fixes
+* fix(core): do not double-count duplicate TraceState keys [#7539](https://github.com/open-telemetry/opentelemetry-js/pull/7539) @Subham-531
 
 ### :books: Documentation
 
