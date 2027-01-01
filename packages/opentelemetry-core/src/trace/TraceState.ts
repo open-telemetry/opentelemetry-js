@@ -144,9 +144,17 @@ export class TraceState implements TraceStateApi {
         continue;
       }
 
-      // Skip if adding the new member exceeds the length
-      const futureLength =
-        currentLength + m.length + (vendorEntries.size > 0 ? 1 : 0);
+      const existingValue = vendorEntries.get(key);
+      let futureLength: number;
+      if (existingValue !== undefined) {
+        // A duplicate key replaces the value of the existing list-member, so
+        // only the difference in value length affects the serialized length.
+        futureLength = currentLength + value.length - existingValue.length;
+      } else {
+        // Skip if adding the new member exceeds the length
+        futureLength =
+          currentLength + m.length + (vendorEntries.size > 0 ? 1 : 0);
+      }
       if (futureLength > MAX_TRACE_STATE_LEN) {
         continue;
       }

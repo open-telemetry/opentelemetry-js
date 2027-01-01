@@ -17,6 +17,8 @@ For notes on migrating to 3.x see [the 3.x migration guide](doc/3.x/migration-gu
 
 ### :bug: Bug Fixes
 
+* fix(core): count duplicate keys in an incoming `tracestate` header only once when tracking the serialized length, so `TraceState.set()` and `TraceState.unset()` do not reject valid updates or keep a stale length [#7538](https://github.com/open-telemetry/opentelemetry-js/issues/7538) @SleepyMoz
+
 ### :books: Documentation
 
 ### :house: Internal
