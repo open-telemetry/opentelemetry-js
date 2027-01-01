@@ -100,7 +100,7 @@
     "protobufjs": "8.8.1",
     "protobufjs-cli": "2.7.1",
     "ts-loader": "9.6.2",
-    "webpack": "5.114.1"
+    "webpack": "5.114.5"
   },
   "dependencies": {
     "@opentelemetry/core": "3.2.0",
