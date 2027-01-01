@@ -155,6 +155,38 @@ describe('TraceState', () => {
       assert.deepStrictEqual(state.set('e', 'f').serialize(), 'e=f');
     });
 
+    it('must count duplicate keys only once toward the length limit', () => {
+      const value = 'x'.repeat(250);
+      const state = new TraceState(`a=${value},a=${value}`);
+      assert.deepStrictEqual(state.serialize(), `a=${value}`);
+
+      const updated = state.set('b', '123456');
+      assert.deepStrictEqual(updated.get('b'), '123456');
+      assert.deepStrictEqual(updated.serialize(), `b=123456,a=${value}`);
+    });
+
+    it('must count the value length delta when a duplicate key overwrites the value', () => {
+      const value = 'x'.repeat(250);
+      const state = new TraceState(`a=${value},a=short`);
+      assert.deepStrictEqual(state.serialize(), 'a=short');
+
+      const updated = state.set('b', value);
+      assert.deepStrictEqual(updated.get('b'), value);
+      assert.deepStrictEqual(updated.serialize(), `b=${value},a=short`);
+    });
+
+    it('must leave an empty state with an accurate length after unsetting a duplicated key', () => {
+      const value = 'x'.repeat(250);
+      const state = new TraceState(`a=${value},a=${value}`);
+      const empty = state.unset('a');
+      assert.deepStrictEqual(empty.serialize(), '');
+
+      const updated = empty.set('b', value).set('c', value);
+      assert.deepStrictEqual(updated.get('b'), value);
+      assert.deepStrictEqual(updated.get('c'), value);
+      assert.deepStrictEqual(updated.serialize(), `c=${value},b=${value}`);
+    });
+
     it('must skip list-members that cannot be parsed', () => {
       const state = new TraceState('a=1,b,c=3');
       assert.deepStrictEqual(state.get('a'), '1');
