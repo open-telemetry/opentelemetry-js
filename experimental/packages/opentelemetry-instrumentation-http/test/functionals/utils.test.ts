@@ -156,6 +156,16 @@ describe('Utility', () => {
       }
     });
 
+    it('should include colon between hostname and port in origin when host is not set', () => {
+      const result = utils.getRequestInfo(diag, {
+        hostname: 'example.com',
+        port: 8080,
+        path: '/foo',
+      });
+      assert.strictEqual(result.origin, 'http://example.com:8080');
+      assert.strictEqual(result.pathname, '/foo');
+    });
+
     it('should not throw when method is not a string', () => {
       // Node.js rejects a non-string method itself; the instrumentation must
       // not throw before Node.js gets the chance to raise its own error.
