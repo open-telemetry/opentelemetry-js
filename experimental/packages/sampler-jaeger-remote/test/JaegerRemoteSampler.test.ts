@@ -526,6 +526,21 @@ describe('JaegerRemoteSampler', () => {
       );
     });
 
+    it('Should URL-encode the service name.', async () => {
+      const serviceName = 'R&D checkout+api #1';
+      new JaegerRemoteSampler({
+        endpoint,
+        serviceName,
+        poolingInterval,
+        initialSampler: alwaysOnSampler,
+      });
+      await clock.tickAsync(poolingInterval);
+      sinon.assert.calledOnce(fetchStub);
+      const url = new URL(fetchStub.firstCall.args[0]);
+      assert.deepEqual([...url.searchParams], [['service', serviceName]]);
+      assert.equal(url.hash, '');
+    });
+
     it('Should keep initial sampler if endpoint fails.', async () => {
       const jaegerRemoteSampler = new JaegerRemoteSampler({
         endpoint,

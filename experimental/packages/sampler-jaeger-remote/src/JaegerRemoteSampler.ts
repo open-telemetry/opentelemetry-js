@@ -122,7 +122,7 @@ export class JaegerRemoteSampler implements Sampler {
   ): Promise<SamplingStrategyResponse> {
     // As described in https://www.jaegertracing.io/docs/2.20/architecture/apis/#remote-sampling-apis
     // the response is a protobuf mapped to JSON so `response.json()` will get the data parsed.
-    const samplingUrl = `${this._endpoint}/sampling?service=${serviceName ?? ''}`;
+    const samplingUrl = `${this._endpoint}/sampling?service=${encodeURIComponent(serviceName ?? '')}`;
     return fetch(samplingUrl)
       .then(resp => {
         if (resp.ok) {
